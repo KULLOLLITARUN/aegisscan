@@ -226,10 +226,14 @@ MIT License, free for open-source and commercial use. See [LICENSE](LICENSE).
 | `AEGISSCAN_MODE` | environment | `hosted` switches the web server to uploads and Git URLs behind an access token. See "Hosting it" |
 | `exclude_dirs` | `.aegisscan.toml` in the scan target | Directory names skipped by every static tool: Bandit, Semgrep, Gitleaks and the optimizer (tests/ and examples/ are scanned by default) |
 
+**What a scan skips.** Besides the always-skipped folders (`node_modules`, `.venv`, `dist`, …), the crawler reads, from lowest to highest priority: git's local `.git/info/exclude`, then each folder's `.gitignore`, then each folder's `.aegisscanignore`. The last one uses `.gitignore` syntax and affects only AegisScan, so it is the place to exclude vendored or third-party code (for example `.claude/skills/`) without changing what git tracks. A `!pattern` line in a later file re-includes something an earlier one excluded. Secrets found in a file excluded this way are not reported either.
+
 Static tools: Bandit and the built-in optimizer ship with the package; install Semgrep with `pip install ".[static]"` and Gitleaks from its [releases page](https://github.com/gitleaks/gitleaks/releases). Missing tools are skipped, never fatal.
 
 **Dependency vulnerabilities (SCA):** if [OSV-Scanner](https://github.com/google/osv-scanner) (v2, Apache-2.0) is on `PATH`, AegisScan runs it over lockfiles and manifests (`requirements.txt`, `package-lock.json`, `go.mod`, `pom.xml`, `Cargo.lock`, …). Findings use `category="dependencies"`, `rule_source="osv"` and point at the line that pins the vulnerable version. It sends package names and versions (never your code) to api.osv.dev, so `--privacy strict` disables it. With `--changed-only` / `--changed-since` it runs only when a lockfile changed.
 
-The web server (`--server`) binds to `127.0.0.1`, sends no CORS headers and rejects non-local `Host`/`Origin` headers.
+The web server (`--server`) binds to `127.0.0.1`, sends no CORS headers and rejects non-local `Host`/`Origin` headers. Every response carries `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and cross-origin isolation headers; pages also get a Content-Security-Policy that allows script only from the same origin (plus the page's own inline script, by hash), and API responses are `Cache-Control: no-store`. Files are served from the UI build folder only; a path that resolves outside it is refused.
+
+**Reporting a vulnerability:** see [SECURITY.md](SECURITY.md).
 
 Tree-sitter chunking covers Python, JavaScript, TypeScript, Go, Java, PHP and C#; other languages (including SQL) use the generic chunker.

@@ -47,3 +47,10 @@ report*.sarif
 
 # ---- Tunnel helper binary (download separately, see deploy/tunnel/start-tunnel.ps1) ----
 deploy/tunnel/cloudflared.exe
+
+# ---- Docker (future enhancement; not used for now) ----
+Dockerfile
+.dockerignore
+
+# ---- Third-party Claude skills (vetted copies; see .claude/skills/SOURCES.md) ----
+.claude/skills/

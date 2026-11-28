@@ -113,6 +113,28 @@ test('verdictSentence and previousScan', () => {
   assert.equal(scoreDelta(70, null), null)
 })
 
+test('previousScan never picks a scan made after the one being shown', () => {
+  // History is newest first. The result on screen is the middle scan.
+  const history = [
+    { scan_id: 'newer', target_path: 'C:/proj', timestamp: '2026-11-28 18:38:27' },
+    { scan_id: 'mid', target_path: 'C:/proj', timestamp: '2026-11-28 18:31:58' },
+    { scan_id: 'older', target_path: 'C:/proj', timestamp: '2026-11-28 18:07:27' },
+    { scan_id: 'oldest', target_path: 'C:/proj', timestamp: '2026-11-26 14:06:22' },
+  ]
+  const shown = { scan_id: 'mid', target_path: 'C:\\proj', scan_timestamp: '2026-11-28T18:31:58.756672Z' }
+  assert.equal(previousScan(history, shown).scan_id, 'older')
+  // The newest scan still compares with the one before it.
+  assert.equal(previousScan(history, { ...shown, scan_id: 'newer', scan_timestamp: '2026-11-28T18:38:27.1Z' }).scan_id, 'mid')
+  // The oldest scan has nothing earlier to compare with.
+  assert.equal(previousScan(history, { ...shown, scan_id: 'oldest', scan_timestamp: '2026-11-26T14:06:22Z' }), null)
+})
+
+test('previousScan keeps a row whose time cannot be read instead of dropping it', () => {
+  const history = [{ scan_id: 'a', target_path: '/p', timestamp: 'garbage' }]
+  assert.equal(previousScan(history, { scan_id: 'b', target_path: '/p', scan_timestamp: '2026-11-28T18:00:00Z' }).scan_id, 'a')
+  assert.equal(previousScan(history, { scan_id: 'b', target_path: '/p' }).scan_id, 'a')
+})
+
 // ---- live scene: the floor drawn while a scan runs ----
 import { buildLiveScene, MAX_LIVE_TILES } from '../src/lib/scene.js'
 

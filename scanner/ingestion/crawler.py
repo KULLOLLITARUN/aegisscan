@@ -13,6 +13,7 @@ Design rules (plan §2):
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterator
@@ -67,23 +68,50 @@ class CrawlResult:
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _load_gitignore(directory: Path) -> pathspec.PathSpec | None:
-    """Parse the .gitignore in *directory* and return a PathSpec, or None."""
-    gitignore = directory / ".gitignore"
+#: A scanner-only ignore file with .gitignore syntax: exclude vendored or third-party code from
+#: AegisScan without changing what git tracks.
+AEGIS_IGNORE_FILE = ".aegisscanignore"
+
+
+def _read_patterns(file: Path) -> list[str] | None:
+    """The pattern lines of one ignore file, or None when it is missing or unreadable."""
     try:
         # is_file() itself raises PermissionError inside a directory we may not search
-        if not gitignore.is_file():
+        if not file.is_file():
             return None
-        text = gitignore.read_text(encoding="utf-8", errors="replace")
-        # Strip blank lines and pure-comment lines for cleaner parsing
-        lines = [
-            ln for ln in text.splitlines()
-            if ln.strip() and not ln.strip().startswith("#")
-        ]
-        return pathspec.PathSpec.from_lines("gitignore", lines)
+        text = file.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
-        log.warning("Could not read %s: %s", gitignore, exc)
+        log.warning("Could not read %s: %s", file, exc)
         return None
+    # Strip blank lines and pure-comment lines for cleaner parsing
+    return [ln for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+
+
+def _load_aegis_ignore(directory: Path) -> pathspec.PathSpec | None:
+    """Parse only the scanner-specific .aegisscanignore in *directory*, or None."""
+    lines = _read_patterns(directory / AEGIS_IGNORE_FILE)
+    return pathspec.PathSpec.from_lines("gitignore", lines) if lines is not None else None
+
+
+def _load_gitignore(directory: Path) -> pathspec.PathSpec | None:
+    """Parse the ignore rules that apply from *directory* down and return a PathSpec, or None.
+
+    Sources, lowest priority first (a later "!pattern" can re-include an earlier match):
+      1. .git/info/exclude, git's local-only ignore file (only where *directory* is a repo root)
+      2. .gitignore
+      3. .aegisscanignore
+    """
+    sources = [directory / ".gitignore", directory / AEGIS_IGNORE_FILE]
+    try:
+        if (directory / ".git").is_dir():
+            sources.insert(0, directory / ".git" / "info" / "exclude")
+    except OSError as exc:
+        log.warning("Could not look for .git in %s: %s", directory, exc)
+
+    found = [lines for lines in (_read_patterns(src) for src in sources) if lines is not None]
+    if not found:
+        return None
+    return pathspec.PathSpec.from_lines("gitignore", [ln for lines in found for ln in lines])
 
 
 def _is_gitignored(
@@ -103,6 +131,51 @@ def _is_gitignored(
         if spec.match_file(rel_str):
             return True
     return False
+
+
+def paths_matched_by_ignore_files(
+    paths: Iterable[str],
+    root: Path,
+    load_spec: Callable[[Path], pathspec.PathSpec | None] = _load_gitignore,
+) -> set[str]:
+    """The *paths* excluded by the ignore files that *load_spec* finds, from *root* down to each file.
+
+    This is how a tool's findings are held to the same rules the crawler applies to discovery:
+    Bandit and Semgrep scan the whole folder themselves and know nothing about .gitignore.
+    Paths outside *root* are never matched.
+    """
+    root = root.resolve()
+    cache: dict[Path, pathspec.PathSpec | None] = {}
+    matched: set[str] = set()
+    for p in paths:
+        path = Path(p).resolve()
+        specs = _specs_along(path, root, cache, load_spec)
+        if specs and _is_gitignored(path, specs):
+            matched.add(p)
+    return matched
+
+
+def _specs_along(
+    path: Path,
+    root: Path,
+    cache: dict[Path, pathspec.PathSpec | None],
+    load_spec: Callable[[Path], pathspec.PathSpec | None],
+) -> list[tuple[Path, pathspec.PathSpec]]:
+    """The ignore specs of every folder from *root* down to *path*'s folder; [] if *path* is outside *root*."""
+    try:
+        rel_parts = path.relative_to(root).parts[:-1]
+    except ValueError:
+        return []
+    specs: list[tuple[Path, pathspec.PathSpec]] = []
+    directory = root
+    for part in ("", *rel_parts):
+        directory = directory / part if part else directory
+        if directory not in cache:
+            cache[directory] = load_spec(directory)
+        spec = cache[directory]
+        if spec is not None:
+            specs.append((directory, spec))
+    return specs
 
 
 # ---------------------------------------------------------------------------

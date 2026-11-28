@@ -16,6 +16,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from scanner.ingestion.crawler import _load_aegis_ignore, _load_gitignore, paths_matched_by_ignore_files
 from scanner.models.finding import Finding, Severity
 from scanner.static_analysis import status
 
@@ -40,7 +41,35 @@ def _find_tool(name: str) -> str | None:
 _GITLEAKS_CONFIDENCE: float = 0.80
 
 _MASK = "[REDACTED]"
-_QUOTED = re.compile(r"(['\"])(.*?)")
+_QUOTED = re.compile(r"(['\"])(.*?)\1")
+
+
+# Values that are masks or template slots, not secrets: [REDACTED], ****, xxxx, <password>,
+# ${PASSWORD}, {{ password }}. (A weak real value such as "changeme" is still a finding.)
+_PLACEHOLDER_VALUES = tuple(
+    re.compile(p, re.IGNORECASE)
+    for p in (
+        r"\[?\s*redacted\s*\]?",
+        r"\*{3,}",
+        r"x{4,}",
+        r"\.{3,}",
+        r"<[^<>\n]{1,60}>",
+        r"\$\{[^{}\n]{1,60}\}",
+        r"\{\{[^{}\n]{1,60}\}\}",
+    )
+)
+
+
+def _is_placeholder(value: str) -> bool:
+    """True when *value* (a matched secret, with or without its quotes) is only a mask or template slot."""
+    value = value.strip().strip("'\"").strip()
+    return bool(value) and any(p.fullmatch(value) for p in _PLACEHOLDER_VALUES)
+
+
+def _quoted_value(span: str) -> str:
+    """The text of the last quoted string in *span*, or "" when it has none."""
+    quoted = list(_QUOTED.finditer(span))
+    return quoted[-1].group(2) if quoted else ""
 
 
 def _mask_match(line: str, match: re.Match[str]) -> str:
@@ -134,23 +163,11 @@ def _drop_gitignored(findings: list[Finding], target: Path) -> list[Finding]:
         else:
             raise OSError(proc.stderr)
     except (OSError, ValueError, subprocess.SubprocessError):
-        from scanner.ingestion.crawler import _is_gitignored, _load_gitignore
-        root = target.resolve()
-        for p in paths:
-            path = Path(p).resolve()
-            specs = []
-            try:
-                rel_parts = path.relative_to(root).parts[:-1]
-            except ValueError:
-                continue
-            d = root
-            for part in ("", *rel_parts):
-                d = d / part if part else d
-                spec = _load_gitignore(d)
-                if spec is not None:
-                    specs.append((d, spec))
-            if _is_gitignored(path, specs):
-                ignored.add(p)
+        ignored = paths_matched_by_ignore_files(paths, target, _load_gitignore)
+    # Files the user excluded from scanning (.aegisscanignore) are not reported either. Git knows
+    # nothing about that file, so this is added on top of its answer. Only that file is used here:
+    # applying .gitignore again would hide a tracked (committed) secret that git rightly reports.
+    ignored |= paths_matched_by_ignore_files(paths, target, _load_aegis_ignore)
     if not ignored:
         return findings
     log.info("secret scan: skipping %d finding(s) in gitignored files", sum(str(f.file_path) in ignored for f in findings))
@@ -284,6 +301,8 @@ def _run_gitleaks_binary(gitleaks_bin: str, target: Path) -> list[Finding] | Non
 
     findings: list[Finding] = []
     for item in items:
+        if _is_placeholder(str(item.get("Secret", ""))):
+            continue  # a mask such as [REDACTED] quoted from an earlier report, not a secret
         try:
             findings.append(_normalize(item))
         except Exception as exc:
@@ -329,7 +348,7 @@ def _run_python_secret_scanner(
                 continue
             for pattern, issue_type, severity in _SECRET_PATTERNS:
                 match = re.search(pattern, line)
-                if match:
+                if match and not _is_placeholder(_quoted_value(match.group(0))):
                     findings.append(
                         Finding(
                             file_path=filepath,

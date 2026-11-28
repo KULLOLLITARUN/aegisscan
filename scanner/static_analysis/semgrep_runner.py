@@ -246,6 +246,9 @@ def _run_semgrep_once(cmd: list[str]) -> list[Finding]:
         if key in seen:
             continue
         seen.add(key)
+        if _is_known_misfire(item):
+            log.debug("Semgrep: dropped a known mis-match of %s at %s:%s", item.get("check_id"), item.get("path"), start.get("line"))
+            continue
         try:
             findings.append(_normalize(item))
         except Exception as exc:
@@ -275,6 +278,59 @@ def _rule_confidence(metadata: object) -> float | None:
     return number if 0.0 < number <= 1.0 else None
 
 
+#: What Semgrep puts in ``extra.lines`` when it will not show the code (no login to the Semgrep app).
+_HIDDEN_LINES = "requires login"
+_MAX_EVIDENCE_LINES = 5
+
+_LOGGER_CREDENTIAL_RULE = "python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure"
+_REDOS_RULE = "ajinabraham.njsscan.dos.regex_dos.regex_dos"
+# "hardcoded secret "<the logged literal>" being logged": the literal the registry rule quotes back.
+_LOGGED_LITERAL_RE = re.compile(r'hardcoded secret "(?P<literal>.*)" being logged', re.DOTALL)
+# A printf-style (%s, %d, %-5.2f) or str.format ({}, {0}, {name}) placeholder: the value arrives at run time.
+_FORMAT_PLACEHOLDER_RE = re.compile(r"%[-+ #0]*\d*(?:\.\d+)?[sdifrxXeEgGcab]|\{[^{}\s]*\}")
+# Calls that take a regular expression, and the RegExp constructor.
+_REGEX_USE_RE = re.compile(r"\bRegExp\b|\.(?:test|match|matchAll|exec|search|replace|replaceAll|split)\s*\(")
+
+
+def _source_text(item: dict) -> str:
+    """The flagged source lines, read from the file (at most a few), or "" if they cannot be read."""
+    start = int(item.get("start", {}).get("line") or 0)
+    end = int(item.get("end", {}).get("line") or start)
+    if start < 1:
+        return ""
+    try:
+        with open(item["path"], encoding="utf-8", errors="replace") as handle:
+            lines = handle.read().splitlines()
+    except (OSError, KeyError):
+        return ""
+    return "\n".join(lines[start - 1:min(end, start - 1 + _MAX_EVIDENCE_LINES)]).strip()
+
+
+def _evidence(item: dict) -> str:
+    """Semgrep's matched lines, or the real source lines when it hides them behind a login."""
+    shown = (item.get("extra", {}).get("lines") or "").strip()
+    return _source_text(item) if shown.lower() in ("", _HIDDEN_LINES) else shown
+
+
+def _is_known_misfire(item: dict) -> bool:
+    """True for a match of a registry rule that is wrong in a way the match itself proves.
+
+    Two guards, each tied to one rule id and to the evidence that the rule's own claim is untrue:
+      * logger credential disclosure: the "secret" is a log message template (``%d secrets found``),
+        so no secret value is hardcoded in it;
+      * regex DoS: the flagged lines contain no regular expression at all.
+    Anything else, and any doubt (code that cannot be read), keeps the finding.
+    """
+    rule = item.get("check_id", "")
+    if rule == _LOGGER_CREDENTIAL_RULE:
+        match = _LOGGED_LITERAL_RE.search(item.get("extra", {}).get("message", ""))
+        return bool(match and _FORMAT_PLACEHOLDER_RE.search(match.group("literal")))
+    if rule == _REDOS_RULE:
+        code = _source_text(item)
+        return bool(code) and not _REGEX_USE_RE.search(code)
+    return False
+
+
 def _normalize(item: dict) -> Finding:
     meta  = item.get("extra", {})
     sev   = meta.get("severity", "INFO").upper()
@@ -289,7 +345,7 @@ def _normalize(item: dict) -> Finding:
         confidence=_rule_confidence(meta.get("metadata")) or _SEMGREP_CONFIDENCE.get(sev, 0.50),
         line_start=int(start.get("line", 1)),
         line_end=int(end.get("line", start.get("line", 1))),
-        evidence=meta.get("lines", "").strip(),
+        evidence=_evidence(item),
         explanation=meta.get("message", ""),
         suggested_fix=None,
         rule_source="semgrep",

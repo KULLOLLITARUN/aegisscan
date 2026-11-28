@@ -1,0 +1,7 @@
+# Files AegisScan skips when it scans this repository. Same syntax as .gitignore.
+
+# Third-party Claude skills: vetted copies of other people's code (see .claude/skills/SOURCES.md)
+.claude/skills/
+
+# Accuracy-evaluation data: quotes snippets from other projects (including sample passwords) for labelling
+docs/accuracy_eval/

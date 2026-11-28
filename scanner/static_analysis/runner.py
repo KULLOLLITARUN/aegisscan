@@ -19,12 +19,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from scanner.config import load_config
+from scanner.ingestion.crawler import paths_matched_by_ignore_files
 from scanner.models.finding import Finding
+from scanner.static_analysis import status
 from scanner.static_analysis.bandit_runner import run_bandit
 from scanner.static_analysis.gitleaks_runner import run_gitleaks
 from scanner.static_analysis.optimization_runner import run_optimizer
 from scanner.static_analysis.osv_runner import run_osv
-from scanner.static_analysis import status
 from scanner.static_analysis.scope import within
 from scanner.static_analysis.semgrep_runner import run_semgrep
 
@@ -83,8 +84,17 @@ def _run_all_tools(
     root = target.resolve()
 
     def _keep(found: list[Finding] | None) -> list[Finding]:
-        """Drop findings in files matched by .aegisscan.toml exclude_files."""
+        """Drop findings in files the scan excludes: the ignore files, then .aegisscan.toml exclude_files."""
         found = list(found or [])
+        # Bandit and Semgrep scan the whole folder themselves, so a vendored or gitignored folder
+        # would still produce findings although the crawler skipped it. Hold every tool to the
+        # crawler's rules. Secret findings are left alone: the secret scanner applies its own
+        # rule, which still reports a committed secret in a file that .gitignore matches.
+        others = {str(f.file_path) for f in found if f.rule_source != "gitleaks"}
+        ignored = paths_matched_by_ignore_files(others, root) if others else set()
+        if ignored:
+            log.info("Dropped %d finding(s) in files excluded by .gitignore / .aegisscanignore", sum(str(f.file_path) in ignored for f in found))
+            found = [f for f in found if f.rule_source == "gitleaks" or str(f.file_path) not in ignored]
         if not config.exclude_files:
             return found
         out = []
@@ -152,7 +162,7 @@ def _run_all_tools(
             futures.append(pool.submit(contextvars.copy_context().run, _work, label, fn))
         results = [f.result() for f in futures]  # re-raises the first failure, after all tools stopped
 
-    for (_label, tool, _fn), found in zip(jobs, results):
+    for (_label, tool, _fn), found in zip(jobs, results, strict=True):  # one result per job
         all_findings.extend(found)
         if tool is None:
             tools_run.append("aegis-optimizer")

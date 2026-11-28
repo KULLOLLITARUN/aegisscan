@@ -10,10 +10,13 @@ Serves the React production bundle and REST/SSE API endpoints.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import logging
 import mimetypes
 import os
+import re
 import socket
 import sys
 import threading
@@ -43,6 +46,70 @@ _MAX_JSON_BODY = 1024 * 1024  # scan requests are small JSON documents
 _MAX_EXPORT_BODY = 32 * 1024 * 1024  # an export carries a whole scan result (Django's is about 2 MB)
 _JSON_TYPE = "application/json"
 _TRIAGE_PATH = "/api/triage"
+
+# Sent with every response. The page and the API are same-origin only, are never framed, and
+# findings quote scanned code, so nothing here should leak through a Referer or be sniffed.
+_SECURITY_HEADERS = (
+    ("X-Content-Type-Options", "nosniff"),
+    ("X-Frame-Options", "DENY"),
+    ("Referrer-Policy", "no-referrer"),
+    ("Cross-Origin-Opener-Policy", "same-origin"),
+    ("Cross-Origin-Resource-Policy", "same-origin"),
+)
+_HSTS = "max-age=31536000"  # hosted mode only: it is served behind HTTPS
+_SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+_INLINE_SCRIPT_RE = re.compile(rb"<script(?P<attrs>[^>]*)>(?P<code>.*?)</script>", re.IGNORECASE | re.DOTALL)
+_SRC_ATTR_RE = re.compile(rb"\bsrc\s*=", re.IGNORECASE)
+_INLINE_HANDLER_RE = re.compile(rb"\son[a-z]+\s*=", re.IGNORECASE)
+
+
+def _dist_file(url_path: str) -> Path | None:
+    """The file a URL path names inside the UI build, or None when it points anywhere else.
+
+    The path is resolved first, so "..", backslashes and symlinks cannot reach files outside the
+    build folder (the server's own source, .env, or /proc/self/environ on Linux).
+    """
+    root = _DIST_DIR.resolve()
+    try:
+        target = (root / url_path.lstrip("/")).resolve()
+    except (OSError, ValueError):  # for example a NUL byte in the path
+        return None
+    if target == root or not target.is_relative_to(root):
+        return None
+    return target
+
+
+def _csp_for_html(body: bytes) -> str:
+    """A Content-Security-Policy for one HTML page.
+
+    Scripts may come from this origin, plus any inline <script> block the page itself contains
+    (allowed by hash, so injected script is still blocked). A page that uses inline event
+    handlers (onclick=...) cannot be hashed, so it falls back to 'unsafe-inline' for scripts.
+    """
+    if _INLINE_HANDLER_RE.search(body):
+        script_src = "'self' 'unsafe-inline'"
+    else:
+        hashes = []
+        for match in _INLINE_SCRIPT_RE.finditer(body):
+            if _SRC_ATTR_RE.search(match.group("attrs")):
+                continue
+            # Browsers hash the text after newline normalisation, so CRLF files must be folded.
+            code = match.group("code").replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+            if code.strip():
+                hashes.append("'sha256-" + base64.b64encode(hashlib.sha256(code).digest()).decode() + "'")
+        script_src = " ".join(["'self'", *hashes])
+    return "; ".join([
+        "default-src 'self'",
+        f"script-src {script_src}",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com",
+        "img-src 'self' data:",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ])
 _LOCAL_SCAN_LOCK = threading.Lock()
 # format -> (Content-Type, file extension)
 _EXPORT_FORMATS = {
@@ -220,11 +287,25 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         log.debug(format, *args)
 
+    def end_headers(self) -> None:
+        """Add the security headers to every response (static files, JSON, SSE and exports alike)."""
+        already = b"".join(getattr(self, "_headers_buffer", [])).lower()
+        for name, value in _SECURITY_HEADERS:
+            if name.lower().encode() + b":" not in already:
+                self.send_header(name, value)
+        csp = self.__dict__.pop("_csp", None)
+        if csp:
+            self.send_header("Content-Security-Policy", csp)
+        if hosted.is_hosted():
+            self.send_header("Strict-Transport-Security", _HSTS)
+        super().end_headers()
+
     # ------------------------------------------------------------------ helpers
     def _send_json(self, data: Any, status: int = HTTPStatus.OK) -> None:
         body = json.dumps(data).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", _JSON_TYPE)
+        self.send_header("Cache-Control", "no-store")  # results quote the scanned code
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -267,6 +348,10 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
             return
         mime, _ = mimetypes.guess_type(path.name)
         body = path.read_bytes()
+        if mime == "text/html":
+            self._csp = _csp_for_html(body)
+        elif mime == "image/svg+xml":
+            self._csp = _SVG_CSP  # an SVG opened on its own must not run script
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", mime or "application/octet-stream")
         self.send_header("Content-Length", str(len(body)))
@@ -330,8 +415,19 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
 
         # ── Vite asset files ─────────────────────────────────────────────
         if path.startswith("/assets/"):
-            self._serve_static(_DIST_DIR / path.lstrip("/"))
+            target = _dist_file(path)
+            if target is None:  # "..", a symlink or anything else that leaves the build folder
+                self.send_error(HTTPStatus.NOT_FOUND)
+                return
+            self._serve_static(target)
             return
+
+        # ── Public files (favicon, logos) that sit at the top of the build ──
+        if path.count("/") == 1:
+            target = _dist_file(path)
+            if target is not None and target.is_file() and target.name != "index.html":
+                self._serve_static(target)
+                return
 
         # ── React SPA — serve index.html for all other routes ────────────
         if _INDEX_HTML.exists():
@@ -343,8 +439,9 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
                 self._serve_static(legacy)
             else:
                 body = b"<h1>AegisScan - run npm run build in ui/</h1>"
+                self._csp = _csp_for_html(body)
                 self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)

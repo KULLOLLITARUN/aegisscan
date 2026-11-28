@@ -456,6 +456,18 @@
 let currentFindings = [];
 let activeFilter = 'ALL';
 
+// Finding text comes from the scanned code, so it is untrusted: escape everything that is
+// put into markup. (The React UI does this by default; this fallback page must do it by hand.)
+function esc(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+function sevOf(f) { return String(f.severity || 'low').toUpperCase(); }
+
 function setGauge(id, textId, score) {
   const val = score !== null ? Math.round(score) : 0;
   document.getElementById(textId).innerText = score !== null ? Math.round(score) : '--';
@@ -483,35 +495,36 @@ async function triggerScan() {
     setGauge('optGaugePath', 'optScoreVal', result.optimization_score);
     currentFindings = result.findings || [];
     renderFindings();
-    status.innerHTML = `✅ <strong>Scan Complete!</strong> Analyzed ${result.files_analyzed} files in ${result.scan_duration_seconds}s. Total Findings: ${currentFindings.length}`;
+    status.innerHTML = `✅ <strong>Scan Complete!</strong> Analyzed ${esc(result.files_analyzed)} files in ${esc(result.scan_duration_seconds)}s. Total Findings: ${currentFindings.length}`;
     loadHistory();
   } catch (e) {
-    status.innerHTML = '❌ <strong>Scan failed:</strong> ' + e.message;
+    status.innerHTML = '❌ <strong>Scan failed:</strong> ' + esc(e.message);
   }
 }
 
 function renderFindings() {
   const container = document.getElementById('findingsContainer');
-  let filtered = currentFindings;
-  if (activeFilter === 'HIGH') filtered = currentFindings.filter(f => f.severity === 'HIGH' || f.severity === 'CRITICAL');
-  if (activeFilter === 'MEDIUM') filtered = currentFindings.filter(f => f.severity === 'MEDIUM');
-  if (activeFilter === 'LOW') filtered = currentFindings.filter(f => f.severity === 'LOW');
+  // Keep each finding's index in the full list so the drawer opens the finding that was clicked.
+  let filtered = currentFindings.map((f, i) => ({ f, i }));
+  if (activeFilter === 'HIGH') filtered = filtered.filter(({ f }) => sevOf(f) === 'HIGH' || sevOf(f) === 'CRITICAL');
+  if (activeFilter === 'MEDIUM') filtered = filtered.filter(({ f }) => sevOf(f) === 'MEDIUM');
+  if (activeFilter === 'LOW') filtered = filtered.filter(({ f }) => sevOf(f) === 'LOW');
 
   if (!filtered.length) {
     container.innerHTML = '<div style="color:var(--text-muted);padding:24px;text-align:center">No findings matching active filter.</div>';
     return;
   }
 
-  container.innerHTML = filtered.map((f, idx) => {
-    const sevClass = 'badge-' + (f.severity || 'low').toLowerCase();
+  container.innerHTML = filtered.map(({ f, i }) => {
+    const sevClass = 'badge-' + sevOf(f).toLowerCase().replace(/[^a-z]/g, '');
     return `
-      <div class="finding-card" onclick="openDrawer(${idx})">
+      <div class="finding-card" onclick="openDrawer(${i})">
         <div class="finding-header">
-          <span class="badge ${sevClass}">${f.severity}</span>
-          <span class="file-loc">${f.file_path}:${f.line_start}</span>
+          <span class="badge ${sevClass}">${esc(f.severity)}</span>
+          <span class="file-loc">${esc(f.file_path)}:${esc(f.line_start)}</span>
         </div>
-        <div class="issue-name">${f.issue_type}</div>
-        <div class="evidence-preview">${f.evidence ? f.evidence.substring(0, 100) : 'No evidence preview'}</div>
+        <div class="issue-name">${esc(f.issue_type)}</div>
+        <div class="evidence-preview">${f.evidence ? esc(String(f.evidence).substring(0, 100)) : 'No evidence preview'}</div>
       </div>
     `;
   }).join('');
@@ -529,16 +542,22 @@ function openDrawer(idx) {
   if (!f) return;
   const content = document.getElementById('drawerContent');
   content.innerHTML = `
-    <h2 style="font-size:1.2rem;margin-bottom:12px">${f.issue_type}</h2>
-    <div style="font-family:'JetBrains Mono',monospace;color:var(--cyan-glow);margin-bottom:16px">${f.file_path}:${f.line_start}</div>
-    <div style="font-size:0.9rem;margin-bottom:16px;color:var(--text-muted)">${f.explanation || 'No explanation provided.'}</div>
+    <h2 style="font-size:1.2rem;margin-bottom:12px">${esc(f.issue_type)}</h2>
+    <div style="font-family:'JetBrains Mono',monospace;color:var(--cyan-glow);margin-bottom:16px">${esc(f.file_path)}:${esc(f.line_start)}</div>
+    <div style="font-size:0.9rem;margin-bottom:16px;color:var(--text-muted)">${f.explanation ? esc(f.explanation) : 'No explanation provided.'}</div>
     ${f.fix_patch ? `
       <div style="font-weight:600;margin-top:16px">AI Unified Git Patch</div>
-      <div class="diff-block">${f.fix_patch}</div>
-      <button class="btn-copy" onclick="navigator.clipboard.writeText(\`${f.fix_patch.replace(/`/g, '\\`')}\`)">📋 Copy Fix Patch</button>
+      <div class="diff-block">${esc(f.fix_patch)}</div>
+      <button class="btn-copy" onclick="copyPatch(${idx})">📋 Copy Fix Patch</button>
     ` : ''}
   `;
   document.getElementById('drawer').classList.add('open');
+}
+
+// The patch is read from the finding itself, never pasted into an inline handler as text.
+function copyPatch(idx) {
+  const f = currentFindings[idx];
+  if (f && f.fix_patch) navigator.clipboard.writeText(String(f.fix_patch));
 }
 
 function closeDrawer() {
@@ -556,9 +575,9 @@ async function loadHistory() {
     }
     container.innerHTML = data.slice(0, 5).map(h => `
       <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)">
-        <span>${h.timestamp ? h.timestamp.substring(0,19) : ''}</span>
-        <span>Security: <strong>${h.security_score !== null ? h.security_score.toFixed(1) : 'N/A'}</strong></span>
-        <span>Findings: ${h.total_findings}</span>
+        <span>${h.timestamp ? esc(String(h.timestamp).substring(0,19)) : ''}</span>
+        <span>Security: <strong>${typeof h.security_score === 'number' ? h.security_score.toFixed(1) : 'N/A'}</strong></span>
+        <span>Findings: ${esc(h.total_findings)}</span>
       </div>
     `).join('');
   } catch (e) {}

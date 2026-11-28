@@ -44,6 +44,7 @@ _PROJECT_ROOT = Path(__file__).parent.parent.parent
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
 _MAX_JSON_BODY = 1024 * 1024  # scan requests are small JSON documents
 _MAX_EXPORT_BODY = 32 * 1024 * 1024  # an export carries a whole scan result (Django's is about 2 MB)
+_MAX_HISTORY_LIMIT = 500  # rows one /api/history request may ask for
 _JSON_TYPE = "application/json"
 _TRIAGE_PATH = "/api/triage"
 
@@ -360,8 +361,20 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------------ gates
     def _require_auth(self) -> bool:
+        client = hosted.client_ip(self.headers, self.client_address) if hosted.is_hosted() else ""
+        if client and hosted.auth_locked(client):
+            # Too many wrong tokens from this address: refuse everything, even a correct token, so the
+            # shared token cannot be guessed online. The wait ends when the oldest attempt ages out.
+            self._send_json(
+                {"error": "Too many failed attempts. Wait a few minutes and try again."},
+                status=HTTPStatus.TOO_MANY_REQUESTS,
+            )
+            return False
         if hosted.authorized(self.headers):
             return True
+        if client:
+            count = hosted.record_auth_failure(client)
+            log.warning("Rejected a wrong or missing access token from %s (%d recent)", client, count)  # never the token itself
         self._send_json({"error": "A valid access token is required."}, status=HTTPStatus.UNAUTHORIZED)
         return False
 
@@ -473,7 +486,12 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
         if hosted.is_hosted():
             self._send_json([])  # no history is kept or shared in hosted mode
             return
-        limit = int(parse_qs(query).get("limit", ["20"])[0])
+        try:
+            limit = int(parse_qs(query).get("limit", ["20"])[0])
+        except ValueError:
+            self._send_json({"error": "limit must be a whole number."}, status=HTTPStatus.BAD_REQUEST)
+            return
+        limit = max(1, min(limit, _MAX_HISTORY_LIMIT))
         from scanner.storage.history import ScanHistoryDB
         from scanner.storage.results import kept_ids
         kept = kept_ids()
@@ -561,7 +579,9 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
                     generate_sarif(result, out)
                 body = out.read_bytes()
 
-        name = f"aegisscan-{result.scan_id[:8]}.{ext}"
+        # scan_id comes from the request body: keep only characters that are safe inside a header value.
+        short_id = re.sub(r"[^0-9A-Za-z-]", "", result.scan_id)[:8] or "scan"
+        name = f"aegisscan-{short_id}.{ext}"
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Disposition", f'attachment; filename="{name}"')

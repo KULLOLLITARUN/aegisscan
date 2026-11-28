@@ -128,10 +128,23 @@ def allowed_hosts() -> set[str]:
     return hosts
 
 
+def trusts_proxy() -> bool:
+    """True when this server sits behind a reverse proxy that sets X-Forwarded-For.
+
+    Opt in with AEGISSCAN_TRUST_PROXY=1. Render sets RENDER_EXTERNAL_HOSTNAME, which also counts.
+    Without a proxy in front, the header comes straight from the client and must not be believed:
+    anyone could pick a new "address" per request and so dodge every per-address limit.
+    """
+    if os.environ.get("AEGISSCAN_TRUST_PROXY", "").strip().lower() in ("1", "true", "yes"):
+        return True
+    return bool(os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip())
+
+
 def client_ip(headers: Any, client_address: Any) -> str:
-    """Best client address. Behind Render's proxy the rightmost X-Forwarded-For entry is the one
-    the proxy itself observed; earlier entries are client-supplied and spoofable."""
-    if is_hosted():
+    """Best client address. Behind a trusted proxy the rightmost X-Forwarded-For entry is the one
+    the proxy itself observed; earlier entries are client-supplied and spoofable. Without one,
+    the address of the connection is used."""
+    if is_hosted() and trusts_proxy():
         forwarded = (headers.get("X-Forwarded-For") or "").split(",")
         last = forwarded[-1].strip()
         if last:
@@ -146,6 +159,8 @@ def client_ip(headers: Any, client_address: Any) -> str:
 class RateLimiter:
     """Sliding-window limiter: at most `limit` events per `window` seconds per key."""
 
+    _PRUNE_ABOVE = 4096  # distinct keys; above this, keys with no recent events are forgotten
+
     def __init__(self, limit: int, window: float, clock: Callable[[], float] = time.monotonic) -> None:
         self.limit = limit
         self.window = window
@@ -153,9 +168,16 @@ class RateLimiter:
         self._events: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
 
+    def _prune(self, now: float) -> None:
+        """Drop keys whose events have all expired, so a stream of one-off keys cannot grow the table forever."""
+        for key in [k for k, q in self._events.items() if not q or now - q[-1] >= self.window]:
+            del self._events[key]
+
     def allow(self, key: str) -> bool:
         now = self._clock()
         with self._lock:
+            if len(self._events) > self._PRUNE_ABOVE:
+                self._prune(now)
             q = self._events[key]
             while q and now - q[0] >= self.window:
                 q.popleft()
@@ -163,6 +185,25 @@ class RateLimiter:
                 return False
             q.append(now)
             return True
+
+    def count(self, key: str) -> int:
+        """Events for *key* inside the window, without recording one."""
+        now = self._clock()
+        with self._lock:
+            q = self._events.get(key)
+            if not q:
+                return 0
+            while q and now - q[0] >= self.window:
+                q.popleft()
+            return len(q)
+
+    def record(self, key: str) -> None:
+        """Record one event for *key* unconditionally (the caller decides what to do about the count)."""
+        now = self._clock()
+        with self._lock:
+            if len(self._events) > self._PRUNE_ABOVE:
+                self._prune(now)
+            self._events[key].append(now)
 
 
 class ScanSlots:
@@ -181,6 +222,21 @@ class ScanSlots:
 _slots = ScanSlots(_env_int("AEGISSCAN_MAX_CONCURRENT", DEFAULT_MAX_CONCURRENT))
 _scan_limiter = RateLimiter(_env_int("AEGISSCAN_RATE_LIMIT", DEFAULT_RATE_LIMIT), DEFAULT_RATE_WINDOW_S)
 _upload_limiter = RateLimiter(_env_int("AEGISSCAN_RATE_LIMIT", DEFAULT_RATE_LIMIT), DEFAULT_RATE_WINDOW_S)
+# Wrong access tokens per client address. Past the limit the address is locked out for the window,
+# even with the right token, which stops online guessing of the shared token.
+DEFAULT_AUTH_FAIL_LIMIT = 20
+_auth_failures = RateLimiter(_env_int("AEGISSCAN_AUTH_FAIL_LIMIT", DEFAULT_AUTH_FAIL_LIMIT), DEFAULT_RATE_WINDOW_S)
+
+
+def auth_locked(client: str) -> bool:
+    """True when *client* has made too many wrong-token attempts recently."""
+    return _auth_failures.count(client) >= _auth_failures.limit
+
+
+def record_auth_failure(client: str) -> int:
+    """Count one wrong-token attempt from *client*; returns how many are now on record."""
+    _auth_failures.record(client)
+    return _auth_failures.count(client)
 
 
 def slots() -> ScanSlots:
@@ -339,6 +395,10 @@ def sanitize_result(result: Any, root: Path, label: str) -> None:
                 break
             except ValueError:
                 continue
+    # Tool problems ("semgrep reported an error ...") can quote the workspace path as well.
+    result.static_tool_issues = {
+        tool: sanitize_text(reason, root, label) for tool, reason in result.static_tool_issues.items()
+    }
     result.target_path = Path(label)
 
 
@@ -457,6 +517,21 @@ def _host_addresses(host: str) -> list[str]:
         raise GitError("That host name could not be found.") from exc
 
 
+def _public_addresses(host: str) -> list[str]:
+    """The addresses *host* resolves to, all of which must be public; GitError otherwise."""
+    import ipaddress
+
+    addresses = _host_addresses(host)
+    for address in addresses:
+        try:
+            ip = ipaddress.ip_address(address.split("%")[0])
+        except ValueError as exc:
+            raise GitError("That host could not be verified.") from exc
+        if not ip.is_global:
+            raise GitError("That host points to a private address and is not allowed.")
+    return addresses
+
+
 def validate_git_url(raw: str) -> str:
     """Accept only plain public https:// repository URLs.
 
@@ -464,7 +539,6 @@ def validate_git_url(raw: str) -> str:
     loopback, link-local or otherwise non-public address, so the server cannot be pointed at
     internal services (SSRF). Redirects are disabled at clone time as well.
     """
-    import ipaddress
     from urllib.parse import urlparse
 
     url = (raw or "").strip()
@@ -482,13 +556,7 @@ def validate_git_url(raw: str) -> str:
         raise GitError("Only the standard https port is supported.")
     if len([seg for seg in parsed.path.split("/") if seg]) < 1:
         raise GitError("The URL must point at a repository, for example https://github.com/owner/repo.")
-    for address in _host_addresses(host):
-        try:
-            ip = ipaddress.ip_address(address.split("%")[0])
-        except ValueError as exc:
-            raise GitError("That host could not be verified.") from exc
-        if not ip.is_global:
-            raise GitError("That host points to a private address and is not allowed.")
+    _public_addresses(host)
     return url
 
 
@@ -522,13 +590,22 @@ def clone_repo(url: str, dest: Path, timeout: float = _CLONE_TIMEOUT_S) -> None:
     from the environment, a hard time limit, and the same size and file-count caps as uploads.
     """
     import subprocess
+    from urllib.parse import urlparse
 
+    # DNS could answer differently between validate_git_url and now (DNS rebinding), so resolve again
+    # and hand git exactly the addresses that were just checked. git older than 2.37 ignores the
+    # setting, which leaves the earlier check as the only protection.
+    host = (urlparse(url).hostname or "").lower().rstrip(".")
+    pinned = ",".join(
+        f"[{a.split('%')[0]}]" if ":" in a else a for a in _public_addresses(host)
+    )
     command = [
         "git",
         "-c", "protocol.allow=never",
         "-c", "protocol.https.allow=always",
         "-c", "http.followRedirects=false",
         "-c", "core.symlinks=false",
+        "-c", f"http.curloptResolve={host}:443:{pinned}",
         "clone", "--quiet", "--depth", "1", "--single-branch", "--no-tags", "--template=", "--",
         url, str(dest),
     ]

@@ -113,6 +113,50 @@ def _is_excluded(path: Path, target: Path, exclude_dirs: frozenset[str]) -> bool
     return bool(exclude_dirs.intersection(rel.parts[:-1]))
 
 
+def _drop_gitignored(findings: list[Finding], target: Path) -> list[Finding]:
+    """Drop findings in files git ignores (and does not track) — a local ``.env`` is not a leak.
+
+    Uses ``git check-ignore`` when *target* is inside a git work tree (it knows tracked files are never
+    "ignored", so a committed secret is still reported); otherwise falls back to the .gitignore files
+    the crawler already honours. Any failure keeps the findings: never hide a secret on a doubt.
+    """
+    if not findings:
+        return findings
+    paths = sorted({str(f.file_path) for f in findings})
+    ignored: set[str] = set()
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(target), "check-ignore", "--stdin", "-z"],
+            input="\0".join(paths) + "\0", capture_output=True, text=True, timeout=30,
+        )
+        if proc.returncode in (0, 1):
+            ignored = {p for p in proc.stdout.split("\0") if p}
+        else:
+            raise OSError(proc.stderr)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        from scanner.ingestion.crawler import _is_gitignored, _load_gitignore
+        root = target.resolve()
+        for p in paths:
+            path = Path(p).resolve()
+            specs = []
+            try:
+                rel_parts = path.relative_to(root).parts[:-1]
+            except ValueError:
+                continue
+            d = root
+            for part in ("", *rel_parts):
+                d = d / part if part else d
+                spec = _load_gitignore(d)
+                if spec is not None:
+                    specs.append((d, spec))
+            if _is_gitignored(path, specs):
+                ignored.add(p)
+    if not ignored:
+        return findings
+    log.info("secret scan: skipping %d finding(s) in gitignored files", sum(str(f.file_path) in ignored for f in findings))
+    return [f for f in findings if str(f.file_path) not in ignored]
+
+
 def run_gitleaks(
     target: Path,
     files: list[Path] | None = None,
@@ -137,7 +181,7 @@ def run_gitleaks(
             return []
     if gitleaks_bin is None:
         log.info("gitleaks binary absent — using built-in pure-Python secret scanner")
-        return _run_python_secret_scanner(target, files, exclude_dirs)
+        return _drop_gitignored(_run_python_secret_scanner(target, files, exclude_dirs), target)
 
     if files is None:
         real = _run_gitleaks_binary(gitleaks_bin, target)
@@ -147,8 +191,8 @@ def run_gitleaks(
         real = [f for f in real if not _is_excluded(f.file_path, target, exclude_dirs)]
     builtin = _run_python_secret_scanner(target, files, exclude_dirs)
     if real is None:
-        return builtin
-    return _merge_secret_findings(real, builtin)
+        return _drop_gitignored(builtin, target)
+    return _drop_gitignored(_merge_secret_findings(real, builtin), target)
 
 
 def _run_gitleaks_on_files(gitleaks_bin: str, target: Path, files: list[Path]) -> list[Finding] | None:

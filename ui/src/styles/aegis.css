@@ -116,9 +116,7 @@ select.ag-input { padding-right: var(--space-md); }
 .ag-stage:focus-visible { outline-offset: -3px; }
 
 /* overlays on the canvas */
-/* The score column grows with the verdict (delta and new/fixed lines). It stops above the legend and
-   scrolls if a short window cannot fit it, so its last row (Optimization) is never covered. */
-.ag-score { position: absolute; left: var(--space-xl); top: var(--space-lg); width: 340px; max-height: calc(100% - var(--space-lg) - var(--space-md) - 44px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; z-index: var(--z-overlay); pointer-events: none; }
+.ag-score { position: absolute; left: var(--space-xl); top: var(--space-lg); width: 340px; z-index: var(--z-overlay); pointer-events: none; }
 .ag-score > * { pointer-events: auto; }
 .ag-label { font-size: var(--text-sm); color: var(--muted); }
 .ag-hero { font-family: var(--font-outlier); font-variant-numeric: tabular-nums; font-size: var(--text-hero); line-height: 0.95; letter-spacing: -0.06em; margin-top: var(--space-xs); display: flex; align-items: baseline; gap: var(--space-sm); }
@@ -141,8 +139,9 @@ select.ag-input { padding-right: var(--space-md); }
 .ag-titleblock div { padding: var(--space-2xs) var(--space-sm); border-bottom: var(--rule-hair) solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-titleblock div:nth-last-child(-n+2) { border-bottom: 0; }
 .ag-titleblock div:nth-child(odd) { color: var(--muted); border-right: var(--rule-hair) solid var(--line); }
-/* Beside the score column (340px wide), not under it: the column grows downward and used to run into the hint. */
-.ag-hint { position: absolute; left: calc(var(--space-xl) + 340px + var(--space-lg)); bottom: calc(var(--space-md) + 28px); z-index: var(--z-overlay); font-size: var(--text-xs); color: var(--muted); pointer-events: none; max-width: 44ch; }
+/* Top right, under the status line: nothing else is drawn there. At the bottom left it ran into the
+   score column (which grows with the verdict), and beside that column it lay over the 3D floor. */
+.ag-hint { position: absolute; right: var(--space-lg); top: calc(var(--space-md) + 44px + 28px); z-index: var(--z-overlay); text-align: right; font-size: var(--text-xs); color: var(--muted); pointer-events: none; max-width: 34ch; }
 .ag-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--space-xl); background: color-mix(in oklab, var(--paper) 82%, transparent); z-index: calc(var(--z-overlay) + 1); }
 .ag-overlay > div { display: grid; gap: var(--space-sm); justify-items: center; max-width: 38ch; }
 .ag-overlay p { color: var(--muted); font-size: var(--text-sm); }

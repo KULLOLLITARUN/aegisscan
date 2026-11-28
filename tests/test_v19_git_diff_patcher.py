@@ -6,6 +6,7 @@ a tuple, which raises inside the try block and silently exercises only the fallb
 """
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -155,8 +156,11 @@ def test_llm_patch_is_returned_with_fences_stripped(raw: str) -> None:
     assert sent["temperature"] == 0.1
     assert sent["messages"][0]["role"] == "system"
     user_prompt = sent["messages"][1]["content"]
-    assert f"File: {Path('src/app.py')}" in user_prompt
-    assert "```python\na\n```" in user_prompt          # the evidence is what gets sent for fixing
+    # Only the base name is sent (no folder names leave the machine), and the evidence, which is what
+    # gets sent for fixing, sits between random markers that the scanned code cannot forge.
+    assert "File: app.py\n" in user_prompt
+    assert "src" not in user_prompt
+    assert re.search(r"<<<(CODE-[0-9a-f]{16})\na\n\1>>>", user_prompt)
 
 
 @pytest.mark.parametrize("pm", [

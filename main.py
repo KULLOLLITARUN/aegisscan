@@ -474,7 +474,7 @@ def run(
             from scanner.llm.patcher import generate_patch_for_finding
             for f in static_findings:
                 if not f.fix_patch:
-                    f.fix_patch = generate_patch_for_finding(f, pm)
+                    f.fix_patch = generate_patch_for_finding(f, pm, privacy)
 
     all_raw_findings = static_findings + llm_findings
 

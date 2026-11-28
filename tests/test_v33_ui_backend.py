@@ -225,6 +225,7 @@ def test_a_cancelled_stream_is_logged_not_reported_as_an_error(monkeypatch, tmp_
 
 def test_a_queued_stream_tells_the_browser_it_is_waiting_then_runs(monkeypatch, tmp_path) -> None:
     import threading
+
     import main
     from scanner.server import app as server_app
     monkeypatch.setattr(main, "run", lambda **_k: (_ for _ in ()).throw(RuntimeError("ran")))

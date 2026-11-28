@@ -222,7 +222,10 @@ def test_deduplicate_gives_the_same_result_whatever_order_the_tools_reported_in(
     import random
     findings = _spread(1500)
     expected, _ = deduplicate(findings)
-    ident = lambda fs: sorted((str(f.file_path), f.line_start, f.rule_source, f.issue_type, f.confidence) for f in fs)
+
+    def ident(fs):
+        return sorted((str(f.file_path), f.line_start, f.rule_source, f.issue_type, f.confidence) for f in fs)
+
     for seed in range(4):
         shuffled = findings[:]
         random.Random(seed).shuffle(shuffled)

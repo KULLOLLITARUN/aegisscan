@@ -1,48 +1,31 @@
 """
-HTML Report Generator — produces a self-contained HTML file from a ScanResult.
+HTML report: one self-contained file made from a ScanResult. No network calls, no external fonts or scripts.
 
-Design language: dark "Midnight Obsidian" theme matching AEGISSCAN_UI_PLAN.md.
-Output: single .html file with all CSS and JS inlined (no external CDN deps).
+Layout, top to bottom:
+  - a plain-language verdict and what to fix first
+  - the two scores, the severity counts and a breakdown by category and by OWASP group
+  - the findings as expandable cards with a search box and filters (severity, type, tool)
+  - how the scan ran (tools, files, anything that did not finish) and earlier scans of the same folder
 
-Features:
-  - Security + optimization score gauges (SVG arc)
-  - Findings table with severity badges, sortable by column
-  - Expandable rows showing evidence + explanation + suggested fix
-  - Intelligence layer summary (dedup, correlation, baseline)
-  - Tool attribution per finding
-  - Scan metadata header card
+It follows the system light or dark setting (with a switch), and prints cleanly. All text from the
+scan is HTML-escaped. The look is the web UI's (see html_report_assets.py).
 """
 from __future__ import annotations
 
 import html
-from datetime import datetime, timezone
+import re
+from collections import Counter
+from datetime import timezone
 from pathlib import Path
 
 from scanner.llm.patcher import patch_label
 from scanner.models.finding import Finding, Severity
 from scanner.models.scan import ScanResult
-from scanner.scoring.calculator import score_color, score_label
+from scanner.reporting.html_report_assets import CSS, JS
+from scanner.scoring.calculator import score_label
 
-# ---------------------------------------------------------------------------
-# Colour constants: the web UI's Night theme (ui/src/styles/tokens.css), so report and app match
-# ---------------------------------------------------------------------------
-
-_SEV_COLORS: dict[Severity, tuple[str, str]] = {
-    # (background, text): the web UI's Night severity tokens (ui/src/styles/tokens.css) on its dark ink
-    Severity.CRITICAL: ("#ff645f", "#021611"),
-    Severity.HIGH:     ("#f79643", "#021611"),
-    Severity.MEDIUM:   ("#e7c952", "#021611"),
-    Severity.LOW:      ("#64bced", "#021611"),
-    Severity.INFO:     ("#93a39c", "#021611"),
-}
-
-_SEV_LABEL = {
-    Severity.CRITICAL: "CRITICAL",
-    Severity.HIGH:     "HIGH",
-    Severity.MEDIUM:   "MEDIUM",
-    Severity.LOW:      "LOW",
-    Severity.INFO:     "INFO",
-}
+_SEV_ORDER = list(Severity)
+_SEV_NAME = {s: s.value.lower() for s in Severity}
 
 _TRIAGE_LABELS: dict[str, str] = {
     "likely_real": "Likely real",
@@ -50,543 +33,309 @@ _TRIAGE_LABELS: dict[str, str] = {
     "unsure": "Unsure",
 }
 
-_SOURCE_COLORS: dict[str, str] = {
-    "bandit":   "#e7c952",
-    "semgrep":  "#56d1a3",
-    "gitleaks": "#ff645f",
-    "llm":      "#a371f7",
-    "aegis-opt": "#76cf8a",
-    "osv":      "#e3792b",
-}
+_FIX_FIRST = 5
+_GENERIC_TITLES = frozenset({"blacklist", "hashlib"})   # Bandit's own names for whole families of checks
 
 
-def _badge(text: str, bg: str, fg: str = "#fff") -> str:
+def _e(text: object) -> str:
+    return html.escape(str(text), quote=True)
+
+
+def _status_var(score: float) -> str:
+    """CSS colour variable for a score; the band is always printed beside it, never colour alone."""
+    if score >= 75:
+        return "var(--good)"
+    if score >= 55:
+        return "var(--warning)"
+    if score >= 30:
+        return "var(--serious)"
+    return "var(--critical)"
+
+
+def _is_performance(f: Finding) -> bool:
+    return f.category == "performance"
+
+
+def _rel_path(f: Finding, root: Path | None) -> str:
+    """The path to show: relative to the scanned folder when it is inside it, with forward slashes."""
+    path = Path(f.file_path)
+    if root is not None:
+        try:
+            return path.resolve().relative_to(Path(root).resolve()).as_posix()
+        except (ValueError, OSError):
+            pass
+    return path.as_posix()
+
+
+def _display_title(f: Finding) -> str:
+    """The issue title; a tool's generic family name is replaced by the first sentence of its message."""
+    title = f.issue_type.strip()
+    if title.lower() in _GENERIC_TITLES and f.explanation:
+        first = re.split(r"(?<=[.!?])\s", f.explanation.strip(), maxsplit=1)[0]
+        return first[:140] or title
+    return title
+
+
+def _link_or_text(text: str) -> str:
+    """A bare http(s) address becomes a link; anything else is shown as text."""
+    value = text.strip()
+    if re.fullmatch(r"https?://[^\s<>\"']+", value):
+        return f'<a href="{_e(value)}" target="_blank" rel="noopener noreferrer">{_e(value)}</a>'
+    return _e(value)
+
+
+def _cwe_links(f: Finding) -> str:
+    parts = [
+        f'<a href="https://cwe.mitre.org/data/definitions/{_e(c.split("-")[-1])}.html"'
+        f' target="_blank" rel="noopener noreferrer">{_e(c)}</a>'
+        for c in f.cwe
+    ]
+    if f.owasp:
+        parts.append(_e("; ".join(f.owasp)))
+    return ", ".join(parts)
+
+
+def _section(label: str, content: str) -> str:
+    return f'<div><div class="lbl">{_e(label)}</div>{content}</div>'
+
+
+def _finding_row(f: Finding, idx: int, root: Path | None = None) -> str:
+    """One finding as an expandable card (name kept from the old table layout)."""
+    sev = _SEV_NAME[f.severity]
+    title = _display_title(f)
+    where = f"{_rel_path(f, root)}:{f.line_start}"
+    kind = "performance" if _is_performance(f) else "security"
+    haystack = " ".join([title, where, f.category, f.rule_source, f.explanation or "", " ".join(f.cwe)]).lower()
+
+    tags = [f'<span class="tag">{_e(f.rule_source)}</span>', f'<span class="tag">{_e(f.category)}</span>']
+    tags += [f'<span class="tag">{_e(c)}</span>' for c in f.cwe[:2]]
+    if f.triage_verdict:
+        tags.append(f'<span class="tag">{_e(_TRIAGE_LABELS.get(f.triage_verdict, f.triage_verdict))}</span>')
+
+    body: list[str] = []
+    if f.evidence:
+        body.append(_section("Code", f"<pre>{_e(f.evidence)}</pre>"))
+    if f.explanation and f.explanation.strip() != title.strip():
+        body.append(_section("Why it matters", f"<div>{_e(f.explanation)}</div>"))
+    if f.cwe or f.owasp:
+        body.append(_section("Weakness", f"<div>{_cwe_links(f)}</div>"))
+    if f.triage_verdict:
+        label = _TRIAGE_LABELS.get(f.triage_verdict, f.triage_verdict)
+        reason = f" {_e(f.triage_reason)}" if f.triage_reason else ""
+        body.append(_section("AI triage (advisory)", f"<div><b>{_e(label)}.</b>{reason}</div>"))
+    if f.suggested_fix:
+        body.append(_section("Suggested fix", f"<div>{_link_or_text(f.suggested_fix)}</div>"))
+    if f.fix_patch:
+        patch_id = f"patch-{idx}"
+        body.append(
+            '<div><div class="patch-head"><span class="lbl" style="margin:0">Patch</span>'
+            f'<span class="muted">{_e(patch_label(f.patch_source, f.patch_applies))}</span>'
+            f'<button type="button" class="copy" data-copy="{patch_id}">Copy</button></div>'
+            f'<pre id="{patch_id}">{_e(f.fix_patch)}</pre></div>'
+        )
+
+    return f"""
+<details class="finding" id="f-{idx}" data-sev="{sev}" data-kind="{kind}" data-source="{_e(f.rule_source)}" data-text="{_e(haystack)}">
+  <summary>
+    <div class="s1"><span class="sev sev-{sev}">{_e(sev.upper())}</span><span class="title">{_e(title)}</span></div>
+    <div class="s2"><span class="mono">{_e(where)}</span><span>{f.confidence * 100:.0f}% confidence</span>{"".join(tags)}</div>
+  </summary>
+  <div class="body">{"".join(body) if body else '<div class="muted">No further detail was reported.</div>'}</div>
+</details>"""
+
+
+def _score_card(score: float, label: str, caption: str) -> str:
+    colour = _status_var(score)
     return (
-        f'<span style="background:{bg};color:{fg};padding:2px 8px;'
-        f'border-radius:4px;font-size:0.75rem;font-weight:700;'
-        f'white-space:nowrap">{html.escape(text)}</span>'
+        '<div class="card"><div class="score">'
+        f'<div class="num" style="color:{colour}">{score:.0f}</div>'
+        f'<div><div class="lab">{_e(label)}</div><div class="sub">{_e(score_label(score))}. {_e(caption)}</div></div>'
+        f'</div><div class="bar"><i style="width:{max(0.0, min(score, 100.0)):.0f}%;background:{colour}"></i></div></div>'
     )
 
 
-def _sev_badge(sev: Severity) -> str:
-    bg, fg = _SEV_COLORS[sev]
-    return _badge(_SEV_LABEL[sev], bg, fg)
+def _dist(title: str, counts: Counter[str]) -> str:
+    if not counts:
+        return ""
+    top = counts.most_common(8)
+    peak = top[0][1] or 1
+    rows = "".join(
+        f'<div><span class="t" title="{_e(name)}"><i style="width:{n / peak * 100:.0f}%"></i><span>{_e(name)}</span></span>'
+        f'<span class="n">{n}</span></div>'
+        for name, n in top
+    )
+    return f'<div class="card"><h2>{_e(title)}</h2><div class="dist">{rows}</div></div>'
 
 
-def _source_badge(source: str) -> str:
-    bg = _SOURCE_COLORS.get(source, "#56d1a3")
-    return _badge(source.upper(), bg)
+def _verdict(result: ScanResult, counts: dict[Severity, int]) -> tuple[str, str, str]:
+    """(css class, headline, detail) in plain words."""
+    crit, high, med = counts[Severity.CRITICAL], counts[Severity.HIGH], counts[Severity.MEDIUM]
+    total = len(result.findings)
+    if crit + high:
+        n = crit + high
+        head, cls = f"{n} Critical or High finding{'s' if n != 1 else ''} need attention first.", "bad"
+    elif med:
+        head, cls = f"No Critical or High findings. {med} Medium finding{'s' if med != 1 else ''} to review.", "warn"
+    elif total:
+        head, cls = "No Critical, High or Medium findings. Only Low or Info notes remain.", ""
+    else:
+        head, cls = "No findings.", ""
+    detail = ""
+    if result.static_tool_issues:
+        names = ", ".join(sorted(result.static_tool_issues))
+        detail = f"Not everything ran ({names}), so a clean result does not prove the code is clean."
+        cls = cls or "warn"
+    return cls, head, detail
 
 
-def _score_gauge(score: float, label: str, subtitle: str) -> str:
-    """SVG arc gauge for a score value."""
-    colour = score_color(score)
-    rating = score_label(score)
-    # Arc: radius=54, circumference=339.3, offset represents (100-score)/100 * circ
-    circ = 339.3
-    offset = circ * (1 - score / 100)
-    return f"""
-    <div class="gauge-card">
-      <svg viewBox="0 0 120 70" width="200" height="120">
-        <circle cx="60" cy="60" r="54" fill="none" stroke="#1d3c34" stroke-width="10"
-                stroke-dasharray="339.3" stroke-dashoffset="0"
-                stroke-linecap="round" transform="rotate(-180 60 60)"/>
-        <circle cx="60" cy="60" r="54" fill="none" stroke="{colour}" stroke-width="10"
-                stroke-dasharray="{circ:.1f}" stroke-dashoffset="{offset:.1f}"
-                stroke-linecap="round" transform="rotate(-180 60 60)"
-                style="transition:stroke-dashoffset 1s ease"/>
-        <text x="60" y="52" text-anchor="middle" fill="{colour}"
-              font-size="20" font-weight="700" font-family="Inter,system-ui,sans-serif">
-          {score:.0f}
-        </text>
-        <text x="60" y="65" text-anchor="middle" fill="#8da59b"
-              font-size="8" font-family="Inter,system-ui,sans-serif">
-          {html.escape(rating)}
-        </text>
-      </svg>
-      <div class="gauge-label">{html.escape(label)}</div>
-      <div class="gauge-sub">{html.escape(subtitle)}</div>
-    </div>"""
-
-
-def _finding_row(f: Finding, idx: int) -> str:
-    sev_bg, sev_fg = _SEV_COLORS[f.severity]
-    detail_id = f"detail-{idx}"
-    conf_pct = f"{f.confidence * 100:.0f}%"
-
-    evidence_html = ""
-    if f.evidence:
-        evidence_html = f"""
-        <div class="detail-section">
-          <div class="detail-label">Evidence</div>
-          <pre class="code-block">{html.escape(f.evidence)}</pre>
-        </div>"""
-
-    explanation_html = ""
-    if f.explanation:
-        explanation_html = f"""
-        <div class="detail-section">
-          <div class="detail-label">Explanation</div>
-          <div class="detail-text">{html.escape(f.explanation)}</div>
-        </div>"""
-
-    cwe_html = ""
-    if f.cwe or f.owasp:
-        links = ", ".join(
-            f'<a href="https://cwe.mitre.org/data/definitions/{html.escape(c.split("-")[-1])}.html"'
-            f' target="_blank" rel="noopener noreferrer">{html.escape(c)}</a>'
-            for c in f.cwe
+def _history_html(result: ScanResult) -> str:
+    """Earlier scans of this same folder (not other projects), newest first."""
+    try:
+        from scanner.storage.history import ScanHistoryDB, default_db_path
+        db_file = default_db_path()
+        if not db_file.exists():
+            return ""
+        rows = [
+            h for h in ScanHistoryDB(db_path=db_file).get_history(target_path=result.target_path, limit=8)
+            if h.get("scan_id") != result.scan_id
+        ][:5]
+        if not rows:
+            return ""
+        items = "".join(
+            f'<tr><td>{_e(str(h["timestamp"])[:16].replace("T", " "))}</td>'
+            f'<td>{h["security_score"]:.0f}</td><td>{h["total_findings"]}</td></tr>'
+            for h in rows
+            if h.get("security_score") is not None
         )
-        if f.owasp:
-            links = ", ".join(filter(None, [links, html.escape("; ".join(f.owasp))]))
-        cwe_html = f"""
-        <div class="detail-section">
-          <div class="detail-label">Weakness</div>
-          <div class="detail-text">{links}</div>
-        </div>"""
-
-    triage_html = ""
-    if f.triage_verdict:
-        label = _TRIAGE_LABELS.get(f.triage_verdict, f.triage_verdict)
-        reason = f" {html.escape(f.triage_reason)}" if f.triage_reason else ""
-        triage_html = f"""
-        <div class="detail-section">
-          <div class="detail-label">AI triage (advisory)</div>
-          <div class="detail-text"><b>{html.escape(label)}.</b>{reason}</div>
-        </div>"""
-
-    fix_html = ""
-    if f.suggested_fix:
-        fix_html = f"""
-        <div class="detail-section">
-          <div class="detail-label">Suggested Fix</div>
-          <div class="detail-text fix-text">{html.escape(f.suggested_fix)}</div>
-        </div>"""
-
-    patch_html = ""
-    if f.fix_patch:
-        patch_html = f"""
-        <div class="detail-section">
-          <div class="detail-label">Unified diff patch</div>
-          <div class="detail-text">{html.escape(patch_label(f.patch_source, f.patch_applies))}</div>
-          <pre class="evidence-block" style="border-left:3px solid #5ac576;color:#e0f0e8"><code>{html.escape(f.fix_patch)}</code></pre>
-        </div>"""
-
-    source_color = _SOURCE_COLORS.get(f.rule_source, "#56d1a3")
-
-    return f"""
-    <tr class="finding-row" onclick="toggleDetail('{detail_id}')" style="cursor:pointer">
-      <td><span class="sev-badge" style="background:{sev_bg};color:{sev_fg}">{_SEV_LABEL[f.severity]}</span></td>
-      <td><span class="conf-pill">{conf_pct}</span></td>
-      <td><span class="source-badge" style="border-color:{source_color};color:{source_color}">{html.escape(f.rule_source.upper())}</span></td>
-      <td class="file-cell">{html.escape(f.file_path.name)}<span class="line-num">:{f.line_start}</span></td>
-      <td class="issue-cell">{html.escape(f.issue_type)}</td>
-      <td class="cat-cell"><span class="cat-tag">{html.escape(f.category)}</span></td>
-      <td class="expand-icon">▸</td>
-    </tr>
-    <tr id="{detail_id}" class="detail-row" style="display:none">
-      <td colspan="7">
-        <div class="detail-content">
-          {evidence_html}
-          {explanation_html}
-          {cwe_html}
-          {triage_html}
-          {fix_html}
-          {patch_html}
-        </div>
-      </td>
-    </tr>"""
+    except Exception:
+        return ""
+    if not items:
+        return ""
+    return (
+        '<div class="card" style="margin-top:14px"><h2>Earlier scans of this folder</h2>'
+        '<table style="border-collapse:collapse;width:100%;font-size:.88rem">'
+        '<tr class="muted" style="text-align:left"><th>Scanned</th><th>Security score</th><th>Findings</th></tr>'
+        f'{items}</table>'
+        '<div class="muted" style="font-size:.8rem;margin-top:6px">Scores from before the scoring formula changed '
+        'are not comparable.</div></div>'
+    )
 
 
 def generate_html(result: ScanResult, output_path: Path) -> None:
     """Render *result* to a self-contained HTML file at *output_path*."""
-
-    sec_score  = result.security_score     or 0.0
-    opt_score  = result.optimization_score or 0.0
-
-    findings_by_sev: dict[Severity, list[Finding]] = {}
-    for sev in Severity:
-        findings_by_sev[sev] = [f for f in result.findings if f.severity == sev]
-
-    rows_html = "\n".join(
-        _finding_row(f, idx)
-        for idx, f in enumerate(
-            sorted(result.findings, key=lambda f: (list(Severity).index(f.severity), f.file_path.name, f.line_start))
-        )
+    root = result.target_path
+    findings = sorted(
+        result.findings,
+        key=lambda f: (_SEV_ORDER.index(f.severity), _is_performance(f), -f.confidence, _rel_path(f, root), f.line_start),
     )
+    by_sev = {s: sum(1 for f in findings if f.severity == s) for s in Severity}
+    sec_score = result.security_score if result.security_score is not None else 0.0
+    opt_score = result.optimization_score if result.optimization_score is not None else 0.0
+    n_sec = sum(1 for f in findings if not _is_performance(f))
+    n_perf = len(findings) - n_sec
 
-    static_count = sum(1 for f in result.findings if f.rule_source != "llm")
-    llm_count    = sum(1 for f in result.findings if f.rule_source == "llm")
-
-    tools_str = ", ".join(result.static_tools_run) or "none"
-    issues_html = "".join(
-        f'<div style="margin-bottom:6px;color:#f28e42"><strong>Incomplete:</strong> '
-        f'{html.escape(tool)} {html.escape(reason)}. Findings from it are missing, so a clean result '
-        f'here does not mean clean.</div>'
+    cls, head, detail = _verdict(result, by_sev)
+    verdict = f'<div class="verdict {cls}" role="status">{_e(head)}' + (f"<small>{_e(detail)}</small>" if detail else "") + "</div>"
+    issues = "".join(
+        f'<div class="warnbox"><b>Incomplete:</b> {_e(tool)} {_e(reason)}. Findings from it are missing.</div>'
         for tool, reason in result.static_tool_issues.items()
     )
-    llm_str   = f"{result.llm_model or 'n/a'} via {result.llm_provider}" if result.llm_provider else "not configured"
 
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    first = [(i, f) for i, f in enumerate(findings) if not _is_performance(f)][:_FIX_FIRST]
+    first_html = ""
+    if first:
+        items = "".join(
+            f'<li><a href="#f-{i}">{_e(_display_title(f))}</a>'
+            f'<div class="where">{_e(_SEV_NAME[f.severity].upper())} &middot; {_e(_rel_path(f, root))}:{f.line_start}</div></li>'
+            for i, f in first
+        )
+        first_html = f'<h2>Fix these first</h2><ol class="first">{items}</ol>'
 
-    history_card_html = ""
-    try:
-        from scanner.storage.history import ScanHistoryDB, default_db_path
-        db_file = default_db_path()
-        if db_file.exists():
-            db = ScanHistoryDB(db_path=db_file)
-            history = db.get_history(limit=5)
-            if len(history) > 0:
-                history_items = "".join(
-                    f'<div class="intel-item"><div class="intel-value">{h["security_score"]:.1f}</div>'
-                    f'<div class="intel-label">{str(h["timestamp"])[:10]} ({h["total_findings"]} issues)</div></div>'
-                    for h in reversed(history)
-                )
-                history_card_html = (
-                    f'<div class="intel-card">'
-                    f'<span class="intel-title">V9 Security Score History (SQLite)</span>'
-                    f'{history_items}</div>'
-                )
-    except Exception:
-        history_card_html = ""
+    cats = Counter(f.category for f in findings)
+    owasp = Counter(o for f in findings for o in f.owasp)
+    breakdown = _dist("By category", cats) + _dist("By OWASP Top 10 group", owasp)
 
-    html_content = f"""<!DOCTYPE html>
+    chips = "".join(
+        f'<button type="button" class="chip" data-sevchip="{_SEV_NAME[s]}" aria-pressed="true">'
+        f'{_e(_SEV_NAME[s].capitalize())} {by_sev[s]}</button>'
+        for s in Severity if by_sev[s]
+    )
+    sources = sorted({f.rule_source for f in findings})
+    source_opts = '<option value="all">All tools</option>' + "".join(f'<option value="{_e(s)}">{_e(s)}</option>' for s in sources)
+    cards = "".join(_finding_row(f, i, root) for i, f in enumerate(findings))
+    tools = f"""
+<div class="tools">
+  {chips}
+  <input type="search" id="q" placeholder="Search file, issue, CWE" aria-label="Search findings">
+  <select id="kind" aria-label="Type"><option value="all">Security and performance</option><option value="security">Security</option><option value="performance">Performance</option></select>
+  <select id="source" aria-label="Tool">{source_opts}</select>
+  <button type="button" class="chip" id="expand" data-open="0">Expand all</button>
+</div>
+<p class="count" id="count" aria-live="polite"></p>""" if findings else ""
+    listing = (
+        f'{tools}<div id="list">{cards}</div><div class="empty" id="none" hidden>No finding matches these filters.</div>'
+        if findings else '<div class="empty">No findings.</div>'
+    )
+
+    llm = f"{result.llm_model or 'n/a'} via {result.llm_provider}" if result.llm_provider else "not used"
+    stamp = result.scan_timestamp
+    when = (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    sev_counts = "".join(
+        f'<div class="cnt-{_SEV_NAME[s]}"><b>{by_sev[s]}</b><span>{_e(_SEV_NAME[s])}</span></div>' for s in Severity
+    )
+    info = f"""
+<details class="info" style="margin-top:28px">
+  <summary>How this scan ran</summary>
+  <dl class="kv">
+    <dt>Tools that finished</dt><dd>{_e(", ".join(result.static_tools_run) or "none")}</dd>
+    <dt>AI review</dt><dd>{_e(llm)}</dd>
+    <dt>Files analysed</dt><dd>{result.files_analyzed} of {result.files_discovered} found</dd>
+    <dt>Duplicates merged</dt><dd>{result.findings_deduplicated}</dd>
+    <dt>Confirmed by two or more tools</dt><dd>{result.findings_corroborated}</dd>
+    <dt>Hidden by the baseline</dt><dd>{result.findings_suppressed}</dd>
+    <dt>Duration</dt><dd>{result.scan_duration_seconds:.1f} s</dd>
+    <dt>Scan ID</dt><dd class="mono">{_e(result.scan_id)}</dd>
+  </dl>
+</details>"""
+
+    page = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AegisScan Report — {html.escape(str(result.target_path.name))}</title>
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
-
-  *, *::before, *::after {{ box-sizing: border-box; margin: 0; padding: 0; }}
-
-  :root {{
-    --bg:       #021611;
-    --surface:  #081f1a;
-    --border:   #1d3c34;
-    --text:     #bcd0c6;
-    --muted:    #8da59b;
-    --accent:   #56d1a3;
-    --radius:   10px;
-  }}
-
-  body {{
-    background: var(--bg);
-    color: var(--text);
-    font-family: 'Inter', system-ui, sans-serif;
-    font-size: 14px;
-    line-height: 1.6;
-    padding: 32px 24px;
-    max-width: 1200px;
-    margin: 0 auto;
-  }}
-
-  /* Header */
-  .header {{
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 32px;
-    padding-bottom: 24px;
-    border-bottom: 1px solid var(--border);
-  }}
-  .logo {{ font-size: 1.5rem; font-weight: 700; color: var(--accent); letter-spacing: -0.5px; }}
-  .logo span {{ color: var(--muted); font-weight: 400; }}
-  .scan-meta {{ margin-left: auto; text-align: right; color: var(--muted); font-size: 0.8rem; }}
-  .scan-meta strong {{ color: var(--text); }}
-
-  /* Score gauges */
-  .gauges {{ display: flex; gap: 24px; margin-bottom: 28px; flex-wrap: wrap; }}
-  .gauge-card {{
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 20px 28px;
-    text-align: center;
-    min-width: 200px;
-    transition: border-color 0.2s;
-  }}
-  .gauge-card:hover {{ border-color: var(--accent); }}
-  .gauge-label {{ font-weight: 700; font-size: 1rem; margin-top: 4px; }}
-  .gauge-sub {{ color: var(--muted); font-size: 0.75rem; margin-top: 2px; }}
-
-  /* Summary cards */
-  .summary-grid {{
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 16px;
-    margin-bottom: 28px;
-  }}
-  .summary-card {{
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 16px 20px;
-  }}
-  .summary-card .label {{ color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }}
-  .summary-card .value {{ font-size: 1.6rem; font-weight: 700; margin-top: 4px; color: var(--accent); }}
-  .summary-card .sub {{ color: var(--muted); font-size: 0.75rem; margin-top: 2px; }}
-
-  /* Intelligence section */
-  .intel-card {{
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 16px 20px;
-    margin-bottom: 28px;
-    display: flex;
-    gap: 32px;
-    flex-wrap: wrap;
-    align-items: center;
-  }}
-  .intel-card .intel-item {{ text-align: center; }}
-  .intel-card .intel-value {{ font-size: 1.4rem; font-weight: 700; color: var(--accent); }}
-  .intel-card .intel-label {{ color: var(--muted); font-size: 0.75rem; margin-top: 2px; }}
-  .intel-title {{ font-weight: 600; color: var(--text); font-size: 0.9rem; margin-right: 8px; }}
-
-  /* Table */
-  .table-header {{
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 12px;
-  }}
-  .section-title {{ font-size: 1.1rem; font-weight: 600; }}
-  .count-badge {{ background: var(--border); border-radius: 20px; padding: 2px 10px; font-size: 0.8rem; color: var(--muted); }}
-
-  table {{ width: 100%; border-collapse: collapse; }}
-  thead th {{
-    background: var(--surface);
-    color: var(--muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    padding: 10px 12px;
-    text-align: left;
-    border-bottom: 1px solid var(--border);
-    white-space: nowrap;
-  }}
-  .finding-row td {{
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--border);
-    vertical-align: middle;
-    transition: background 0.15s;
-  }}
-  .finding-row:hover td {{ background: rgba(88,166,255,0.04); }}
-
-  .sev-badge {{
-    padding: 2px 8px;
-    border-radius: 4px;
-    font-size: 0.7rem;
-    font-weight: 700;
-    white-space: nowrap;
-  }}
-  .conf-pill {{
-    color: var(--muted);
-    font-size: 0.8rem;
-    font-family: 'JetBrains Mono', monospace;
-  }}
-  .source-badge {{
-    border: 1px solid;
-    padding: 1px 7px;
-    border-radius: 4px;
-    font-size: 0.7rem;
-    font-weight: 600;
-    white-space: nowrap;
-  }}
-  .file-cell {{ font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--accent); }}
-  .line-num {{ color: var(--muted); }}
-  .issue-cell {{ max-width: 260px; }}
-  .cat-tag {{
-    background: rgba(88,166,255,0.1);
-    color: var(--muted);
-    padding: 1px 6px;
-    border-radius: 4px;
-    font-size: 0.7rem;
-    white-space: nowrap;
-  }}
-  .expand-icon {{ color: var(--muted); font-size: 0.8rem; }}
-
-  /* Detail row */
-  .detail-row td {{ padding: 0; }}
-  .detail-content {{
-    background: #021611;
-    border-bottom: 1px solid var(--border);
-    padding: 16px 20px;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: 16px;
-  }}
-  .detail-section {{ }}
-  .detail-label {{
-    font-size: 0.7rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--muted);
-    margin-bottom: 6px;
-  }}
-  .code-block {{
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 10px 12px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 0.75rem;
-    white-space: pre-wrap;
-    word-break: break-all;
-    color: #e0f0e8;
-    overflow: auto;
-    max-height: 200px;
-  }}
-  .detail-text {{ color: var(--text); font-size: 0.85rem; line-height: 1.6; }}
-  .fix-text {{ color: #76cf8a; }}
-
-  /* Footer */
-  .footer {{
-    margin-top: 40px;
-    padding-top: 20px;
-    border-top: 1px solid var(--border);
-    color: var(--muted);
-    font-size: 0.75rem;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }}
-  .note {{
-    background: rgba(240,180,41,0.08);
-    border: 1px solid rgba(240,180,41,0.2);
-    border-radius: var(--radius);
-    padding: 10px 16px;
-    color: #e7c952;
-    font-size: 0.8rem;
-    margin-bottom: 24px;
-  }}
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>AegisScan Report &mdash; {_e(Path(root).name or str(root))}</title>
+<style>{CSS}</style>
 </head>
 <body>
+<div class="wrap">
+  <header class="top">
+    <div><div class="brand">AegisScan Report</div><h1>{_e(Path(root).name or str(root))}</h1></div>
+    <div class="meta"><span><b>Scanned</b> {_e(when)}</span><span><b>Files</b> {result.files_analyzed} analysed</span>
+      <span><b>Took</b> {result.scan_duration_seconds:.1f} s</span>
+      <button type="button" class="theme" id="theme">Light / dark</button></div>
+  </header>
 
-<div class="header">
-  <div>
-    <div class="logo">Aegis<span>Scan</span></div>
-    <div style="color:var(--muted);font-size:0.75rem;margin-top:2px">
-      AI-Driven Workspace Security &amp; Optimization Scanner
-    </div>
+  {verdict}
+  {issues}
+
+  <div class="row">
+    {_score_card(sec_score, "Security Score", f"{n_sec} security finding{'s' if n_sec != 1 else ''}")}
+    {_score_card(opt_score, "Optimization Score", f"{n_perf} performance finding{'s' if n_perf != 1 else ''}")}
+    <div class="card"><div class="counts">{sev_counts}</div>
+      <div class="muted" style="font-size:.8rem;margin-top:10px;text-align:center">{len(findings)} findings in total. Scores are heuristic, not a guarantee.</div></div>
   </div>
-  <div class="scan-meta">
-    <div><strong>{html.escape(str(result.target_path))}</strong></div>
-    <div>Scan ID: {html.escape(result.scan_id)}</div>
-    <div>Generated: {now}</div>
-    <div>Duration: {result.scan_duration_seconds:.2f}s</div>
-  </div>
+
+  {first_html}
+  <div class="two">{breakdown}</div>
+
+  <h2>All findings</h2>
+  {listing}
+  {info}
+  {_history_html(result)}
+  <div class="foot">AegisScan &middot; scan {_e(result.scan_id[:8])} &middot; {_e(when)}</div>
 </div>
-
-<div class="gauges">
-  {_score_gauge(sec_score, "Security Score", f"{score_label(sec_score)} — {len([f for f in result.findings if f.category != 'performance'])} security findings")}
-  {_score_gauge(opt_score, "Optimization Score", f"{score_label(opt_score)} — {len([f for f in result.findings if f.category == 'performance'])} performance findings")}
-  <div class="gauge-card" style="flex:1;min-width:280px;text-align:left;padding:20px">
-    <div class="label" style="color:var(--muted);font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px">Toolchain</div>
-    <div style="margin-bottom:6px"><span style="color:var(--muted)">Static:</span> {html.escape(tools_str)}</div>
-    {issues_html}
-    <div style="margin-bottom:6px"><span style="color:var(--muted)">LLM:</span> {html.escape(llm_str)}</div>
-    <div><span style="color:var(--muted)">Chunks:</span> {result.chunks_created} ({result.llm_chunks_analyzed} sent to LLM)</div>
-  </div>
-</div>
-
-<div class="summary-grid">
-  <div class="summary-card">
-    <div class="label">Total Findings</div>
-    <div class="value">{len(result.findings)}</div>
-    <div class="sub">{static_count} static · {llm_count} LLM</div>
-  </div>
-  <div class="summary-card">
-    <div class="label">Files Analyzed</div>
-    <div class="value">{result.files_analyzed}</div>
-    <div class="sub">of {result.files_discovered} discovered</div>
-  </div>
-  <div class="summary-card">
-    <div class="label">Critical / High</div>
-    <div class="value" style="color:#ff645f">
-      {len(findings_by_sev.get(Severity.CRITICAL,[]))} / {len(findings_by_sev.get(Severity.HIGH,[]))}
-    </div>
-    <div class="sub">require immediate attention</div>
-  </div>
-  <div class="summary-card">
-    <div class="label">Medium / Low</div>
-    <div class="value" style="color:#e7c952">
-      {len(findings_by_sev.get(Severity.MEDIUM,[]))} / {len(findings_by_sev.get(Severity.LOW,[]))}
-    </div>
-    <div class="sub">should be addressed</div>
-  </div>
-</div>
-
-<div class="intel-card">
-  <span class="intel-title">V3 Intelligence</span>
-  <div class="intel-item">
-    <div class="intel-value">{result.findings_deduplicated}</div>
-    <div class="intel-label">Deduplicated</div>
-  </div>
-  <div class="intel-item">
-    <div class="intel-value">{result.findings_corroborated}</div>
-    <div class="intel-label">Corroborated</div>
-  </div>
-  <div class="intel-item">
-    <div class="intel-value">{result.findings_suppressed}</div>
-    <div class="intel-label">Baseline Suppressed</div>
-  </div>
-</div>
-
-{'<div class="intel-card"><span class="intel-title">V5 LLM Telemetry</span><div class="intel-item"><div class="intel-value">' + str(result.llm_requests_count) + '</div><div class="intel-label">API Requests</div></div><div class="intel-item"><div class="intel-value">' + str(result.llm_total_input_tokens) + '</div><div class="intel-label">Input Tokens</div></div><div class="intel-item"><div class="intel-value">' + str(result.llm_total_output_tokens) + '</div><div class="intel-label">Output Tokens</div></div><div class="intel-item"><div class="intel-value">' + f"{result.llm_total_latency_seconds:.2f}s" + '</div><div class="intel-label">API Latency</div></div><div class="intel-item"><div class="intel-value">' + str(result.llm_rate_limit_hits) + '</div><div class="intel-label">429 Rate Hits</div></div></div>' if result.llm_requests_count else ''}
-
-{history_card_html}
-
-<div class="note">
-  ⚠ Scores are heuristic estimates (not calibrated against CVE datasets).
-  Treat as directional signals, not absolute security guarantees.
-</div>
-
-<div class="table-header">
-  <div class="section-title">Findings</div>
-  <span class="count-badge">{len(result.findings)} total</span>
-</div>
-
-<table>
-  <thead>
-    <tr>
-      <th>Severity</th>
-      <th>Conf</th>
-      <th>Source</th>
-      <th>Location</th>
-      <th>Issue</th>
-      <th>Category</th>
-      <th></th>
-    </tr>
-  </thead>
-  <tbody>
-    {rows_html if rows_html else '<tr><td colspan="7" style="text-align:center;padding:40px;color:var(--muted)">No findings — looking good!</td></tr>'}
-  </tbody>
-</table>
-
-<div class="footer">
-  <span>AegisScan V4 · Generated {now}</span>
-  <span style="color:var(--muted)">Scan ID: {html.escape(result.scan_id[:8])}…</span>
-</div>
-
-<script>
-function toggleDetail(id) {{
-  const row = document.getElementById(id);
-  if (!row) return;
-  const isHidden = row.style.display === 'none';
-  row.style.display = isHidden ? 'table-row' : 'none';
-  // Rotate expand icon
-  const tr = row.previousElementSibling;
-  const icon = tr ? tr.querySelector('.expand-icon') : null;
-  if (icon) icon.textContent = isHidden ? '▾' : '▸';
-}}
-</script>
+<script>{JS}</script>
 </body>
 </html>"""
-
-    output_path.write_text(html_content, encoding="utf-8")
+    output_path.write_text(page, encoding="utf-8")

@@ -84,7 +84,8 @@ _CATEGORY_WORDS: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
 
 # CWE ids that name a category outright. A rule that carries a CWE is more reliable than its id.
 _CWE_CATEGORY: dict[int, str] = {
-    **dict.fromkeys((20, 22, 23, 77, 78, 79, 88, 89, 90, 91, 94, 95, 98, 113, 117, 502, 611, 643, 652, 918), "injection"),
+    **dict.fromkeys((20, 22, 23, 77, 78, 79, 88, 89, 90, 91, 94, 95, 98, 113, 117, 611, 643, 652, 918), "injection"),
+    502: "deserialization",   # the project's benchmark labels pickle and yaml.load this way
     **dict.fromkeys((256, 259, 321, 522, 532, 798), "secrets"),
     **dict.fromkeys((284, 285, 287, 306, 352, 639, 862, 863), "access_control"),
     **dict.fromkeys((295, 310, 326, 327, 328, 329, 330, 331, 338, 347), "crypto"),

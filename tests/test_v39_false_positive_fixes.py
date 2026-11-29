@@ -237,3 +237,24 @@ def test_bandit_eval_is_filed_as_injection_so_it_merges_with_semgreps_report():
 
     assert _infer_category("B307") == "injection"
     assert _infer_category("B303") == "crypto"      # other B3xx checks keep the family category
+
+
+def test_pickle_is_one_category_across_bandit_and_semgrep_so_the_two_reports_merge():
+    from scanner.intelligence.deduplicator import deduplicate
+    from scanner.static_analysis.bandit_runner import _infer_category as bandit_category
+    from scanner.static_analysis.semgrep_runner import _infer_category as semgrep_category
+
+    assert bandit_category("B301") == "deserialization" and bandit_category("B302") == "deserialization"
+    assert bandit_category("B403") == "best_practices"      # an import is still only a note
+    meta = {"cwe": ["CWE-502: Deserialization of Untrusted Data"]}
+    assert semgrep_category("python.lang.security.deserialization.pickle", meta) == "deserialization"
+    assert semgrep_category("anything", {"cwe": ["CWE-89: SQL Injection"]}) == "injection"   # others unchanged
+
+    def make(source, title, conf):
+        return Finding(file_path=Path("ingest.py"), issue_type=title, category="deserialization",
+                       severity=Severity.MEDIUM, confidence=conf, line_start=10, line_end=10,
+                       evidence="pickle.loads(raw)", explanation="x", rule_source=source, cwe=["CWE-502"])
+
+    merged = deduplicate([make("bandit", "Blacklist", 0.85), make("semgrep", "Avoid using `pickle`", 0.8)])
+    result = merged[0] if isinstance(merged, tuple) else merged
+    assert len(result) == 1

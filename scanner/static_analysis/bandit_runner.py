@@ -66,10 +66,12 @@ def _is_import_check(test_id: str) -> bool:
     return test_id[:2].upper() == "B4" and len(test_id) == 4
 
 
-# Individual checks whose family category is wrong. Semgrep files eval() as injection; without
-# the same category the two reports of one line never merge.
+# Individual checks whose family category is wrong. Semgrep files eval() as injection and
+# pickle as deserialization; without the same category the two reports of one line never merge.
 _BANDIT_CATEGORY_OVERRIDE: dict[str, str] = {
     "B307": "injection",         # eval()
+    "B301": "deserialization",   # pickle
+    "B302": "deserialization",   # marshal
 }
 
 

@@ -143,6 +143,7 @@ Without the build the server still starts and serves a basic fallback page, and 
 
 The dashboard is a single "survey console" with Day (pale spruce glass) and Night (deep spruce) themes. The choice is remembered in the browser and defaults to your system setting.
 
+- **Guide:** a built-in how-to page (left menu). It follows the three ways to run on Windows: 1 this project, 2 any folder, 3 share (`aegisscan.bat`, or `aegisscan.bat local`, `any`, `share`), then how to run a scan, the options, reading results, fixing, CI and troubleshooting.
 - **Command bar:** target path, Deep, Static only, privacy level, Run scan, and the theme switch. Patch generation and the Groq API key sit under **More**.
 - **Left rail:** Scan, Findings, Files, History and Logs. The Findings badge counts critical and high findings.
 - **Scan canvas:** a CSS 3D floor plan with one tile per file that has findings and one pin per finding. Pin height is confidence. Severity is shown by colour **and** shape: critical is a diamond, high a square, medium a triangle, low a hollow square. Drag or use the arrow keys to turn it, scroll or `+`/`-` to zoom. Selecting a finding moves the camera to its tile.

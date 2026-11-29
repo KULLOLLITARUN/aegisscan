@@ -7,6 +7,7 @@ import FindingsPage from './pages/FindingsPage'
 import FilesPage from './pages/FilesPage'
 import ScansPage from './pages/ScansPage'
 import LogsPage from './pages/LogsPage'
+import GuidePage from './pages/GuidePage'
 import { ScanProvider } from './context/ScanContext'
 import { ThemeProvider } from './context/ThemeContext'
 import { ToastProvider } from './context/ToastContext'
@@ -35,6 +36,7 @@ export default function App() {
               <Route path="/files" element={<Page><FilesPage /></Page>} />
               <Route path="/scans" element={<Page><ScansPage /></Page>} />
               <Route path="/logs" element={<Page><LogsPage /></Page>} />
+              <Route path="/guide" element={<Page><GuidePage /></Page>} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
           </div>

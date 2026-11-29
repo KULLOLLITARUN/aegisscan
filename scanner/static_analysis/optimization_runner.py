@@ -49,6 +49,7 @@ _HTTP_AMBIGUOUS_SUFFIXES = ("_client", "_http")
 _HTTP_METHODS = {"get", "post", "put", "delete", "patch", "head", "request"}
 _URL_FUNCS = {"urlopen", "urlretrieve"}
 _URL_KEYWORDS = {"params", "json", "data", "headers", "timeout", "allow_redirects"}
+_SMALL_LITERAL = 50   # a loop over a literal of at most this many items is bounded, not an N+1 risk
 _RE_FUNCS = {"match", "search", "sub", "findall", "fullmatch", "split", "finditer"}
 
 _FIX_SQL = "Batch the work: one query with IN (...)/JOIN, executemany, or a bulk/concurrent request."
@@ -172,6 +173,20 @@ def _iter_key(node: ast.expr) -> str | None:
     return None
 
 
+def _literal_size(node: ast.expr) -> int | None:
+    """Item count of a literal list/tuple/set/dict or ``range(<int literal>)``; None when unknown."""
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return len(node.elts)
+    if isinstance(node, ast.Dict):
+        return len(node.keys)
+    if (
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "range"
+        and len(node.args) == 1 and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, int)
+    ):
+        return node.args[0].value
+    return None
+
+
 def _snippet(lines: list[str], start: int, end: int) -> str:
     return "\n".join(lines[start - 1:end])[:300]
 
@@ -183,6 +198,8 @@ class _Visitor(ast.NodeVisitor):
         self.findings: list[Finding] = []
         self._loop_iters: list[str | None] = []   # iterable keys of enclosing loops
         self._str_names: set[str] = set()
+        self._small: set[str] = set()      # names bound to a small literal collection
+        self._loop_small: list[bool] = []  # per enclosing loop: is its size a small known literal?
         self._io_reported = False
 
     def _add(self, node: ast.AST, issue: str, severity: Severity, confidence: float,
@@ -203,13 +220,21 @@ class _Visitor(ast.NodeVisitor):
             rule_source=RULE_SOURCE,
         ))
 
-    def _push(self, key: str | None) -> None:
+    def _push(self, key: str | None, small: bool = False) -> None:
         if not self._loop_iters:
             self._io_reported = False   # new outermost loop: allow one N+1 report
         self._loop_iters.append(key)
+        self._loop_small.append(small)
 
     def _pop(self) -> None:
         self._loop_iters.pop()
+        self._loop_small.pop()
+
+    def _is_small(self, node: ast.expr) -> bool:
+        size = _literal_size(node)
+        if size is not None:
+            return size <= _SMALL_LITERAL
+        return isinstance(node, ast.Name) and node.id in self._small
 
     @property
     def _in_loop(self) -> bool:
@@ -217,10 +242,10 @@ class _Visitor(ast.NodeVisitor):
 
     # A new function/class body starts with a clean loop context.
     def _visit_scope(self, node: ast.AST) -> None:
-        saved, saved_str = self._loop_iters, self._str_names
-        self._loop_iters, self._str_names = [], set()
+        saved, saved_str, saved_small = self._loop_iters, self._str_names, self._loop_small
+        self._loop_iters, self._str_names, self._loop_small = [], set(), []
         self.generic_visit(node)
-        self._loop_iters, self._str_names = saved, saved_str
+        self._loop_iters, self._str_names, self._loop_small = saved, saved_str, saved_small
 
     visit_FunctionDef = visit_AsyncFunctionDef = visit_Lambda = visit_ClassDef = _visit_scope
 
@@ -234,7 +259,7 @@ class _Visitor(ast.NodeVisitor):
                 "Index the collection once (dict/set) or use sorting / two pointers.",
             )
         self.visit(node.iter)
-        self._push(key)
+        self._push(key, self._is_small(node.iter))
         for child in node.body + node.orelse:
             self.visit(child)
         self._pop()
@@ -253,7 +278,7 @@ class _Visitor(ast.NodeVisitor):
         # (`{k: v for k, v in db.execute(q)}`) is not a call per iteration.
         self.visit(generators[0].iter)
         for gen in generators:
-            self._push(_iter_key(gen.iter))
+            self._push(_iter_key(gen.iter), self._is_small(gen.iter))
         for i, gen in enumerate(generators):
             self.visit(gen.target)
             if i:
@@ -275,6 +300,10 @@ class _Visitor(ast.NodeVisitor):
             for t in node.targets:
                 if isinstance(t, ast.Name):
                     self._str_names.add(t.id)
+        small = self._is_small(node.value) and not isinstance(node.value, ast.Name)
+        for t in node.targets:
+            if isinstance(t, ast.Name):
+                (self._small.add if small else self._small.discard)(t.id)
         self.generic_visit(node)
 
     def visit_AugAssign(self, node: ast.AugAssign) -> None:
@@ -296,7 +325,7 @@ class _Visitor(ast.NodeVisitor):
             hit = _call_kind(node)
             if hit:
                 kind, confidence, fix = hit
-                if self._io_reported:
+                if self._io_reported or (self._loop_small and all(self._loop_small)):
                     self.generic_visit(node)
                     return
                 self._io_reported = True

@@ -166,6 +166,8 @@ _HARMLESS_BIDI = frozenset({0x200E, 0x200F, 0x061C})
 _UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
 _SECURITY_NAME = re.compile(r"(?i)passw|pwd|passphrase|secret|token|credential|api[_-]?key")
 BANDIT_NOTE = "[likely benign here; severity capped at low] "
+# A /tmp path that names a public key, certificate or signing request: nothing secret sits in it.
+_PUBLIC_TMP_FILE = re.compile(r"/tmp/[^'\"]*\.(?:pub|cert|crt|cer|csr)\b")
 
 
 def _flagged_line(f: Finding) -> str | None:
@@ -178,13 +180,15 @@ def _flagged_line(f: Finding) -> str | None:
 
 
 def soften_bandit_false_alarms(findings: list[Finding]) -> tuple[list[Finding], int]:
-    """Cap two Bandit patterns that are almost never a vulnerability in real code.
+    """Cap Bandit patterns that are almost never a vulnerability in real code.
 
     * "Trojansource" when the only bidirectional characters are the harmless direction marks
       (Django's Arabic and Persian date formats). Real Trojan Source uses the override,
       embedding or isolate characters, which keep their severity.
     * MD5/SHA1 ("Hashlib") on a line that does not mention a password, secret, token or key
       (cache keys, SQLite functions, checksums). A hash of a password stays high.
+    * "Hardcoded Tmp Directory" for a public key, certificate or signing request (``/tmp/x.pub``,
+      ``.cert``, ``.crt``, ``.cer``, ``.csr``). A private key in /tmp keeps its severity.
     """
     out: list[Finding] = []
     n = 0
@@ -197,6 +201,9 @@ def soften_bandit_false_alarms(findings: list[Finding]) -> tuple[list[Finding], 
             elif f.issue_type == "Hashlib":
                 line = _flagged_line(f)
                 soften = line is not None and not _SECURITY_NAME.search(line)
+            elif f.issue_type == "Hardcoded Tmp Directory":
+                line = _flagged_line(f)
+                soften = line is not None and bool(_PUBLIC_TMP_FILE.search(line))
         if soften:
             n += 1
             out.append(f.model_copy(update={"severity": Severity.LOW, "explanation": BANDIT_NOTE + f.explanation}))

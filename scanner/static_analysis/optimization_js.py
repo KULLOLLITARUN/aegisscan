@@ -21,6 +21,7 @@ import logging
 from pathlib import Path
 
 from scanner.models.finding import Finding, Severity
+from scanner.static_analysis.minified import looks_minified
 
 log = logging.getLogger(__name__)
 
@@ -350,6 +351,8 @@ def analyze_js_file(path: Path) -> list[Finding]:
         if path.stat().st_size > _MAX_FILE_BYTES:
             return []
         source = path.read_bytes()
+        if looks_minified(source.decode("utf-8", errors="replace")):
+            return []     # a minified bundle is not code a person edits; its loops are not findings
         from tree_sitter import Parser  # noqa: PLC0415
         tree = Parser(lang).parse(source)
         walker = _Walker(path, source)

@@ -287,6 +287,10 @@ _MAX_EVIDENCE_LINES = 5
 
 _LOGGER_CREDENTIAL_RULE = "python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure"
 _REDOS_RULE = "ajinabraham.njsscan.dos.regex_dos.regex_dos"
+_HTTP_RULE = "python.lang.security.audit.insecure-transport.requests.request-with-http.request-with-http"
+_APP_RUN_RULE = "python.flask.security.audit.app-run-security-config.avoid_using_app_run_directly"
+_HTTP_URL_RE = re.compile(r"http://[^\s'\"<>)]+")
+_LOOPBACK_URL_RE = re.compile(r"http://(?:localhost|127(?:\.\d{1,3}){3}|\[?::1\]?|0\.0\.0\.0)(?=[:/]|$)", re.IGNORECASE)
 # "hardcoded secret "<the logged literal>" being logged": the literal the registry rule quotes back.
 _LOGGED_LITERAL_RE = re.compile(r'hardcoded secret "(?P<literal>.*)" being logged', re.DOTALL)
 # A printf-style (%s, %d, %-5.2f) or str.format ({}, {0}, {name}) placeholder: the value arrives at run time.
@@ -315,6 +319,20 @@ def _evidence(item: dict) -> str:
     return _source_text(item) if shown.lower() in ("", _HIDDEN_LINES) else shown
 
 
+def _only_loopback_http(item: dict) -> bool:
+    """True when every ``http://`` address in the file points at this machine (a local demo or test).
+
+    The rule may fire on ``requests.post(URL, ...)`` where the address is a constant defined
+    elsewhere in the file, so the whole file is read, not just the matched lines.
+    """
+    try:
+        text = Path(item["path"]).read_text(encoding="utf-8", errors="replace")
+    except (OSError, KeyError):
+        return False
+    urls = _HTTP_URL_RE.findall(text)
+    return bool(urls) and all(_LOOPBACK_URL_RE.match(u) for u in urls)
+
+
 def _is_known_misfire(item: dict) -> bool:
     """True for a match of a registry rule that is wrong in a way the match itself proves.
 
@@ -331,6 +349,10 @@ def _is_known_misfire(item: dict) -> bool:
     if rule == _REDOS_RULE:
         code = _source_text(item)
         return bool(code) and not _REGEX_USE_RE.search(code)
+    if rule == _APP_RUN_RULE:
+        return True      # a maintainability hint ("ignored by flask run"); debug=True has its own rule
+    if rule == _HTTP_RULE:
+        return _only_loopback_http(item)
     return False
 
 

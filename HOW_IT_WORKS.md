@@ -104,4 +104,4 @@ Two axes matter and are kept independent: **severity** (how bad *if true*) and *
 4. Any code sent to an external LLM passes through redaction first — no exceptions.
 5. If Tree-sitter, a static tool, or the LLM provider is unavailable, the scan still completes and produces a valid report.
 
-See [`Plans/AEGISSCAN_PLAN.md`](Plans/AEGISSCAN_PLAN.md) for the full versioned roadmap this was built against.
+

@@ -58,3 +58,6 @@ Dockerfile
 # ---- Labelling data that quotes other projects code and sample passwords (kept local) ----
 docs/accuracy_eval/
 docs/heldout_eval/labelling_sheet.md
+
+# Planning notes stay local
+Plans/

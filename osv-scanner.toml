@@ -1,0 +1,49 @@
+# OSV-Scanner configuration for this repository (read automatically for the lockfiles beside it).
+#
+# Known vulnerabilities in dependencies that Semgrep itself pins. Semgrep 1.187.0 declares
+# mcp==1.29.0, opentelemetry-api~=1.37.0 and wcmatch~=8.3, so they cannot be upgraded here until
+# Semgrep does. AegisScan only runs `semgrep scan`; it never starts Semgrep's MCP server or its
+# OpenTelemetry exporters, so these code paths are not reachable from AegisScan.
+#
+# Every entry expires: re-check them (`osv-scanner scan source --lockfile requirements.txt`) and
+# delete an entry as soon as a newer Semgrep resolves it.
+
+[[IgnoredVulns]]
+id = "GHSA-84m7-p3x7-pcfv"        # mcp 1.29.0, fixed in 1.30.0
+effectiveUntil = 2027-02-28
+reason = "Pinned by semgrep; the MCP server is never started by AegisScan"
+
+[[IgnoredVulns]]
+id = "GHSA-qx49-fqc8-xw99"        # mcp 1.29.0, fixed in 1.30.0
+effectiveUntil = 2027-02-28
+reason = "Pinned by semgrep; the MCP server is never started by AegisScan"
+
+[[IgnoredVulns]]
+id = "GHSA-w4fh-qvv9-3v23"        # mcp 1.29.0, fixed in 1.30.0
+effectiveUntil = 2027-02-28
+reason = "Pinned by semgrep; the MCP server is never started by AegisScan"
+
+[[IgnoredVulns]]
+id = "GHSA-rwrf-2pqf-9j8j"        # mcp 1.29.0, fixed in 1.30.0
+effectiveUntil = 2027-02-28
+reason = "Pinned by semgrep; the MCP server is never started by AegisScan"
+
+[[IgnoredVulns]]
+id = "GHSA-5h93-6whr-6q8j"        # mcp 1.29.0, fixed in 1.30.0
+effectiveUntil = 2027-02-28
+reason = "Pinned by semgrep; the MCP server is never started by AegisScan"
+
+[[IgnoredVulns]]
+id = "GHSA-mf5v-w3w3-f6cg"        # opentelemetry-api 1.37.0, fixed in 1.45.2
+effectiveUntil = 2027-02-28
+reason = "Pinned by semgrep (~=1.37.0); AegisScan does not enable Semgrep's telemetry export"
+
+[[IgnoredVulns]]
+id = "GHSA-xcq7-p3pf-p88h"        # opentelemetry-api 1.37.0, fixed in 1.45.1
+effectiveUntil = 2027-02-28
+reason = "Pinned by semgrep (~=1.37.0); AegisScan does not enable Semgrep's telemetry export"
+
+[[IgnoredVulns]]
+id = "GHSA-53pm-wgxf-c6qf"        # wcmatch 8.5.2, fixed in 11.2
+effectiveUntil = 2027-02-28
+reason = "Pinned by semgrep (~=8.3); medium severity, used only for Semgrep's own path matching"

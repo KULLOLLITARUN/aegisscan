@@ -1,0 +1,15 @@
+# Extra test and lint dependencies on top of requirements.txt, pinned
+# Pinned from the environment the tests run in (Windows, Python 3.12), generated from pyproject.toml.
+# Markers for other platforms are not evaluated here: re-generate on the platform you deploy to.
+# This file exists so OSV-Scanner can check the exact versions; pyproject.toml stays the source of truth.
+# Windows-only packages (pywin32, colorama) are left out: they do not apply on Linux and OSV cannot resolve pywin32.
+ast_serialize==0.13.1
+coverage==7.17.5
+iniconfig==2.3.1
+librt==0.17.0
+mypy==2.4.1
+mypy_extensions==1.2.0
+pluggy==1.7.0
+pytest==9.2.0
+pytest-cov==7.1.0
+ruff==0.17.6

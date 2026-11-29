@@ -18,6 +18,7 @@ import html
 from datetime import datetime, timezone
 from pathlib import Path
 
+from scanner.llm.patcher import patch_label
 from scanner.models.finding import Finding, Severity
 from scanner.models.scan import ScanResult
 from scanner.scoring.calculator import score_color, score_label
@@ -166,7 +167,8 @@ def _finding_row(f: Finding, idx: int) -> str:
     if f.fix_patch:
         patch_html = f"""
         <div class="detail-section">
-          <div class="detail-label">AI Unified Diff Patch</div>
+          <div class="detail-label">Unified diff patch</div>
+          <div class="detail-text">{html.escape(patch_label(f.patch_source, f.patch_applies))}</div>
           <pre class="evidence-block" style="border-left:3px solid #5ac576;color:#e0f0e8"><code>{html.escape(f.fix_patch)}</code></pre>
         </div>"""
 

@@ -73,6 +73,11 @@ class Finding(BaseModel):
     # two unrelated findings that merely sit near each other.
     corroborated_by: list[str] = Field(default_factory=list)
 
+    # Where fix_patch came from ("llm" = written by the model for this code, "template" = a generic
+    # canned fix) and whether `git apply --check` accepts it against the real file (None = unchecked).
+    patch_source: Optional[str] = None
+    patch_applies: Optional[bool] = None
+
     # Weakness ids ("CWE-89") as reported by the tool or its rule; empty when the tool names none.
     # Never guessed from the category or by the LLM: a wrong tag is worse than none.
     cwe: list[str] = Field(default_factory=list)

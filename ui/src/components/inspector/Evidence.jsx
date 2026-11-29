@@ -1,4 +1,4 @@
-import { SEVERITY_LABEL, TRIAGE_LABEL, TRIAGE_VERDICT_LABEL, normSeverity, sourceLabel } from '../../constants'
+import { SEVERITY_LABEL, TRIAGE_LABEL, TRIAGE_VERDICT_LABEL, patchLabel, normSeverity, sourceLabel } from '../../constants'
 import CategoryTag from '../findings/CategoryTag'
 import NoteBadges from '../findings/NoteBadges'
 import { parseNotes } from '../../lib/notes'
@@ -132,6 +132,11 @@ export default function Evidence({ finding, result, scanning }) {
       </div>
       <div>
         <div className="ag-sub-h">Suggested fix</div>
+        {finding.fix_patch && (
+          <p className="ag-muted" style={finding.patch_applies === false ? { color: 'var(--sev-high)' } : undefined}>
+            {patchLabel(finding.patch_source, finding.patch_applies)}
+          </p>
+        )}
         {diff ? (
           <Code>
             {diff.map((l, i) => (

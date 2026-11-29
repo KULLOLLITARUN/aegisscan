@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from scanner.llm.patcher import patch_label
 from scanner.models.finding import Finding, Severity
 from scanner.models.scan import ScanResult
 
@@ -124,11 +125,13 @@ def _result_from_finding(finding: Finding, target_path: Path) -> dict:
     if finding.fix_patch:
         result["fixes"] = [
             {
-                "description": {"text": "AI-generated fix patch"},
+                "description": {"text": patch_label(finding.patch_source, finding.patch_applies)},
                 "changes": [],  # Full patch is in properties to avoid SARIF complexity
             }
         ]
         result["properties"]["fix_patch"] = finding.fix_patch
+        result["properties"]["patch_source"] = finding.patch_source
+        result["properties"]["patch_applies"] = finding.patch_applies
 
     return result
 

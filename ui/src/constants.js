@@ -54,6 +54,18 @@ export const CATEGORY_LABEL = {
 
 export const TRIAGE_LABEL = { false_positive: 'False positive', accepted: 'Accepted risk' }
 
+// One honest line about a patch: who wrote it and whether `git apply --check` accepted it.
+// Mirrors patch_label() in scanner/llm/patcher.py.
+export function patchLabel(source, applies) {
+  const what = source === 'llm' ? 'Written by the AI model for this code'
+    : source === 'template' ? 'Generic template, not written for this code'
+      : 'Patch of unknown origin'
+  const how = applies === true ? 'applies cleanly to the file'
+    : applies === false ? 'does not apply cleanly, review before use'
+      : 'not checked against the file'
+  return `${what}; ${how}`
+}
+
 // The LLM's advisory verdict on a finding (not the user's own triage above).
 export const TRIAGE_VERDICT_LABEL = {
   likely_real: 'Likely real',

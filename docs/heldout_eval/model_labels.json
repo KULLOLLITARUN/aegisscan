@@ -1,0 +1,615 @@
+{
+ "labelled_by": "model (Claude): first pass by reading the code shown; the 6 uncertain ones resolved by reading the repositories. Not human-verified.",
+ "labels": [
+  {
+   "n": 1,
+   "label": "TP",
+   "note": "private key read from world-readable /tmp"
+  },
+  {
+   "n": 2,
+   "label": "TP",
+   "note": "known XXE CVE in pinned dependency"
+  },
+  {
+   "n": 3,
+   "label": "TP",
+   "note": "seeded admin/admin123"
+  },
+  {
+   "n": 4,
+   "label": "TP",
+   "note": "planted hardcoded Flask secret"
+  },
+  {
+   "n": 5,
+   "label": "TP",
+   "note": "hardcoded JWT secret, even in the good version"
+  },
+  {
+   "n": 6,
+   "label": "TP",
+   "note": ""
+  },
+  {
+   "n": 7,
+   "label": "TP",
+   "note": "/tmp path built from request header"
+  },
+  {
+   "n": 8,
+   "label": "TP",
+   "note": ""
+  },
+  {
+   "n": 9,
+   "label": "TP",
+   "note": "SSTI: request.url formatted into template"
+  },
+  {
+   "n": 10,
+   "label": "TP",
+   "note": "same line as 5, second rule"
+  },
+  {
+   "n": 11,
+   "label": "FP",
+   "note": "minified third-party library"
+  },
+  {
+   "n": 12,
+   "label": "TP",
+   "note": "SQL injection by format()"
+  },
+  {
+   "n": 13,
+   "label": "FP",
+   "note": "app.run-ignored hint is not a vulnerability"
+  },
+  {
+   "n": 14,
+   "label": "TP",
+   "note": "stored XSS via |safe on post text"
+  },
+  {
+   "n": 15,
+   "label": "FP",
+   "note": "old-workflows/ is not .github/workflows, so GitHub never runs it"
+  },
+  {
+   "n": 16,
+   "label": "TP",
+   "note": "SQL injection by %"
+  },
+  {
+   "n": 17,
+   "label": "FP",
+   "note": "test script talking to a local ZAP proxy"
+  },
+  {
+   "n": 18,
+   "label": "TP",
+   "note": "known DoS CVE in pinned dependency"
+  },
+  {
+   "n": 19,
+   "label": "TP",
+   "note": "no timeout, low value"
+  },
+  {
+   "n": 20,
+   "label": "TP",
+   "note": "action pinned to a branch; supply-chain hygiene, low"
+  },
+  {
+   "n": 21,
+   "label": "TP",
+   "note": ""
+  },
+  {
+   "n": 22,
+   "label": "FP",
+   "note": "every flash() call passes a constant string, so |safe is harmless (checked in the code)"
+  },
+  {
+   "n": 23,
+   "label": "TP",
+   "note": "SQL injection by %"
+  },
+  {
+   "n": 24,
+   "label": "FP",
+   "note": "writes a public CSR to /tmp"
+  },
+  {
+   "n": 25,
+   "label": "TP",
+   "note": ""
+  },
+  {
+   "n": 26,
+   "label": "FP",
+   "note": "one-time init script"
+  },
+  {
+   "n": 27,
+   "label": "FP",
+   "note": "regex cache lookup is negligible"
+  },
+  {
+   "n": 28,
+   "label": "FP",
+   "note": "random only picks a file-name prefix"
+  },
+  {
+   "n": 29,
+   "label": "FP",
+   "note": "deliberate fallback on bad cookie"
+  },
+  {
+   "n": 30,
+   "label": "TP",
+   "note": "known CVE in pinned dependency"
+  },
+  {
+   "n": 31,
+   "label": "FP",
+   "note": "test script"
+  },
+  {
+   "n": 32,
+   "label": "TP",
+   "note": "known CVE in pinned dependency"
+  },
+  {
+   "n": 33,
+   "label": "FP",
+   "note": "brute-force demo against localhost"
+  },
+  {
+   "n": 34,
+   "label": "FP",
+   "note": "test script"
+  },
+  {
+   "n": 35,
+   "label": "FP",
+   "note": "test credentials of the demo app"
+  },
+  {
+   "n": 36,
+   "label": "FP",
+   "note": "reasonable fallback for GeoIP lookup"
+  },
+  {
+   "n": 37,
+   "label": "TP",
+   "note": "API key stored in /tmp"
+  },
+  {
+   "n": 38,
+   "label": "TP",
+   "note": "non-cryptographic RNG used to make an API key"
+  },
+  {
+   "n": 39,
+   "label": "FP",
+   "note": "INSERT of constants in a seed script"
+  },
+  {
+   "n": 40,
+   "label": "TP",
+   "note": ""
+  },
+  {
+   "n": 41,
+   "label": "FP",
+   "note": "reads a public key"
+  },
+  {
+   "n": 42,
+   "label": "FP",
+   "note": "tiny loop"
+  },
+  {
+   "n": 43,
+   "label": "TP",
+   "note": "private key written to /tmp"
+  },
+  {
+   "n": 44,
+   "label": "TP",
+   "note": "still hardcoded in the good app"
+  },
+  {
+   "n": 45,
+   "label": "TP",
+   "note": "render_template_string with formatted template"
+  },
+  {
+   "n": 46,
+   "label": "FP",
+   "note": "writes a public certificate"
+  },
+  {
+   "n": 47,
+   "label": "TP",
+   "note": "yaml.load RCE CVE in pinned dependency"
+  },
+  {
+   "n": 48,
+   "label": "TP",
+   "note": "SQL injection by format()"
+  },
+  {
+   "n": 49,
+   "label": "TP",
+   "note": ""
+  },
+  {
+   "n": 50,
+   "label": "FP",
+   "note": "tiny loop"
+  },
+  {
+   "n": 51,
+   "label": "TP",
+   "note": "AES-CFB without authentication"
+  },
+  {
+   "n": 52,
+   "label": "TP",
+   "note": "container runs as root"
+  },
+  {
+   "n": 53,
+   "label": "TP",
+   "note": "private key written to /tmp"
+  },
+  {
+   "n": 54,
+   "label": "TP",
+   "note": ""
+  },
+  {
+   "n": 55,
+   "label": "TP",
+   "note": "hardcoded Fernet key"
+  },
+  {
+   "n": 56,
+   "label": "FP",
+   "note": "app.run-ignored hint"
+  },
+  {
+   "n": 57,
+   "label": "TP",
+   "note": "duplicate of 3"
+  },
+  {
+   "n": 58,
+   "label": "TP",
+   "note": "known CVE in pinned dependency"
+  },
+  {
+   "n": 59,
+   "label": "FP",
+   "note": "minified third-party library"
+  },
+  {
+   "n": 60,
+   "label": "FP",
+   "note": "minified third-party library"
+  },
+  {
+   "n": 61,
+   "label": "FP",
+   "note": "brute-force demo loop"
+  },
+  {
+   "n": 62,
+   "label": "FP",
+   "note": "writes a public certificate"
+  },
+  {
+   "n": 63,
+   "label": "TP",
+   "note": "no timeout, low value"
+  },
+  {
+   "n": 64,
+   "label": "FP",
+   "note": "old-workflows/ is not .github/workflows, so GitHub never runs it"
+  },
+  {
+   "n": 65,
+   "label": "FP",
+   "note": "import-only check"
+  },
+  {
+   "n": 66,
+   "label": "FP",
+   "note": ""
+  },
+  {
+   "n": 67,
+   "label": "FP",
+   "note": "test script"
+  },
+  {
+   "n": 68,
+   "label": "FP",
+   "note": "brute-force demo loop"
+  },
+  {
+   "n": 69,
+   "label": "FP",
+   "note": "app.run-ignored hint"
+  },
+  {
+   "n": 70,
+   "label": "FP",
+   "note": "test script"
+  },
+  {
+   "n": 71,
+   "label": "FP",
+   "note": "reads a word list"
+  },
+  {
+   "n": 72,
+   "label": "FP",
+   "note": "hrefs come from the app's own URL map, not user input"
+  },
+  {
+   "n": 73,
+   "label": "TP",
+   "note": "known CVE in pinned dependency"
+  },
+  {
+   "n": 74,
+   "label": "FP",
+   "note": "test script"
+  },
+  {
+   "n": 75,
+   "label": "TP",
+   "note": "container runs as root"
+  },
+  {
+   "n": 76,
+   "label": "TP",
+   "note": "user input in HTML string"
+  },
+  {
+   "n": 77,
+   "label": "TP",
+   "note": "yaml.load on uploaded file"
+  },
+  {
+   "n": 78,
+   "label": "FP",
+   "note": "writes a public key"
+  },
+  {
+   "n": 79,
+   "label": "FP",
+   "note": "reads a CSR"
+  },
+  {
+   "n": 80,
+   "label": "TP",
+   "note": "known CVE in pinned dependency"
+  },
+  {
+   "n": 81,
+   "label": "TP",
+   "note": "action pinned to a tag; hygiene, low"
+  },
+  {
+   "n": 82,
+   "label": "FP",
+   "note": "one-time init script"
+  },
+  {
+   "n": 83,
+   "label": "FP",
+   "note": "test script"
+  },
+  {
+   "n": 84,
+   "label": "FP",
+   "note": "reads a public key"
+  },
+  {
+   "n": 85,
+   "label": "TP",
+   "note": "known CVE in pinned dependency"
+  },
+  {
+   "n": 86,
+   "label": "TP",
+   "note": "known CVE in pinned dependency"
+  },
+  {
+   "n": 87,
+   "label": "TP",
+   "note": "reads a private key from /tmp"
+  },
+  {
+   "n": 88,
+   "label": "TP",
+   "note": "SSTI via exception text"
+  },
+  {
+   "n": 89,
+   "label": "TP",
+   "note": "known CVE in pinned dependency"
+  },
+  {
+   "n": 90,
+   "label": "FP",
+   "note": "minified third-party library"
+  },
+  {
+   "n": 91,
+   "label": "TP",
+   "note": "unsafe yaml.load"
+  },
+  {
+   "n": 92,
+   "label": "TP",
+   "note": ""
+  },
+  {
+   "n": 93,
+   "label": "TP",
+   "note": "known CVE in pinned dependency"
+  },
+  {
+   "n": 94,
+   "label": "FP",
+   "note": "localhost demo URL"
+  },
+  {
+   "n": 95,
+   "label": "TP",
+   "note": "render_template_string with formatted template"
+  },
+  {
+   "n": 96,
+   "label": "TP",
+   "note": "action pinned to a tag; hygiene, low"
+  },
+  {
+   "n": 97,
+   "label": "FP",
+   "note": "random only picks a file-name prefix"
+  },
+  {
+   "n": 98,
+   "label": "TP",
+   "note": "/tmp path built from username and key"
+  },
+  {
+   "n": 99,
+   "label": "TP",
+   "note": "reads a private key from /tmp"
+  },
+  {
+   "n": 100,
+   "label": "TP",
+   "note": "non-cryptographic RNG for key material"
+  },
+  {
+   "n": 101,
+   "label": "TP",
+   "note": "AES-CFB without authentication"
+  },
+  {
+   "n": 102,
+   "label": "FP",
+   "note": ""
+  },
+  {
+   "n": 103,
+   "label": "FP",
+   "note": "INSERT of constants in a seed script"
+  },
+  {
+   "n": 104,
+   "label": "FP",
+   "note": "every flash() call passes a constant string, so |safe is harmless (checked in the code)"
+  },
+  {
+   "n": 105,
+   "label": "TP",
+   "note": "reads a private key from /tmp"
+  },
+  {
+   "n": 106,
+   "label": "TP",
+   "note": "/tmp glob built from username"
+  },
+  {
+   "n": 107,
+   "label": "FP",
+   "note": "localhost demo URL"
+  },
+  {
+   "n": 108,
+   "label": "TP",
+   "note": "MD5 for password storage"
+  },
+  {
+   "n": 109,
+   "label": "FP",
+   "note": "app.run-ignored hint"
+  },
+  {
+   "n": 110,
+   "label": "FP",
+   "note": "test script"
+  },
+  {
+   "n": 111,
+   "label": "FP",
+   "note": "minified third-party library"
+  },
+  {
+   "n": 112,
+   "label": "TP",
+   "note": "known SQL injection CVE in pinned dependency"
+  },
+  {
+   "n": 113,
+   "label": "TP",
+   "note": "known CVE in pinned dependency"
+  },
+  {
+   "n": 114,
+   "label": "TP",
+   "note": "mod_posts stores request.form text unescaped and the template renders it with |safe: stored XSS (checked in the code)"
+  },
+  {
+   "n": 115,
+   "label": "FP",
+   "note": "writes a public key"
+  },
+  {
+   "n": 116,
+   "label": "FP",
+   "note": "list-form subprocess call, no shell"
+  },
+  {
+   "n": 117,
+   "label": "FP",
+   "note": "old-workflows/ is not .github/workflows, so GitHub never runs it"
+  },
+  {
+   "n": 118,
+   "label": "TP",
+   "note": ""
+  },
+  {
+   "n": 119,
+   "label": "TP",
+   "note": "username formatted into SQL; check validation upstream"
+  },
+  {
+   "n": 120,
+   "label": "TP",
+   "note": ""
+  },
+  {
+   "n": 121,
+   "label": "FP",
+   "note": "reads a public certificate"
+  },
+  {
+   "n": 122,
+   "label": "FP",
+   "note": "localhost demo URL"
+  }
+ ]
+}

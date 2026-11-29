@@ -1,0 +1,2157 @@
+[
+ {
+  "repo": "vulpy",
+  "file": "utils/ca-csr-create.py",
+  "line": 12,
+  "end": 12,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 1
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 20,
+  "end": 20,
+  "issue": "Vulnerable dependency: python-docx 0.8.5",
+  "why": "python-docx 0.8.5 is affected by CVE-2016-5851, GHSA-34wj-p5jm-2p96, PYSEC-2016-21. python-docx before 0.8.6 allows context-dependent attackers to conduct XML External Entity (XXE) attacks via a crafted document.",
+  "category": "dependencies",
+  "severity": "high",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 2
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 63,
+  "end": 63,
+  "issue": "Hardcoded Password String",
+  "why": "Hardcoded secret pattern matched: 'Hardcoded Password String'.",
+  "category": "secrets",
+  "severity": "medium",
+  "confidence": 0.8,
+  "source": "gitleaks",
+  "cwe": [
+   "CWE-798"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 3
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/vulpy.py",
+  "line": 16,
+  "end": 16,
+  "issue": "Hardcoded Password String",
+  "why": "Possible hardcoded password: 'aaaaaaa'",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-259"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 4
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/libapi.py",
+  "line": 10,
+  "end": 10,
+  "issue": "Hardcoded Password String",
+  "why": "Possible hardcoded password: '[REDACTED]'",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-259"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 5
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/vulpy-ssl.py",
+  "line": 13,
+  "end": 13,
+  "issue": "Hardcoded variable `SECRET_KEY` detected. Use environment variables or config files instead",
+  "why": "Hardcoded variable `SECRET_KEY` detected. Use environment variables or config files instead",
+  "category": "secrets",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-489"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 6
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/libapi.py",
+  "line": 33,
+  "end": 33,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 7
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 26,
+  "end": 26,
+  "issue": "Hardcoded Password String",
+  "why": "Possible hardcoded password: 'secret'",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-259"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 8
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 103,
+  "end": 114,
+  "issue": "Found a template created with string formatting. This is susceptible to server-side template injection and cross-site sc",
+  "why": "Found a template created with string formatting. This is susceptible to server-side template injection and cross-site scripting attacks.",
+  "category": "best_practices",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-96"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 9
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/libapi.py",
+  "line": 20,
+  "end": 24,
+  "issue": "Hardcoded JWT secret or private key is used. This is a Insufficiently Protected Credentials weakness: https://cwe.mitre.",
+  "why": "Hardcoded JWT secret or private key is used. This is a Insufficiently Protected Credentials weakness: https://cwe.mitre.org/data/definitions/522.html Consider using an appropriate security mechanism to protect the credentials (e.g. keeping secrets in environment variables)",
+  "category": "secrets",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-522"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 10
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/static/loader.js",
+  "line": 94,
+  "end": 94,
+  "issue": "String concatenation in loop",
+  "why": "'c' is a string built with += inside a loop; each step may copy the string.",
+  "category": "performance",
+  "severity": "low",
+  "confidence": 0.7,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 11
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/libuser.py",
+  "line": 12,
+  "end": 12,
+  "issue": "Hardcoded Sql Expressions",
+  "why": "Possible SQL injection vector through string-based query construction.",
+  "category": "injection",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-89"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 12
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/vulpy-ssl.py",
+  "line": 29,
+  "end": 29,
+  "issue": "top-level app.run(...) is ignored by flask. Consider putting app.run(...) behind a guard, like inside a function",
+  "why": "top-level app.run(...) is ignored by flask. Consider putting app.run(...) behind a guard, like inside a function",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-668",
+   "CWE-94"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 13
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/templates/posts.view.html",
+  "line": 23,
+  "end": 23,
+  "issue": "Detected a segment of a Flask template where autoescaping is explicitly disabled with '| safe' filter. This allows rende",
+  "why": "Detected a segment of a Flask template where autoescaping is explicitly disabled with '| safe' filter. This allows rendering of raw HTML in this segment. Ensure no user data is rendered here, otherwise this is a cross-site scripting (XSS) vulnerability.",
+  "category": "injection",
+  "severity": "medium",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-79"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 14
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "old-workflows/semgrep.yml",
+  "line": 10,
+  "end": 10,
+  "issue": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the actio",
+  "why": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks \u2014 as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-1357",
+   "CWE-353"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 15
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/libuser.py",
+  "line": 25,
+  "end": 25,
+  "issue": "Hardcoded Sql Expressions",
+  "why": "Possible SQL injection vector through string-based query construction.",
+  "category": "injection",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-89"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 16
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "tests/e2e_zap.py",
+  "line": 45,
+  "end": 45,
+  "issue": "Request With No Cert Validation",
+  "why": "[non-production path: test, example or docs code; severity lowered one level] Call to requests with verify=False disabling SSL certificate checks, security issue.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.42,
+  "source": "bandit",
+  "cwe": [
+   "CWE-295"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 17
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 26,
+  "end": 26,
+  "issue": "Vulnerable dependency: tornado 4.5.1",
+  "why": "tornado 4.5.1 is affected by CVE-2025-67725, GHSA-c98p-7wgm-6p64, PYSEC-2025-266. Tornado is a Python web framework and asynchronous networking library. In versions 6.5.2 and below, a single maliciously crafted HTTP request can block the server's event loop for an extended period, caused by the HTTPHeaders.add method. The function accumulates values using string concatenation when the same header name is repeated, causing a Denial of Service (DoS).  Due to Python string immutability, each concatenation copies the entire string, resulting in O(n\u00b2) time complexity. The severity can vary from high if max_header_size has been increased from its default, to low if it has its default value of 64KB. This issue is fixed in version 6.5.3.",
+  "category": "dependencies",
+  "severity": "high",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 18
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/httpbrute.py",
+  "line": 25,
+  "end": 25,
+  "issue": "Request Without Timeout",
+  "why": "Call to requests without timeout",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.45,
+  "source": "bandit",
+  "cwe": [
+   "CWE-400"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 19
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": ".github/workflows/zap_test.yml",
+  "line": 49,
+  "end": 49,
+  "issue": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the actio",
+  "why": "[CI configuration hygiene note; severity capped at low] GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks \u2014 as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-1357",
+   "CWE-353"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 20
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/vulpy.py",
+  "line": 16,
+  "end": 16,
+  "issue": "Hardcoded variable `SECRET_KEY` detected. Use environment variables or config files instead",
+  "why": "Hardcoded variable `SECRET_KEY` detected. Use environment variables or config files instead",
+  "category": "secrets",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-489"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 21
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/templates/messages.html",
+  "line": 8,
+  "end": 8,
+  "issue": "Detected a segment of a Flask template where autoescaping is explicitly disabled with '| safe' filter. This allows rende",
+  "why": "Detected a segment of a Flask template where autoescaping is explicitly disabled with '| safe' filter. This allows rendering of raw HTML in this segment. Ensure no user data is rendered here, otherwise this is a cross-site scripting (XSS) vulnerability.",
+  "category": "injection",
+  "severity": "medium",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-79"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 22
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 261,
+  "end": 261,
+  "issue": "Detected user input used to manually construct a SQL string. This is usually bad practice because manual construction co",
+  "why": "Detected user input used to manually construct a SQL string. This is usually bad practice because manual construction could accidentally result in a SQL injection. An attacker could use a SQL injection to steal or modify contents of the database. Instead, use a parameterized query which is available by default in most database engines. Alternatively, consider using an object-relational mapper (ORM) such as SQLAlchemy which will protect your queries.",
+  "category": "injection",
+  "severity": "high",
+  "confidence": 0.85,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-704",
+   "CWE-89"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 23
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/ca-csr-create.py",
+  "line": 35,
+  "end": 35,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 24
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/vulpy-ssl.py",
+  "line": 13,
+  "end": 13,
+  "issue": "Hardcoded Password String",
+  "why": "Possible hardcoded password: 'aaaaaaa'",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-259"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 25
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/db_init.py",
+  "line": 20,
+  "end": 20,
+  "issue": "Database call inside loop (N+1)",
+  "why": "A database call is issued once per iteration, multiplying latency by the loop size.",
+  "category": "performance",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 26
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/cutpasswd.py",
+  "line": 14,
+  "end": 14,
+  "issue": "Regex pattern re-resolved in loop",
+  "why": "re.<fn>() with a literal pattern inside a loop pays a cache lookup on every iteration.",
+  "category": "performance",
+  "severity": "low",
+  "confidence": 0.5,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 27
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 295,
+  "end": 295,
+  "issue": "Blacklist",
+  "why": "Standard pseudo-random generators are not suitable for security/cryptographic purposes.",
+  "category": "crypto",
+  "severity": "low",
+  "confidence": 0.85,
+  "source": "bandit",
+  "cwe": [
+   "CWE-330"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 28
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/libsession.py",
+  "line": 21,
+  "end": 22,
+  "issue": "Try Except Pass",
+  "why": "Try, Except, Pass detected.",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.85,
+  "source": "bandit",
+  "cwe": [
+   "CWE-703"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 29
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 6,
+  "end": 6,
+  "issue": "Vulnerable dependency: flask 0.12.2",
+  "why": "flask 0.12.2 is affected by CVE-2018-1000656, GHSA-562c-5r94-xh97, PYSEC-2018-66. The Pallets Project flask version Before 0.12.3 contains a CWE-20: Improper Input Validation vulnerability in flask that can result in Large amount of memory usage possibly leading to denial of service. This attack appear to be exploitable via Attacker provides JSON data in incorrect encoding. This vulnerability appears to have been fixed in 0.12.3. NOTE: this may overlap CVE-2019-1010083.",
+  "category": "dependencies",
+  "severity": "high",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 30
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "tests/e2e_zap.py",
+  "line": 18,
+  "end": 18,
+  "issue": "Request With No Cert Validation",
+  "why": "[non-production path: test, example or docs code; severity lowered one level] Call to requests with verify=False disabling SSL certificate checks, security issue.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.42,
+  "source": "bandit",
+  "cwe": [
+   "CWE-295"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 31
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 22,
+  "end": 22,
+  "issue": "Vulnerable dependency: requests 2.18.1",
+  "why": "requests 2.18.1 is affected by CVE-2018-18074, GHSA-x84v-xcm2-53pg, PYSEC-2018-28. The Requests package before 2.20.0 for Python sends an HTTP Authorization header to an http URI upon receiving a same-hostname https-to-http redirect, which makes it easier for remote attackers to discover credentials by sniffing the network.",
+  "category": "dependencies",
+  "severity": "high",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 32
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/httpbrute.py",
+  "line": 22,
+  "end": 22,
+  "issue": "Detected a request using 'http://'. This request will be unencrypted, and attackers could listen into traffic on the net",
+  "why": "Detected a request using 'http://'. This request will be unencrypted, and attackers could listen into traffic on the network and be able to obtain sensitive information. Use 'https://' instead.",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.55,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-319",
+   "CWE-400"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 33
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "tests/e2e_zap.py",
+  "line": 36,
+  "end": 37,
+  "issue": "Request Without Timeout",
+  "why": "[non-production path: test, example or docs code; severity lowered one level] Call to requests without timeout",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.23,
+  "source": "bandit",
+  "cwe": [
+   "CWE-400"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 34
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "tests/e2e_zap.py",
+  "line": 15,
+  "end": 15,
+  "issue": "Hardcoded Password String",
+  "why": "[non-production path: test, example or docs code; severity lowered one level] Possible hardcoded password: '[REDACTED]'",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.33,
+  "source": "bandit",
+  "cwe": [
+   "CWE-259"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 35
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/libsession.py",
+  "line": 22,
+  "end": 23,
+  "issue": "Try Except Pass",
+  "why": "Try, Except, Pass detected.",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.85,
+  "source": "bandit",
+  "cwe": [
+   "CWE-703"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 36
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/api_post.py",
+  "line": 6,
+  "end": 6,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.7,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 37
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/libapi.py",
+  "line": 14,
+  "end": 14,
+  "issue": "Blacklist",
+  "why": "Standard pseudo-random generators are not suitable for security/cryptographic purposes.",
+  "category": "crypto",
+  "severity": "low",
+  "confidence": 0.85,
+  "source": "bandit",
+  "cwe": [
+   "CWE-330"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 38
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/db_init.py",
+  "line": 20,
+  "end": 20,
+  "issue": "Hardcoded Sql Expressions",
+  "why": "Possible SQL injection vector through string-based query construction.",
+  "category": "injection",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-89"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 39
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 28,
+  "end": 28,
+  "issue": "Hardcoded Password String",
+  "why": "Possible hardcoded password: '[REDACTED]'",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-259"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 40
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/rsa-verify.py",
+  "line": 16,
+  "end": 16,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 41
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/vulpy.py",
+  "line": 36,
+  "end": 36,
+  "issue": "String concatenation in loop",
+  "why": "'csp' is a string built with += inside a loop; each step copies the string.",
+  "category": "performance",
+  "severity": "low",
+  "confidence": 0.7,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 42
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/rsa-keygen.py",
+  "line": 26,
+  "end": 26,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 43
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/vulpy.py",
+  "line": 17,
+  "end": 17,
+  "issue": "Hardcoded Password String",
+  "why": "Possible hardcoded password: '[REDACTED]'",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-259"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 44
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 114,
+  "end": 114,
+  "issue": "Found a template created with string formatting. This is susceptible to server-side template injection and cross-site sc",
+  "why": "Found a template created with string formatting. This is susceptible to server-side template injection and cross-site scripting attacks.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-96"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 45
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/ca-csr-load.py",
+  "line": 35,
+  "end": 35,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 46
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 21,
+  "end": 21,
+  "issue": "Vulnerable dependency: pyyaml 3.12",
+  "why": "pyyaml 3.12 is affected by CVE-2017-18342, GHSA-rprw-h62v-c2w7, PYSEC-2018-49. In PyYAML before 5.1, the yaml.load() API could execute arbitrary code if used with untrusted data. The load() function has been deprecated in version 5.1 and the 'UnsafeLoader' has been introduced for backward compatibility with the function.",
+  "category": "dependencies",
+  "severity": "critical",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 47
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/libuser.py",
+  "line": 53,
+  "end": 53,
+  "issue": "Hardcoded Sql Expressions",
+  "why": "Possible SQL injection vector through string-based query construction.",
+  "category": "injection",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-89"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 48
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/vulpy.py",
+  "line": 17,
+  "end": 17,
+  "issue": "Hardcoded variable `SECRET_KEY` detected. Use environment variables or config files instead",
+  "why": "Hardcoded variable `SECRET_KEY` detected. Use environment variables or config files instead",
+  "category": "secrets",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-489"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 49
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/vulpy.py",
+  "line": 35,
+  "end": 35,
+  "issue": "String concatenation in loop",
+  "why": "'csp' is a string built with += inside a loop; each step copies the string.",
+  "category": "performance",
+  "severity": "low",
+  "confidence": 0.7,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 50
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/aes-decrypt.py",
+  "line": 24,
+  "end": 24,
+  "issue": "An encryption mode of operation is being used without proper message authentication. This can potentially result in the ",
+  "why": "An encryption mode of operation is being used without proper message authentication. This can potentially result in the encrypted content to be decrypted by an attacker. Consider instead use an AEAD mode of operation like GCM. ",
+  "category": "crypto",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-327"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 51
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "Dockerfile",
+  "line": 13,
+  "end": 13,
+  "issue": "By not specifying a USER, a program in the container may run as 'root'. This is a security hazard. If an attacker can co",
+  "why": "By not specifying a USER, a program in the container may run as 'root'. This is a security hazard. If an attacker can control a process running as root, they may have control over the container. Ensure that the last USER in a Dockerfile is a USER other than 'root'.",
+  "category": "best_practices",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-269"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 52
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/ca-create.py",
+  "line": 31,
+  "end": 31,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 53
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/vulpy-ssl.py",
+  "line": 13,
+  "end": 13,
+  "issue": "Hardcoded variable `SECRET_KEY` detected. Use environment variables or config files instead",
+  "why": "Hardcoded variable `SECRET_KEY` detected. Use environment variables or config files instead",
+  "category": "secrets",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-489"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 54
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/libsession.py",
+  "line": 9,
+  "end": 9,
+  "issue": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+  "why": "Gitleaks rule 'generic-api-key' matched. Entropy: 4.9877295",
+  "category": "secrets",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "gitleaks",
+  "cwe": [
+   "CWE-798"
+  ],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 55
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/vulpy-ssl.py",
+  "line": 29,
+  "end": 29,
+  "issue": "top-level app.run(...) is ignored by flask. Consider putting app.run(...) behind a guard, like inside a function",
+  "why": "top-level app.run(...) is ignored by flask. Consider putting app.run(...) behind a guard, like inside a function",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-668",
+   "CWE-94"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 56
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 63,
+  "end": 63,
+  "issue": "Hardcoded Password String",
+  "why": "Possible hardcoded password: '[REDACTED]'",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-259"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 57
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 27,
+  "end": 27,
+  "issue": "Vulnerable dependency: urllib3 1.21.1",
+  "why": "urllib3 1.21.1 is affected by CVE-2018-20060, GHSA-www2-v7xj-xrc6, PYSEC-2018-32. urllib3 before version 1.23 does not remove the Authorization HTTP header when following a cross-origin redirect (i.e., a redirect that differs in host, port, or scheme). This can allow for credentials in the Authorization header to be exposed to unintended hosts or transmitted in cleartext.",
+  "category": "dependencies",
+  "severity": "critical",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 58
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/static/loader.js",
+  "line": 148,
+  "end": 148,
+  "issue": "String concatenation in loop",
+  "why": "'d' is a string built with += inside a loop; each step may copy the string.",
+  "category": "performance",
+  "severity": "low",
+  "confidence": 0.7,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 59
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/static/loader.js",
+  "line": 138,
+  "end": 138,
+  "issue": "String concatenation in loop",
+  "why": "'c' is a string built with += inside a loop; each step may copy the string.",
+  "category": "performance",
+  "severity": "low",
+  "confidence": 0.7,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 60
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/httpbrute.py",
+  "line": 22,
+  "end": 22,
+  "issue": "Network call inside loop (N+1)",
+  "why": "A network call is issued once per iteration, multiplying latency by the loop size.",
+  "category": "performance",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 61
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/ca-create.py",
+  "line": 58,
+  "end": 58,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 62
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/generate_bad_passwords.py",
+  "line": 21,
+  "end": 21,
+  "issue": "Request Without Timeout",
+  "why": "Call to requests without timeout",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.45,
+  "source": "bandit",
+  "cwe": [
+   "CWE-400"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 63
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "old-workflows/semgrep.yml",
+  "line": 19,
+  "end": 19,
+  "issue": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the actio",
+  "why": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks \u2014 as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-1357",
+   "CWE-353"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 64
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/brute.py",
+  "line": 3,
+  "end": 3,
+  "issue": "Blacklist",
+  "why": "Consider possible security implications associated with the subprocess module.",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.3,
+  "source": "bandit",
+  "cwe": [
+   "CWE-78"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 65
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/cutpasswd.py",
+  "line": 11,
+  "end": 11,
+  "issue": "Regex pattern re-resolved in loop",
+  "why": "re.<fn>() with a literal pattern inside a loop pays a cache lookup on every iteration.",
+  "category": "performance",
+  "severity": "low",
+  "confidence": 0.5,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 66
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "tests/e2e_zap.py",
+  "line": 17,
+  "end": 18,
+  "issue": "Request Without Timeout",
+  "why": "[non-production path: test, example or docs code; severity lowered one level] Call to requests without timeout",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.23,
+  "source": "bandit",
+  "cwe": [
+   "CWE-400"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 67
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/httpbrute.py",
+  "line": 25,
+  "end": 25,
+  "issue": "Network call inside loop (N+1)",
+  "why": "A network call is issued once per iteration, multiplying latency by the loop size.",
+  "category": "performance",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 68
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/vulpy.py",
+  "line": 53,
+  "end": 53,
+  "issue": "top-level app.run(...) is ignored by flask. Consider putting app.run(...) behind a guard, like inside a function",
+  "why": "top-level app.run(...) is ignored by flask. Consider putting app.run(...) behind a guard, like inside a function",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-668",
+   "CWE-94"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 69
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "tests/e2e_zap.py",
+  "line": 29,
+  "end": 29,
+  "issue": "Request With No Cert Validation",
+  "why": "[non-production path: test, example or docs code; severity lowered one level] Call to requests with verify=False disabling SSL certificate checks, security issue.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.42,
+  "source": "bandit",
+  "cwe": [
+   "CWE-295"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 70
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/cutpasswd.py",
+  "line": 3,
+  "end": 3,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 71
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/templates/index.html",
+  "line": 12,
+  "end": 12,
+  "issue": "Detected a template variable used in an anchor tag with the 'href' attribute. This allows a malicious actor to input the",
+  "why": "Detected a template variable used in an anchor tag with the 'href' attribute. This allows a malicious actor to input the 'javascript:' URI and is subject to cross- site scripting (XSS) attacks. If using Flask, use 'url_for()' to safely generate a URL. If using Django, use the 'url' filter to safely generate a URL. If using Mustache, use a URL encoding library, or prepend a slash '/' to the variable for relative links (`href=\"/{{link}}\"`). You may also consider setting the Content Security Policy (CSP) header.",
+  "category": "injection",
+  "severity": "medium",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-79"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 72
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 8,
+  "end": 8,
+  "issue": "Vulnerable dependency: gevent 1.2.2",
+  "why": "gevent 1.2.2 is affected by CVE-2023-41419, GHSA-x7m3-jprg-wc5g, PYSEC-2023-177. An issue in Gevent before version 23.9.0 allows a remote attacker to escalate privileges via a crafted script to the WSGIServer component.",
+  "category": "dependencies",
+  "severity": "critical",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 73
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "tests/e2e_zap.py",
+  "line": 44,
+  "end": 45,
+  "issue": "Request Without Timeout",
+  "why": "[non-production path: test, example or docs code; severity lowered one level] Call to requests without timeout",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.23,
+  "source": "bandit",
+  "cwe": [
+   "CWE-400"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 74
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "Dockerfile",
+  "line": 15,
+  "end": 15,
+  "issue": "By not specifying a USER, a program in the container may run as 'root'. This is a security hazard. If an attacker can co",
+  "why": "By not specifying a USER, a program in the container may run as 'root'. This is a security hazard. If an attacker can control a process running as root, they may have control over the container. Ensure that the last USER in a Dockerfile is a USER other than 'root'.",
+  "category": "best_practices",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-250"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 75
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 103,
+  "end": 112,
+  "issue": "Detected user input flowing into a manually constructed HTML string. You may be accidentally bypassing secure methods of",
+  "why": "Detected user input flowing into a manually constructed HTML string. You may be accidentally bypassing secure methods of rendering HTML by manually constructing HTML and this could create a cross-site scripting vulnerability, which could let attackers steal sensitive user data. To be sure this is safe, check that the HTML is rendered safely. Otherwise, use templates (`django.shortcuts.render`) which will safely render HTML instead.",
+  "category": "injection",
+  "severity": "medium",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-79"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 76
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 329,
+  "end": 329,
+  "issue": "Detected the use of an insecure deserialization library in a Flask route. These libraries are prone to code execution vu",
+  "why": "Detected the use of an insecure deserialization library in a Flask route. These libraries are prone to code execution vulnerabilities. Ensure user data does not enter this function. To fix this, try to avoid serializing whole objects. Consider instead using a serializer such as JSON.",
+  "category": "injection",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-502"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 77
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/rsa-keygen.py",
+  "line": 29,
+  "end": 29,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 78
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/ca-csr-load.py",
+  "line": 16,
+  "end": 16,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 79
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 11,
+  "end": 11,
+  "issue": "Vulnerable dependency: idna 2.5.0",
+  "why": "idna 2.5.0 is affected by CVE-2024-3651, GHSA-jjg7-2v4v-x38h, PYSEC-2024-60. A vulnerability was identified in the kjd/idna library, specifically within the `idna.encode()` function, affecting version 3.6. The issue arises from the function's handling of crafted input strings, which can lead to quadratic complexity and consequently, a denial of service condition. This vulnerability is triggered by a crafted input that causes the `idna.encode()` function to process the input with considerable computational load, significantly increasing the processing time in a quadratic manner relative to the input size.",
+  "category": "dependencies",
+  "severity": "high",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 80
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": ".github/workflows/zap_test.yml",
+  "line": 57,
+  "end": 57,
+  "issue": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be s",
+  "why": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be s",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-1357",
+   "CWE-353"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 81
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/db.py",
+  "line": 19,
+  "end": 19,
+  "issue": "Database call inside loop (N+1)",
+  "why": "A database call is issued once per iteration, multiplying latency by the loop size.",
+  "category": "performance",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 82
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "tests/e2e_zap.py",
+  "line": 28,
+  "end": 29,
+  "issue": "Request Without Timeout",
+  "why": "[non-production path: test, example or docs code; severity lowered one level] Call to requests without timeout",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.23,
+  "source": "bandit",
+  "cwe": [
+   "CWE-400"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 83
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/rsa-encrypt.py",
+  "line": 14,
+  "end": 14,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 84
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 2,
+  "end": 2,
+  "issue": "Vulnerable dependency: certifi 2017.4.17",
+  "why": "certifi 2017.4.17 is affected by CVE-2023-37920, GHSA-xqr8-7jwr-rhp7, PYSEC-2023-135. Certifi 2023.07.22 removes root certificates from \"e-Tugra\" from the root store. These are in the process of being removed from Mozilla's trust store. e-Tugra's root certificates are being removed pursuant to an investigation prompted by reporting of security issues in their systems.",
+  "category": "dependencies",
+  "severity": "high",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 85
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 15,
+  "end": 15,
+  "issue": "Vulnerable dependency: lxml 4.2.1",
+  "why": "lxml 4.2.1 is affected by CVE-2021-43818, GHSA-55x5-fj6c-h6m8, PYSEC-2021-852. lxml is a library for processing XML and HTML in the Python language. Prior to version 4.6.5, the HTML Cleaner in lxml.html lets certain crafted script content pass through, as well as script content in SVG files embedded using data URIs. Users that employ the HTML cleaner in a security relevant context should upgrade to lxml 4.6.5 to receive a patch. There are no known workarounds available.",
+  "category": "dependencies",
+  "severity": "high",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 86
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/ca-csr-load.py",
+  "line": 19,
+  "end": 19,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 87
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 271,
+  "end": 281,
+  "issue": "Found a template created with string formatting. This is susceptible to server-side template injection and cross-site sc",
+  "why": "Found a template created with string formatting. This is susceptible to server-side template injection and cross-site scripting attacks.",
+  "category": "best_practices",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-96"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 88
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 28,
+  "end": 28,
+  "issue": "Vulnerable dependency: werkzeug 0.14.1",
+  "why": "werkzeug 0.14.1 is affected by CVE-2019-14806, GHSA-gq9m-qvpx-68hc, PYSEC-2019-140. Pallets Werkzeug before 0.15.3, when used with Docker, has insufficient debugger PIN randomness because Docker containers share the same machine id.",
+  "category": "dependencies",
+  "severity": "high",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 89
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/static/loader.js",
+  "line": 43,
+  "end": 43,
+  "issue": "String concatenation in loop",
+  "why": "'e' is a string built with += inside a loop; each step may copy the string.",
+  "category": "performance",
+  "severity": "low",
+  "confidence": 0.7,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 90
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 329,
+  "end": 329,
+  "issue": "Yaml Load",
+  "why": "Use of unsafe yaml load. Allows instantiation of arbitrary objects. Consider yaml.safe_load().",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.85,
+  "source": "bandit",
+  "cwe": [
+   "CWE-20"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 91
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 27,
+  "end": 27,
+  "issue": "Hardcoded Password String",
+  "why": "Possible hardcoded password: '[REDACTED]'",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-259"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 92
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 18,
+  "end": 18,
+  "issue": "Vulnerable dependency: pyjwt 1.5.2",
+  "why": "pyjwt 1.5.2 is affected by CVE-2026-102268, GHSA-ffc3-869f-jxw9, PYSEC-2026-4145. PyJWT: Asymmetric-PEM detection bypass: whitespace/line-ending-mutated public keys skip the HS/asymmetric confusion guard",
+  "category": "dependencies",
+  "severity": "critical",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 93
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/api_list.py",
+  "line": 10,
+  "end": 10,
+  "issue": "Detected a request using 'http://'. This request will be unencrypted, and attackers could listen into traffic on the net",
+  "why": "Detected a request using 'http://'. This request will be unencrypted, and attackers could listen into traffic on the network and be able to obtain sensitive information. Use 'https://' instead.",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.55,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-319",
+   "CWE-400"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 94
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 281,
+  "end": 281,
+  "issue": "Found a template created with string formatting. This is susceptible to server-side template injection and cross-site sc",
+  "why": "Found a template created with string formatting. This is susceptible to server-side template injection and cross-site scripting attacks.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-96"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 95
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": ".github/workflows/zap_test.yml",
+  "line": 11,
+  "end": 11,
+  "issue": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be s",
+  "why": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be s",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-1357",
+   "CWE-353"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 96
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 319,
+  "end": 319,
+  "issue": "Blacklist",
+  "why": "Standard pseudo-random generators are not suitable for security/cryptographic purposes.",
+  "category": "crypto",
+  "severity": "low",
+  "confidence": 0.85,
+  "source": "bandit",
+  "cwe": [
+   "CWE-330"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 97
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/libapi.py",
+  "line": 20,
+  "end": 20,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 98
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/rsa-sign.py",
+  "line": 15,
+  "end": 15,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 99
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/skey.py",
+  "line": 9,
+  "end": 9,
+  "issue": "Blacklist",
+  "why": "Standard pseudo-random generators are not suitable for security/cryptographic purposes.",
+  "category": "crypto",
+  "severity": "low",
+  "confidence": 0.85,
+  "source": "bandit",
+  "cwe": [
+   "CWE-330"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 100
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/aes-encrypt.py",
+  "line": 28,
+  "end": 28,
+  "issue": "An encryption mode of operation is being used without proper message authentication. This can potentially result in the ",
+  "why": "An encryption mode of operation is being used without proper message authentication. This can potentially result in the encrypted content to be decrypted by an attacker. Consider instead use an AEAD mode of operation like GCM. ",
+  "category": "crypto",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-327"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 101
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/cutpasswd.py",
+  "line": 17,
+  "end": 17,
+  "issue": "Regex pattern re-resolved in loop",
+  "why": "re.<fn>() with a literal pattern inside a loop pays a cache lookup on every iteration.",
+  "category": "performance",
+  "severity": "low",
+  "confidence": 0.5,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 102
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/db.py",
+  "line": 19,
+  "end": 19,
+  "issue": "Hardcoded Sql Expressions",
+  "why": "Possible SQL injection vector through string-based query construction.",
+  "category": "injection",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-89"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 103
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/templates/messages.html",
+  "line": 8,
+  "end": 8,
+  "issue": "Detected a segment of a Flask template where autoescaping is explicitly disabled with '| safe' filter. This allows rende",
+  "why": "Detected a segment of a Flask template where autoescaping is explicitly disabled with '| safe' filter. This allows rendering of raw HTML in this segment. Ensure no user data is rendered here, otherwise this is a cross-site scripting (XSS) vulnerability.",
+  "category": "injection",
+  "severity": "medium",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-79"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 104
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/rsa-decrypt.py",
+  "line": 14,
+  "end": 14,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 105
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/libapi.py",
+  "line": 16,
+  "end": 16,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 106
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/api_post.py",
+  "line": 30,
+  "end": 30,
+  "issue": "Detected a request using 'http://'. This request will be unencrypted, and attackers could listen into traffic on the net",
+  "why": "Detected a request using 'http://'. This request will be unencrypted, and attackers could listen into traffic on the network and be able to obtain sensitive information. Use 'https://' instead.",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.55,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-319",
+   "CWE-400"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 107
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 141,
+  "end": 141,
+  "issue": "Hashlib",
+  "why": "Use of weak MD5 hash for security. Consider usedforsecurity=False",
+  "category": "crypto",
+  "severity": "high",
+  "confidence": 0.9,
+  "source": "bandit",
+  "cwe": [
+   "CWE-327"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 108
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/vulpy.py",
+  "line": 55,
+  "end": 55,
+  "issue": "top-level app.run(...) is ignored by flask. Consider putting app.run(...) behind a guard, like inside a function",
+  "why": "top-level app.run(...) is ignored by flask. Consider putting app.run(...) behind a guard, like inside a function",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.8,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-668",
+   "CWE-94"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 109
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "tests/e2e_zap.py",
+  "line": 37,
+  "end": 37,
+  "issue": "Request With No Cert Validation",
+  "why": "[non-production path: test, example or docs code; severity lowered one level] Call to requests with verify=False disabling SSL certificate checks, security issue.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.42,
+  "source": "bandit",
+  "cwe": [
+   "CWE-295"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 110
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/static/loader.js",
+  "line": 152,
+  "end": 152,
+  "issue": "String concatenation in loop",
+  "why": "'d' is a string built with += inside a loop; each step may copy the string.",
+  "category": "performance",
+  "severity": "low",
+  "confidence": 0.7,
+  "source": "aegis-opt",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 111
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 25,
+  "end": 25,
+  "issue": "Vulnerable dependency: sqlalchemy 1.1.11",
+  "why": "sqlalchemy 1.1.11 is affected by CVE-2019-7164, GHSA-887w-45rq-vxgf, PYSEC-2019-123. SQLAlchemy before 1.3.0b3 allows SQL Injection via the order_by parameter. The fix (commit 30307c4) was applied only to the main branch and was never backported to the 1.2.x release line; all 1.2.x versions remain vulnerable.",
+  "category": "dependencies",
+  "severity": "critical",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 112
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/requirements.txt",
+  "line": 14,
+  "end": 14,
+  "issue": "Vulnerable dependency: jinja2 2.9.6",
+  "why": "jinja2 2.9.6 is affected by CVE-2019-10906, GHSA-462w-v97r-4m45, PYSEC-2019-217. In Pallets Jinja before 2.10.1, str.format_map allows a sandbox escape.",
+  "category": "dependencies",
+  "severity": "high",
+  "confidence": 0.9,
+  "source": "osv",
+  "cwe": [],
+  "also_semgrep": false,
+  "also_bandit": false,
+  "n": 113
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/templates/posts.view.html",
+  "line": 23,
+  "end": 23,
+  "issue": "Detected a segment of a Flask template where autoescaping is explicitly disabled with '| safe' filter. This allows rende",
+  "why": "Detected a segment of a Flask template where autoescaping is explicitly disabled with '| safe' filter. This allows rendering of raw HTML in this segment. Ensure no user data is rendered here, otherwise this is a cross-site scripting (XSS) vulnerability.",
+  "category": "injection",
+  "severity": "medium",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-79"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 114
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/ca-create.py",
+  "line": 34,
+  "end": 34,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 115
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/brute.py",
+  "line": 21,
+  "end": 21,
+  "issue": "Subprocess Without Shell Equals True",
+  "why": "subprocess call - check for execution of untrusted input.",
+  "category": "injection",
+  "severity": "low",
+  "confidence": 0.9,
+  "source": "bandit",
+  "cwe": [
+   "CWE-78"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 116
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "old-workflows/semgrep.yml",
+  "line": 12,
+  "end": 12,
+  "issue": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the actio",
+  "why": "GitHub Actions step uses a mutable tag or branch reference. Tags and branch names can be silently repointed by the action owner, enabling supply-chain attacks \u2014 as seen in the trivy-action and kics-github-action compromises. Pin the reference to a full 40-character commit SHA instead, e.g. `uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608`.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.75,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-1357",
+   "CWE-353"
+  ],
+  "also_semgrep": true,
+  "also_bandit": false,
+  "n": 117
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/vulpy-ssl.py",
+  "line": 13,
+  "end": 13,
+  "issue": "Hardcoded Password String",
+  "why": "Possible hardcoded password: 'aaaaaaa'",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-259"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 118
+ },
+ {
+  "repo": "vulpy",
+  "file": "good/libuser.py",
+  "line": 61,
+  "end": 61,
+  "issue": "Hardcoded Sql Expressions",
+  "why": "Possible SQL injection vector through string-based query construction.",
+  "category": "injection",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-89"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 119
+ },
+ {
+  "repo": "Vulnerable-Flask-App",
+  "file": "app/app.py",
+  "line": 28,
+  "end": 28,
+  "issue": "Hardcoded Secret / JWT Key",
+  "why": "Hardcoded secret pattern matched: 'Hardcoded Secret / JWT Key'.",
+  "category": "secrets",
+  "severity": "high",
+  "confidence": 0.8,
+  "source": "gitleaks",
+  "cwe": [
+   "CWE-798"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 120
+ },
+ {
+  "repo": "vulpy",
+  "file": "utils/ca-csr-load.py",
+  "line": 13,
+  "end": 13,
+  "issue": "Hardcoded Tmp Directory",
+  "why": "Probable insecure usage of temp file/directory.",
+  "category": "best_practices",
+  "severity": "medium",
+  "confidence": 0.65,
+  "source": "bandit",
+  "cwe": [
+   "CWE-377"
+  ],
+  "also_semgrep": false,
+  "also_bandit": true,
+  "n": 121
+ },
+ {
+  "repo": "vulpy",
+  "file": "bad/api_post.py",
+  "line": 16,
+  "end": 16,
+  "issue": "Detected a request using 'http://'. This request will be unencrypted, and attackers could listen into traffic on the net",
+  "why": "Detected a request using 'http://'. This request will be unencrypted, and attackers could listen into traffic on the network and be able to obtain sensitive information. Use 'https://' instead.",
+  "category": "best_practices",
+  "severity": "low",
+  "confidence": 0.55,
+  "source": "semgrep",
+  "cwe": [
+   "CWE-319",
+   "CWE-400"
+  ],
+  "also_semgrep": true,
+  "also_bandit": true,
+  "n": 122
+ }
+]

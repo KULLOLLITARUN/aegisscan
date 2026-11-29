@@ -54,3 +54,7 @@ Dockerfile
 
 # ---- Third-party Claude skills (vetted copies; see .claude/skills/SOURCES.md) ----
 .claude/skills/
+
+# ---- Labelling data that quotes other projects code and sample passwords (kept local) ----
+docs/accuracy_eval/
+docs/heldout_eval/labelling_sheet.md

@@ -13,7 +13,8 @@ Weight table (heuristic):
   LOW        2 pts
   INFO       0 pts
 
-Security score    : all findings except category="performance"
+Security score    : security findings only (not "performance", not "best_practices": a Low style note is not
+                    a vulnerability and should not lower the score)
 Optimization score: only category="performance" findings
 
 Scores are 0-100 (100 = no issues detected). They fall towards 0 but never below it (a score
@@ -50,6 +51,8 @@ _SECURITY_WEIGHTS: dict[Severity, float] = {
     Severity.INFO:      0.0,
 }
 
+_NOT_SECURITY = frozenset({"performance", "best_practices"})
+
 BASE_SCORE: float = 100.0
 SIZE_FLOOR: int = 50          # a scan of fewer files is treated as this many
 DENSITY_SCALE: float = 0.8    # penalty points per file at which the score falls to 1/e (37)
@@ -62,7 +65,7 @@ def _score(penalty: float, files_analyzed: int | None) -> float:
 
 def security_score(findings: list[Finding], files_analyzed: int | None = None) -> float:
     """
-    Compute the security score (0-100) from all findings except category='performance'.
+    Compute the security score (0-100) from security findings (not performance or best-practice notes).
 
     Pass the number of files analysed so large projects are judged by density; without it the
     scan is treated as SIZE_FLOOR files.
@@ -70,7 +73,7 @@ def security_score(findings: list[Finding], files_analyzed: int | None = None) -
     penalty = sum(
         _SECURITY_WEIGHTS.get(f.severity, 0.0) * f.confidence
         for f in findings
-        if f.category != "performance"
+        if f.category not in _NOT_SECURITY
     )
     return _score(penalty, files_analyzed)
 

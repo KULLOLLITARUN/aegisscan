@@ -58,6 +58,14 @@ def test_security_score_deductions() -> None:
     assert security_score([low]) == 97.5
 
 
+def test_best_practice_notes_do_not_lower_the_security_score() -> None:
+    notes = [_finding(severity=Severity.LOW, category="best_practices") for _ in range(10)]
+    assert security_score(notes) == 100.0
+    assert optimization_score(notes) == 100.0
+    real = _finding(severity=Severity.HIGH, category="injection")
+    assert security_score(notes + [real]) == security_score([real])
+
+
 def test_optimization_score_filters_category() -> None:
     sec_f = _finding(severity=Severity.CRITICAL, category="injection")
     opt_f = _finding(severity=Severity.HIGH, category="performance")

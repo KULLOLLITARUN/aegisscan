@@ -9,7 +9,6 @@ const ITEMS = [
   { to: '/files', label: 'Files', icon: 'M3 6h7l2 2h9v11H3z' },
   { to: '/scans', label: 'History', icon: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v5l3 2' },
   { to: '/logs', label: 'Logs', icon: 'M4 5h16v14H4zM7 10l3 2-3 2M12 15h5', live: true },
-  { to: '/guide', label: 'Guide', icon: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6' },
 ]
 
 export default function RailNav() {

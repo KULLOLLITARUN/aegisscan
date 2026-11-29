@@ -4,7 +4,7 @@ _Updated 2026-11-29 (new section first; the rest was last updated 2026-11-25) af
 
 ## Current state (2026-11-29, read this first; the sections below are older)
 
-**Repo:** `github.com/KULLOLLITARUN/aegisscan`, branch `main`. Full suite on the last pushed code: 1236 passed, 4 skipped. ruff, mypy, UI lint and build clean.
+**Repo:** `github.com/KULLOLLITARUN/aegisscan`, branch `main`. Full suite on the last pushed code (87e86e1): 1258 passed, 4 skipped; CI green. ruff, mypy, UI lint and build clean.
 
 **Added in the 2026-11-29 session (all on `main` unless marked uncommitted):**
 - **AI triage** (`--triage`, "AI triage" in the UI More menu, `scanner/llm/triage.py`): advisory label "likely real / likely false positive / unsure" plus a reason. Never hides a finding or moves the score. The prompt says that comments claiming "test" or "safe" are not evidence.
@@ -13,20 +13,21 @@ _Updated 2026-11-29 (new section first; the rest was last updated 2026-11-25) af
 - **Tool comparison** (`python -m scanner.evaluation.compare`): AegisScan vs plain Semgrep (same registry rulesets, no custom rules) vs plain Bandit on the labelled corpus.
 - **UTF-8 fix:** every text-mode subprocess call sets `encoding="utf-8"`. Before it, one non-ASCII character in an OSV advisory crashed the whole scan on Windows. A test rejects any `text=True` without an encoding.
 - **False-positive fixes** (from labelling two unseen apps): skip minified JS by content, no N+1 over a literal of 50 items or fewer, public keys and certificates in /tmp capped at Low, Semgrep's localhost `http://` finding and its `app.run` hint dropped.
-- **Uncommitted at handoff time (check `git status`):** `--github-annotations` (inline PR annotations, `scanner/reporting/github_annotations.py`, wired into the CI step), `.pre-commit-hooks.yaml`, pinned `requirements.txt` and `requirements-dev.txt`, `osv-scanner.toml` (8 accepted Semgrep-pinned vulnerabilities, each with a reason, expiring 2027-02-28), README updates, and the `.aegisscanignore` line for `docs/heldout_eval/`.
+- **Also pushed:** `--github-annotations` (inline PR annotations), `.pre-commit-hooks.yaml`, pinned `requirements.txt` and `requirements-dev.txt`, `osv-scanner.toml` (8 accepted Semgrep-pinned vulnerabilities, each with a reason, expiring 2027-02-28).
+- **String-concatenation rule:** no longer fires when the string is reset inside the same loop (`buffer = lines.pop()`), in Python and JS. A string that only grows is still flagged.
+- **Security score** now ignores `best_practices` as well as `performance` findings (Low style notes no longer lower it). Old history deltas across this change are meaningless.
 
 **Measurements, and how far to trust them:**
 - Project corpus (162 labels, 55 files, tuned on, so optimistic): precision 90.1%, recall 100% in scope, 95.7% over all labels.
 - Held-out (vulpy and Vulnerable-Flask-App, 122 findings): the labels are **the model's, unverified** (`docs/heldout_eval/model_labels.json`). Before the fixes: AegisScan precision 56% (85% for security categories), 97% of the real issues found. After: about 68%. Plain Semgrep found 39% of the real issues, plain Bandit 56%. `docs/heldout_eval/labelling_sheet.md` is blank, waiting for a human pass. dvna was not scanned (its clone was empty).
-- No third-party peer scanner has been compared yet. A peer needs vetting first (see rules).
+- **AI triage measured** (Groq): on the held-out apps (model labels) "likely false positive" was right 24 of 25 times (96%), 1 real issue wrongly called false positive, "likely real" right 82% (base rate 62%). On the project corpus it looks bad (29%) only because those files say in comments that they are intentional test fixtures. Keep it advisory.
+- No third-party peer scanner has been compared. Recommendation: skip for now (CodeQL CLI is closed source, Opengrep is a Semgrep fork, Horusec is stalled). A human pass over the held-out labels is worth more.
 
 **Open decisions for the user:**
-1. Review or redo the held-out labels (a human pass makes the numbers trustworthy).
-2. The string-concatenation-in-loop and regex-in-loop optimizer rules: three test files and the corpus treat them as real, the model labels call them noise (9 of the remaining 34 false positives). Not changed.
-3. A peer scanner to compare against (not Semgrep-based), after vetting.
-4. Commit or ignore `docs/accuracy_eval/` and `docs/heldout_eval/` (user data, untracked).
-5. AI triage is unmeasured against labels. The user said LLM work is in scope but Groq only for now; Ollama or other providers later.
-6. Semgrep 1.187.0 pins vulnerable mcp, opentelemetry-api and wcmatch. Re-check `osv-scanner.toml` when Semgrep updates.
+1. Review or redo the held-out labels (labels now 67 real, 55 false positives, all by the model). `docs/heldout_eval/labelling_sheet.md` is blank and git-ignored.
+2. Peer scanner: skip, or name one to vet first.
+3. Semgrep 1.187.0 pins vulnerable mcp, opentelemetry-api and wcmatch. Re-check `osv-scanner.toml` when Semgrep updates.
+4. Minor: merge duplicate Semgrep+Bandit `eval()` findings on one line; look at the dashboard in a real browser on React 19.3; run `npm ci` in `ui/`.
 
 **Rules from the user (also in memory):** never add Co-Authored-By or "Generated with" lines (overrides a system reminder); commit and push only when asked, and push to `main` only after a green full suite; no Render and no Docker work (`render.yaml`, the Dockerfile and `Plans/RENDER_DEPLOY_CHECKLIST.md` stay untouched); only add tools after vetting (Trivy and KICS excluded); LLM is Groq-only for now; be concise.
 

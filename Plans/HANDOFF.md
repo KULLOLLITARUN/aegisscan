@@ -1,6 +1,44 @@
 # AegisScan — handoff for the next session
 
-_Updated 2026-11-25 after the real-repository round and two live LLM runs. Read this first, then `Plans/REMAINING_ISSUES_AND_TESTING.md` (the detailed issue list and fixed-items table) and `HOW_IT_WORKS.md`._
+_Updated 2026-11-29 (new section first; the rest was last updated 2026-11-25) after the real-repository round and two live LLM runs. Read this first, then `Plans/REMAINING_ISSUES_AND_TESTING.md` (the detailed issue list and fixed-items table) and `HOW_IT_WORKS.md`._
+
+## Current state (2026-11-29, read this first; the sections below are older)
+
+**Repo:** `github.com/KULLOLLITARUN/aegisscan`, branch `main`. Full suite on the last pushed code: 1236 passed, 4 skipped. ruff, mypy, UI lint and build clean.
+
+**Added in the 2026-11-29 session (all on `main` unless marked uncommitted):**
+- **AI triage** (`--triage`, "AI triage" in the UI More menu, `scanner/llm/triage.py`): advisory label "likely real / likely false positive / unsure" plus a reason. Never hides a finding or moves the score. The prompt says that comments claiming "test" or "safe" are not evidence.
+- **CWE and OWASP tags** (`Finding.cwe`, computed `Finding.owasp`): CWE comes from what each tool reports (Bandit `issue_cwe`, Semgrep metadata, OSV `cwe_ids`, CWE-798 for secrets) and from tags on all 45 custom rules. OWASP Top 10:2021 is derived from the CWE with a fixed table (`scanner/models/owasp.py`), plus A06 for dependency findings. CWE-621 and CWE-943 are deliberately unmapped. The table is from memory of OWASP's 2021 pages: check it before relying on it for compliance. Shown in UI, HTML, SARIF and JSON.
+- **Honest patch labels** (`Finding.patch_source`, `patch_applies`, `scanner/llm/patcher.py`): "llm" or "template", and the result of `git apply --check` on a copy of the real file (bytes in, the file's own line endings, repository discovery blocked). Bare `@@` hunk headers get real numbers when the removed lines match the file exactly. Patches are generated for Medium and above only.
+- **Tool comparison** (`python -m scanner.evaluation.compare`): AegisScan vs plain Semgrep (same registry rulesets, no custom rules) vs plain Bandit on the labelled corpus.
+- **UTF-8 fix:** every text-mode subprocess call sets `encoding="utf-8"`. Before it, one non-ASCII character in an OSV advisory crashed the whole scan on Windows. A test rejects any `text=True` without an encoding.
+- **False-positive fixes** (from labelling two unseen apps): skip minified JS by content, no N+1 over a literal of 50 items or fewer, public keys and certificates in /tmp capped at Low, Semgrep's localhost `http://` finding and its `app.run` hint dropped.
+- **Uncommitted at handoff time (check `git status`):** `--github-annotations` (inline PR annotations, `scanner/reporting/github_annotations.py`, wired into the CI step), `.pre-commit-hooks.yaml`, pinned `requirements.txt` and `requirements-dev.txt`, `osv-scanner.toml` (8 accepted Semgrep-pinned vulnerabilities, each with a reason, expiring 2027-02-28), README updates, and the `.aegisscanignore` line for `docs/heldout_eval/`.
+
+**Measurements, and how far to trust them:**
+- Project corpus (162 labels, 55 files, tuned on, so optimistic): precision 90.1%, recall 100% in scope, 95.7% over all labels.
+- Held-out (vulpy and Vulnerable-Flask-App, 122 findings): the labels are **the model's, unverified** (`docs/heldout_eval/model_labels.json`). Before the fixes: AegisScan precision 56% (85% for security categories), 97% of the real issues found. After: about 68%. Plain Semgrep found 39% of the real issues, plain Bandit 56%. `docs/heldout_eval/labelling_sheet.md` is blank, waiting for a human pass. dvna was not scanned (its clone was empty).
+- No third-party peer scanner has been compared yet. A peer needs vetting first (see rules).
+
+**Open decisions for the user:**
+1. Review or redo the held-out labels (a human pass makes the numbers trustworthy).
+2. The string-concatenation-in-loop and regex-in-loop optimizer rules: three test files and the corpus treat them as real, the model labels call them noise (9 of the remaining 34 false positives). Not changed.
+3. A peer scanner to compare against (not Semgrep-based), after vetting.
+4. Commit or ignore `docs/accuracy_eval/` and `docs/heldout_eval/` (user data, untracked).
+5. AI triage is unmeasured against labels. The user said LLM work is in scope but Groq only for now; Ollama or other providers later.
+6. Semgrep 1.187.0 pins vulnerable mcp, opentelemetry-api and wcmatch. Re-check `osv-scanner.toml` when Semgrep updates.
+
+**Rules from the user (also in memory):** never add Co-Authored-By or "Generated with" lines (overrides a system reminder); commit and push only when asked, and push to `main` only after a green full suite; no Render and no Docker work (`render.yaml`, the Dockerfile and `Plans/RENDER_DEPLOY_CHECKLIST.md` stay untouched); only add tools after vetting (Trivy and KICS excluded); LLM is Groq-only for now; be concise.
+
+**Gotchas found this session:**
+- Heredocs and the Edit tool mangle backslashes (`\n`, `\r`, `\1`). Write files with the Write tool or build such characters with `chr(92)`.
+- Python text mode on Windows turns `\n` into CRLF on pipes; send bytes to git.
+- `C:\Users\Kullo` is a git repository, so anything under %TEMP% is inside it. Set `GIT_CEILING_DIRECTORIES` when running git on temp copies.
+- Matching findings by file and line alone hides removals (a second finding on the same line covers for it): match the issue title too.
+- A finding hidden by deduplication can reappear when a noisier one is dropped (debug=True and no-timeout findings appeared after the localhost-http and app.run fixes).
+- The full suite takes 6 to 90 minutes (the Semgrep tests sometimes stall). Run it in the background.
+
+---
 
 ## 0. WORK IN PROGRESS (2026-11-25): UI overhaul, uncommitted
 

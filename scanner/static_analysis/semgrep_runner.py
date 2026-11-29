@@ -153,6 +153,7 @@ def run_semgrep(
     target: Path,
     files: list[Path] | None = None,
     exclude_dirs: frozenset[str] = frozenset(),
+    use_local_rules: bool = True,
 ) -> list[Finding]:
     """
     Run Semgrep on *target* and return normalized Findings.
@@ -160,7 +161,8 @@ def run_semgrep(
     Directories named in *exclude_dirs* (``.aegisscan.toml``) are skipped. With *files*
     (``--changed-only``) only those files are scanned, in as few Semgrep runs as the command-line
     length allows; the caller has already dropped excluded files, since ``--exclude`` does not
-    apply to explicitly listed files. Returns [] if Semgrep is not installed or produces no output.
+    apply to explicitly listed files. ``use_local_rules=False`` runs only the registry rulesets
+    (used by the benchmark to measure plain Semgrep). Returns [] if Semgrep is not installed or produces no output.
     """
     semgrep_bin = _find_tool("semgrep")
     if semgrep_bin is None:
@@ -171,7 +173,7 @@ def run_semgrep(
     config_flags = []
     for cfg in _SEMGREP_CONFIGS:
         config_flags += ["--config", cfg]
-    for rule_file in _LOCAL_RULE_FILES:
+    for rule_file in _LOCAL_RULE_FILES if use_local_rules else ():
         config_flags += ["--config", str(rule_file)]
 
     base = [

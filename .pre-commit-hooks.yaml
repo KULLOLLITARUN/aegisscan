@@ -1,0 +1,19 @@
+# Hook definition for the pre-commit framework (https://pre-commit.com).
+# In a project's .pre-commit-config.yaml:
+#
+#   repos:
+#     - repo: https://github.com/KULLOLLITARUN/aegisscan
+#       rev: main            # pin a commit SHA you have reviewed
+#       hooks:
+#         - id: aegisscan
+#
+# Runs locally and static-only: --privacy strict turns off the LLM and the dependency lookup, so
+# no code and no package names leave the machine. It blocks the commit on a high or critical
+# security finding in the files you changed.
+- id: aegisscan
+  name: AegisScan
+  description: Scan changed files for security issues (local, static analysis only)
+  entry: aegisscan --changed-only --static-only --privacy strict --fail-on security:high
+  language: python
+  pass_filenames: false
+  always_run: true

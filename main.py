@@ -125,6 +125,11 @@ def _build_parser() -> argparse.ArgumentParser:
              "(advisory only: nothing is hidden and the score does not change)",
     )
     p.add_argument(
+        "--github-annotations",
+        action="store_true",
+        help="Print findings as GitHub Actions annotations (inline on a pull request's changed lines)",
+    )
+    p.add_argument(
         "--sarif",
         metavar="FILE",
         type=Path,
@@ -656,6 +661,12 @@ def main() -> None:
         from scanner.reporting.sarif_report import generate_sarif
         generate_sarif(result, args.sarif)
         print(f"  SARIF report generated: {args.sarif}")
+
+    if args.github_annotations:
+        from scanner.reporting.github_annotations import format_annotations
+        # With --json, stdout must stay valid JSON, so the annotations go to stderr.
+        for line in format_annotations(result, args.path):
+            print(line, file=sys.stderr if args.json else sys.stdout)
 
     if args.json:
         print(result.model_dump_json(indent=2))

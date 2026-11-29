@@ -59,8 +59,13 @@ aegisscan .
 # Run LLM pass on ALL eligible code chunks
 aegisscan . --deep
 
-# Generate AI Unified Git Diff Fix Patches for findings
+# Generate AI Unified Git Diff Fix Patches for Medium and above (each says who wrote it and whether
+# `git apply --check` accepts it against your file)
 aegisscan . --generate-patches
+
+# Advisory AI triage: label each static finding "likely real / likely false positive / unsure"
+# with a reason. A label only: nothing is hidden and the score does not change.
+aegisscan . --triage
 
 # Launch Interactive Web Dashboard Server on port 8000
 aegisscan --server --port 8000
@@ -91,9 +96,30 @@ aegisscan . --html report.html
 # Output raw JSON ScanResult
 aegisscan . --json
 
+# Print findings as GitHub Actions annotations (inline on a pull request's changed lines)
+aegisscan . --changed-since origin/main --github-annotations
+
 # Run Precision/Recall Calibration Benchmark Suite
 aegisscan --benchmark
 ```
+
+### Pre-commit hook and pull requests
+
+**Before each commit** (the [pre-commit](https://pre-commit.com) framework). Add to your project's `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/KULLOLLITARUN/aegisscan
+    rev: main          # pin a commit SHA you have reviewed
+    hooks:
+      - id: aegisscan
+```
+
+The hook (`.pre-commit-hooks.yaml`) runs `aegisscan --changed-only --static-only --privacy strict --fail-on security:high`: only the files you changed, fully local (no LLM, no dependency lookup, nothing leaves your machine), and it blocks the commit on a High or Critical security finding.
+
+**On pull requests.** `--github-annotations` prints GitHub Actions workflow commands, so each finding appears as an inline annotation on the changed line in the pull request's "Files changed" tab. It needs no token, no extra permission and no third-party action, so it also works for pull requests from forks. GitHub shows 10 annotations per level (error, warning, notice) per step, so the worst findings are printed first and a notice says how many were left out. Finding text is escaped so scanned code cannot inject further workflow commands. The repository's own workflow uses it.
+
+Every finding also carries its CWE id and OWASP Top 10:2021 category, shown in the web UI, the HTML report, SARIF (`properties.cwe`, `properties.owasp`, rule tags `external/cwe/cwe-N`) and the JSON export.
 
 ---
 
@@ -131,7 +157,7 @@ Every region has loading, empty and error states. All numbers come from the scan
 
 **Known limits.** The API returns the findings but not the full file list, so the floor shows only files that have findings, sized by the highest line a finding reaches. Other analysed files appear as a count. The canvas draws at most the 48 most severe findings and notes how many more are in the queue. The server does not store full scan results or phase timings: after a page reload the canvas is empty until you run a scan, and the timeline is only recorded for scans run in the current browser session.
 
-### Hosting it (Render or any Docker host)
+### Hosting it (hosted mode)
 
 A public server cannot read a visitor's `C:` or `D:` drive, so **hosted mode** replaces the path box with two ways to supply code, and locks the server down. Local mode (above) is unchanged.
 
@@ -141,22 +167,15 @@ A public server cannot read a visitor's `C:` or `D:` drive, so **hosted mode** r
 - **Isolation:** server paths never reach the browser (results show `owner-repo` or the folder name, with paths relative to the code). There is no shared scan history, and a key typed into the UI is ignored. Scans are static-only by default, so no code is sent to an LLM.
 - **Limits:** 2 concurrent scans (others get "busy"), 10 scans and 10 uploads per client per 10 minutes, a 5-minute scan limit, and a 120 s clone limit. These counters live in memory, so run **one instance**.
 
-**Deploy on Render**
-
-1. Push the repository to GitHub or GitLab (Render deploys from a Git remote).
-2. In Render choose **New, Blueprint** and select the repo. [render.yaml](render.yaml) creates a Docker web service with a generated `AEGISSCAN_ACCESS_TOKEN` and `/api/health` as the health check.
-3. When the first deploy is live, open the service's **Environment** tab, copy the token, and share it only with people who should use the scanner.
-4. Semgrep needs real memory. If scans are killed or very slow, move the service to a larger plan.
-
-The image is built from the [Dockerfile](Dockerfile) (Node builds the UI, then Python 3.12 with git and semgrep runs the server as a non-root user). Run it locally with `docker run -p 10000:10000 -e AEGISSCAN_ACCESS_TOKEN=<16+ characters> aegisscan`.
+Run `AEGISSCAN_MODE=hosted AEGISSCAN_ACCESS_TOKEN=<16+ characters> aegisscan --server` behind your own reverse proxy (set `AEGISSCAN_TRUST_PROXY=1` there) or use the free tunnel option below. Semgrep needs real memory: if scans are killed or very slow, give the host more.
 
 | Setting | Purpose |
 |---|---|
-| `AEGISSCAN_MODE=hosted` | Turns on hosted mode (the Docker image sets it) |
+| `AEGISSCAN_MODE=hosted` | Turns on hosted mode |
 | `AEGISSCAN_ACCESS_TOKEN` | Required. 16+ characters |
-| `PORT` | Port to listen on (Render sets it). Default 10000 in the image |
+| `PORT` | Port to listen on. Default 10000 in hosted mode |
 | `AEGISSCAN_HOST` | Interface to bind. Default `0.0.0.0` in hosted mode |
-| `AEGISSCAN_ALLOWED_HOSTS` | Comma-separated extra host names, e.g. a custom domain. `RENDER_EXTERNAL_HOSTNAME` is added automatically |
+| `AEGISSCAN_ALLOWED_HOSTS` | Comma-separated extra host names, e.g. a custom domain |
 | `AEGISSCAN_HOSTED_LLM=1` | Allow LLM scans using the server's own `GROQ_API_KEY` (off by default) |
 | `AEGISSCAN_MAX_UPLOAD_MB`, `AEGISSCAN_MAX_UNPACKED_MB`, `AEGISSCAN_MAX_FILES`, `AEGISSCAN_SCAN_TIMEOUT_S`, `AEGISSCAN_MAX_CONCURRENT`, `AEGISSCAN_RATE_LIMIT` | Override the limits above |
 
@@ -168,7 +187,7 @@ The image is built from the [Dockerfile](Dockerfile) (Node builds the UI, then P
 
 The address changes each run. `-NoTunnel` starts only the local server, for testing. Uploads and clones are scanned on your PC, so only share with people you would let upload code to it.
 
-**Things to know before going public.** One shared token is access control, not user accounts: anyone with it can scan. A clone's size is checked after it finishes, and the host name is resolved once for the safety check and again by git, so a hostile DNS server could in principle race that check, which is one more reason to keep the token private. Uploaded folders are kept up to 30 minutes on the instance's temporary disk. Scan time depends on the instance: on a busy development machine a 4-file folder took 108 s while a one-file repository took 12 s, so size the plan from a real test. The Docker image has not been built in the environment this was written in (no Docker there); build it once and run a scan before relying on it.
+**Things to know before going public.** One shared token is access control, not user accounts: anyone with it can scan. A clone's size is checked after it finishes, and the host name is resolved once for the safety check and again by git, so a hostile DNS server could in principle race that check, which is one more reason to keep the token private. Uploaded folders are kept up to 30 minutes on the instance's temporary disk. Scan time depends on the instance: on a busy development machine a 4-file folder took 108 s while a one-file repository took 12 s, so size the plan from a real test.
 
 ---
 

@@ -763,7 +763,7 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
                     path=target_path,
                     static_only=p["static_only"],
                     deep=p["deep"],
-                    generate_patches=p["generate_patches"], triage=p["triage"],
+                    generate_patches=p["generate_patches"], triage=p.get("triage", False),
                     privacy=p["privacy"],
                     progress=on_progress,
                     on_files=lambda files, discovered: _send_files(sse, files, discovered),
@@ -799,7 +799,7 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
                 path=target_path,
                 static_only=p["static_only"],
                 deep=p["deep"],
-                generate_patches=p["generate_patches"], triage=p["triage"],
+                generate_patches=p["generate_patches"], triage=p.get("triage", False),
                 privacy=p["privacy"],
             )
             from scanner.storage.results import save_result
@@ -918,7 +918,7 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
                     path=target,
                     static_only=p["static_only"],
                     deep=p["deep"],
-                    generate_patches=p["generate_patches"], triage=p["triage"],
+                    generate_patches=p["generate_patches"], triage=p.get("triage", False),
                     privacy=p["privacy"],
                     progress=on_progress if sse else None,
                     on_files=(lambda files, discovered: _send_files(sse, files, discovered)) if sse else None,

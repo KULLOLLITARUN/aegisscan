@@ -187,6 +187,16 @@ def _literal_size(node: ast.expr) -> int | None:
     return None
 
 
+def _reset_names(body: list[ast.stmt]) -> set[str]:
+    """Names that a plain assignment (``x = ...``) rebinds somewhere in a loop body."""
+    names: set[str] = set()
+    for stmt in body:
+        for node in ast.walk(stmt):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+            names.update(t.id for t in targets if isinstance(t, ast.Name))
+    return names
+
+
 def _snippet(lines: list[str], start: int, end: int) -> str:
     return "\n".join(lines[start - 1:end])[:300]
 
@@ -200,6 +210,7 @@ class _Visitor(ast.NodeVisitor):
         self._str_names: set[str] = set()
         self._small: set[str] = set()      # names bound to a small literal collection
         self._loop_small: list[bool] = []  # per enclosing loop: is its size a small known literal?
+        self._loop_resets: list[set[str]] = []   # per enclosing loop: names it rebinds with a plain assignment
         self._io_reported = False
 
     def _add(self, node: ast.AST, issue: str, severity: Severity, confidence: float,
@@ -220,15 +231,17 @@ class _Visitor(ast.NodeVisitor):
             rule_source=RULE_SOURCE,
         ))
 
-    def _push(self, key: str | None, small: bool = False) -> None:
+    def _push(self, key: str | None, small: bool = False, resets: set[str] | None = None) -> None:
         if not self._loop_iters:
             self._io_reported = False   # new outermost loop: allow one N+1 report
         self._loop_iters.append(key)
         self._loop_small.append(small)
+        self._loop_resets.append(resets or set())
 
     def _pop(self) -> None:
         self._loop_iters.pop()
         self._loop_small.pop()
+        self._loop_resets.pop()
 
     def _is_small(self, node: ast.expr) -> bool:
         size = _literal_size(node)
@@ -242,10 +255,10 @@ class _Visitor(ast.NodeVisitor):
 
     # A new function/class body starts with a clean loop context.
     def _visit_scope(self, node: ast.AST) -> None:
-        saved, saved_str, saved_small = self._loop_iters, self._str_names, self._loop_small
-        self._loop_iters, self._str_names, self._loop_small = [], set(), []
+        saved = self._loop_iters, self._str_names, self._loop_small, self._loop_resets
+        self._loop_iters, self._str_names, self._loop_small, self._loop_resets = [], set(), [], []
         self.generic_visit(node)
-        self._loop_iters, self._str_names, self._loop_small = saved, saved_str, saved_small
+        self._loop_iters, self._str_names, self._loop_small, self._loop_resets = saved
 
     visit_FunctionDef = visit_AsyncFunctionDef = visit_Lambda = visit_ClassDef = _visit_scope
 
@@ -259,14 +272,14 @@ class _Visitor(ast.NodeVisitor):
                 "Index the collection once (dict/set) or use sorting / two pointers.",
             )
         self.visit(node.iter)
-        self._push(key, self._is_small(node.iter))
+        self._push(key, self._is_small(node.iter), _reset_names(node.body + node.orelse))
         for child in node.body + node.orelse:
             self.visit(child)
         self._pop()
 
     def visit_While(self, node: ast.While) -> None:
         self.visit(node.test)
-        self._push(None)
+        self._push(None, False, _reset_names(node.body + node.orelse))
         for child in node.body + node.orelse:
             self.visit(child)
         self._pop()
@@ -312,6 +325,7 @@ class _Visitor(ast.NodeVisitor):
             and isinstance(node.op, ast.Add)
             and isinstance(node.target, ast.Name)
             and node.target.id in self._str_names
+            and node.target.id not in self._loop_resets[-1]   # reset every pass, so it cannot grow without bound
         ):
             self._add(
                 node, "String concatenation in loop", Severity.LOW, 0.7,

@@ -146,3 +146,87 @@ def test_the_app_run_hint_is_dropped_but_debug_mode_is_not(tmp_path):
     assert semgrep_runner._is_known_misfire(_item(semgrep_runner._APP_RUN_RULE, f))
     assert not semgrep_runner._is_known_misfire(
         _item("python.flask.security.audit.debug-enabled.debug-enabled", f))
+
+
+# ------------------------------------------------------------------ strings reset inside the loop
+def _concat_py(tmp_path: Path, source: str) -> list[str]:
+    path = tmp_path / "s.py"
+    path.write_text(textwrap.dedent(source), encoding="utf-8")
+    return [f.issue_type for f in analyze_file(path) if f.issue_type == "String concatenation in loop"]
+
+
+def test_a_string_that_is_reset_every_pass_is_not_a_growth_risk_in_python(tmp_path):
+    assert _concat_py(tmp_path, """
+        def split(text):
+            parts, current = [], ""
+            for ch in text:
+                if ch == ",":
+                    parts.append(current)
+                    current = ""
+                else:
+                    current += ch
+            return parts
+    """) == []
+
+
+def test_a_string_that_only_grows_is_still_flagged_in_python(tmp_path):
+    assert _concat_py(tmp_path, """
+        def join(items):
+            out = ""
+            for item in items:
+                out += str(item)
+            return out
+    """)
+
+
+def test_the_reset_must_be_in_the_same_loop_in_python(tmp_path):
+    assert _concat_py(tmp_path, """
+        def build(items):
+            out = ""
+            for item in items:
+                out += str(item)
+            out = ""
+    """)
+
+
+def _concat_js(tmp_path: Path, source: str) -> list[str]:
+    pytest.importorskip("tree_sitter")
+    from scanner.static_analysis.optimization_js import analyze_js_file
+
+    path = tmp_path / "s.js"
+    path.write_text(textwrap.dedent(source), encoding="utf-8")
+    return [f.issue_type for f in analyze_js_file(path) if f.issue_type == "String concatenation in loop"]
+
+
+def test_a_buffer_that_is_reassigned_each_pass_is_not_flagged_in_js(tmp_path):
+    assert _concat_js(tmp_path, """
+        export async function* readNdjson(reader, decoder) {
+          let buffer = '';
+          for (;;) {
+            const { value, done } = await reader.read();
+            buffer += decoder.decode(value, { stream: !done });
+            const lines = buffer.split('\n');
+            buffer = lines.pop();
+            if (done) return;
+          }
+        }
+    """) == []
+    assert _concat_js(tmp_path, """
+        function split(text) {
+          const parts = []; let current = '';
+          for (const ch of text) {
+            if (ch === ',') { parts.push(current); current = ''; } else { current += ch; }
+          }
+          return parts;
+        }
+    """) == []
+
+
+def test_a_string_that_only_grows_is_still_flagged_in_js(tmp_path):
+    assert _concat_js(tmp_path, """
+        function join(items) {
+          let out = '';
+          for (const item of items) { out += item; }
+          return out;
+        }
+    """)

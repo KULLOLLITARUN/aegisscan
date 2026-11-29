@@ -318,11 +318,34 @@ class _Walker:
                     self.visit(arg, loops, str_names)
         return True
 
+    @staticmethod
+    def _reset_in_loop(node, name: str) -> bool:
+        """True when the nearest enclosing loop also assigns ``name = ...`` (so the string is reset each pass)."""
+        loop = node.parent
+        while loop is not None and loop.type not in _LOOP_TYPES:
+            loop = loop.parent
+        if loop is None:
+            return False
+        stack = [loop]
+        while stack:
+            cur = stack.pop()
+            if cur.type == "assignment_expression":
+                left = cur.child_by_field_name("left")
+                # plain assignment has an unnamed "=" token (no "operator" field, unlike "+=")
+                if left is not None and _text(left) == name and any(c.type == "=" for c in cur.children):
+                    return True
+            if cur.type == "variable_declarator":
+                ident = cur.child_by_field_name("name")
+                if ident is not None and _text(ident) == name and cur.child_by_field_name("value") is not None:
+                    return True
+            stack.extend(cur.children)
+        return False
+
     def _check_concat(self, node, str_names) -> None:
         left = node.child_by_field_name("left")
         op = node.child_by_field_name("operator")
         if op is not None and _text(op) == "+=" and left is not None and left.type == "identifier" \
-                and _text(left) in str_names:
+                and _text(left) in str_names and not self._reset_in_loop(node, _text(left)):
             self._add(
                 node, "String concatenation in loop", Severity.LOW, 0.7,
                 f"'{_text(left)}' is a string built with += inside a loop; each step may copy the string.",

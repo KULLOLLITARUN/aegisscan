@@ -54,6 +54,14 @@ def _extract_rules(findings: list[Finding]) -> list[dict]:
                     "category": f.category,
                 },
             }
+        # GitHub code scanning reads weakness ids from the rule's tags ("external/cwe/cwe-89").
+        tags = seen[rule_id]["properties"].setdefault("tags", [])
+        for cwe in f.cwe:
+            tag = f"external/cwe/{cwe.lower()}"
+            if tag not in tags:
+                tags.append(tag)
+        if not tags:
+            del seen[rule_id]["properties"]["tags"]
     return list(seen.values())
 
 
@@ -102,6 +110,11 @@ def _result_from_finding(finding: Finding, target_path: Path) -> dict:
             "source": finding.rule_source,
         },
     }
+
+    if finding.cwe:
+        result["properties"]["cwe"] = list(finding.cwe)
+    if finding.owasp:
+        result["properties"]["owasp"] = list(finding.owasp)
 
     if finding.triage_verdict:
         result["properties"]["triage_verdict"] = finding.triage_verdict

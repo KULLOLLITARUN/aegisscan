@@ -17,6 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from scanner.models.cwe import parse_cwe
 from scanner.models.finding import Finding, Severity
 from scanner.static_analysis import status
 from scanner.static_analysis.scope import batches
@@ -196,4 +197,5 @@ def _normalize(item: dict, target: Path) -> Finding:
         explanation=item.get("issue_text", ""),
         suggested_fix=item.get("more_info"),   # Bandit provides a doc URL
         rule_source="bandit",
+        cwe=parse_cwe(item.get("issue_cwe")),
     )

@@ -129,6 +129,21 @@ def _finding_row(f: Finding, idx: int) -> str:
           <div class="detail-text">{html.escape(f.explanation)}</div>
         </div>"""
 
+    cwe_html = ""
+    if f.cwe or f.owasp:
+        links = ", ".join(
+            f'<a href="https://cwe.mitre.org/data/definitions/{html.escape(c.split("-")[-1])}.html"'
+            f' target="_blank" rel="noopener noreferrer">{html.escape(c)}</a>'
+            for c in f.cwe
+        )
+        if f.owasp:
+            links = ", ".join(filter(None, [links, html.escape("; ".join(f.owasp))]))
+        cwe_html = f"""
+        <div class="detail-section">
+          <div class="detail-label">Weakness</div>
+          <div class="detail-text">{links}</div>
+        </div>"""
+
     triage_html = ""
     if f.triage_verdict:
         label = _TRIAGE_LABELS.get(f.triage_verdict, f.triage_verdict)
@@ -172,6 +187,7 @@ def _finding_row(f: Finding, idx: int) -> str:
         <div class="detail-content">
           {evidence_html}
           {explanation_html}
+          {cwe_html}
           {triage_html}
           {fix_html}
           {patch_html}

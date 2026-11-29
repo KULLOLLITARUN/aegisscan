@@ -22,6 +22,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from scanner.models.cwe import parse_cwe
 from scanner.models.finding import Finding, Severity
 from scanner.static_analysis import status
 from scanner.static_analysis.scope import batches
@@ -349,4 +350,5 @@ def _normalize(item: dict) -> Finding:
         explanation=meta.get("message", ""),
         suggested_fix=None,
         rule_source="semgrep",
+        cwe=parse_cwe((meta.get("metadata") or {}).get("cwe")),
     )

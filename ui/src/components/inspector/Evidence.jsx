@@ -89,6 +89,19 @@ export default function Evidence({ finding, result, scanning }) {
         <div>Confidence<b>{Math.round((finding.confidence ?? 0) * 100)}%</b></div>
         <div>Location<b>{loc}</b></div>
         <div>Source<b>{sourceLabel(finding.rule_source)}</b></div>
+        {(finding.cwe?.length > 0 || finding.owasp?.length > 0) && (
+          <div>Weakness
+            <b>
+              {finding.cwe.map((c, i) => (
+                <span key={c}>
+                  {i > 0 && ', '}
+                  <a href={`https://cwe.mitre.org/data/definitions/${String(c).replace(/\D/g, '')}.html`} target="_blank" rel="noopener noreferrer">{c}</a>
+                </span>
+              ))}
+              {finding.owasp?.length > 0 && <span className="ag-muted">{finding.cwe?.length > 0 ? ' · ' : ''}{finding.owasp.join('; ')}</span>}
+            </b>
+          </div>
+        )}
       </div>
       <NoteBadges explanation={finding.explanation} />
       {explanation && <p>{explanation}</p>}

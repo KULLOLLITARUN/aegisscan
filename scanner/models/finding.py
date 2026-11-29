@@ -14,7 +14,9 @@ from enum import Enum
 from pathlib import Path
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
+
+from scanner.models.owasp import owasp_for
 
 
 class Severity(str, Enum):
@@ -71,10 +73,20 @@ class Finding(BaseModel):
     # two unrelated findings that merely sit near each other.
     corroborated_by: list[str] = Field(default_factory=list)
 
+    # Weakness ids ("CWE-89") as reported by the tool or its rule; empty when the tool names none.
+    # Never guessed from the category or by the LLM: a wrong tag is worse than none.
+    cwe: list[str] = Field(default_factory=list)
+
     # Advisory LLM triage ("likely_real" | "likely_false_positive" | "unsure"). A label only: it
     # never hides a finding or changes severity or score.
     triage_verdict: Optional[str] = None
     triage_reason: Optional[str] = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def owasp(self) -> list[str]:
+        """OWASP Top 10:2021 categories, derived from ``cwe`` (and the dependency category)."""
+        return owasp_for(self.cwe, self.category)
 
     # History tracking (V10+)
     first_seen_scan_id: Optional[str] = None  # scan_id of the first run that surfaced this finding

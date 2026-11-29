@@ -363,6 +363,7 @@ def _run_python_secret_scanner(
                             explanation=f"Hardcoded secret pattern matched: '{issue_type}'.",
                             suggested_fix="Store secrets in environment variables or a secrets manager.",
                             rule_source="gitleaks",
+                            cwe=["CWE-798"],
                         )
                     )
                     break  # one finding per line max
@@ -397,4 +398,5 @@ def _normalize(item: dict) -> Finding:
         ),
         suggested_fix="Remove this secret and rotate it immediately. Store secrets in environment variables or a secrets manager.",
         rule_source="gitleaks",
+        cwe=["CWE-798"],
     )

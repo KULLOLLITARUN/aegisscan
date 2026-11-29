@@ -31,6 +31,7 @@ import hashlib
 import logging
 from pathlib import Path
 
+from scanner.models.cwe import parse_cwe
 from scanner.models.finding import Finding
 
 log = logging.getLogger(__name__)
@@ -279,6 +280,10 @@ def deduplicate(findings: list[Finding]) -> tuple[list[Finding], int]:
         others = sorted({m.rule_source for m in cluster if m.rule_source != best.rule_source})
         if others:
             best = best.model_copy(update={"corroborated_by": sorted({*best.corroborated_by, *others})})
+        # A tool that names a weakness id must not lose it because another tool's finding was kept.
+        merged_cwe = parse_cwe(*(m.cwe for m in [best, *cluster]))
+        if merged_cwe != best.cwe:
+            best = best.model_copy(update={"cwe": merged_cwe})
         kept.append(best)
 
     n_suppressed = total - len(kept)

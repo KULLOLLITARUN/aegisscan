@@ -18,6 +18,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from scanner.models.cwe import parse_cwe
 from scanner.models.finding import Finding, Severity
 from scanner.static_analysis import status
 from scanner.static_analysis.gitleaks_runner import _find_tool, _is_excluded
@@ -113,6 +114,7 @@ def parse_report(data: object, target: Path) -> list[Finding]:
                     explanation=f"{name} {version} is affected by {', '.join(aliases)}. {summary}".strip(),
                     suggested_fix=f"Upgrade {name} to a version that fixes {ids[0]} (see https://osv.dev/{ids[0]}).",
                     rule_source=RULE_SOURCE,
+                    cwe=parse_cwe((primary.get("database_specific") or {}).get("cwe_ids")),
                 ))
     return findings
 

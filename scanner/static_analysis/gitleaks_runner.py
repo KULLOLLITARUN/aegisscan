@@ -156,7 +156,7 @@ def _drop_gitignored(findings: list[Finding], target: Path) -> list[Finding]:
     try:
         proc = subprocess.run(
             ["git", "-C", str(target), "check-ignore", "--stdin", "-z"],
-            input="\0".join(paths) + "\0", capture_output=True, text=True, timeout=30,
+            input="\0".join(paths) + "\0", capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
         )
         if proc.returncode in (0, 1):
             ignored = {p for p in proc.stdout.split("\0") if p}
@@ -266,7 +266,7 @@ def _run_gitleaks_binary(gitleaks_bin: str, target: Path) -> list[Finding] | Non
         subprocess.run(
             cmd,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=120,
         )
     except subprocess.TimeoutExpired:

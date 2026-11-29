@@ -124,7 +124,7 @@ def _run(osv_bin: str, args: list[str], target: Path) -> list[Finding] | None:
     cmd = [osv_bin, "scan", "source", "--format", "json", *args]
     try:
         # Exit code 1 means "vulnerabilities found", 128 "nothing to scan": both carry JSON/empty.
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=_TIMEOUT)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_TIMEOUT)
     except subprocess.TimeoutExpired:
         log.warning("OSV-Scanner stopped after %s s", _TIMEOUT)
         status.problem("osv-scanner", f"timed out after {_TIMEOUT} s")
@@ -133,7 +133,7 @@ def _run(osv_bin: str, args: list[str], target: Path) -> list[Finding] | None:
         log.warning("OSV-Scanner subprocess failed: %s", exc)
         status.problem("osv-scanner", f"could not be started ({exc})")
         return None
-    text = proc.stdout.strip()
+    text = (proc.stdout or "").strip()
     if not text:
         if proc.returncode not in (0, 128):
             log.warning("OSV-Scanner exited %s: %s", proc.returncode, proc.stderr.strip()[:300])

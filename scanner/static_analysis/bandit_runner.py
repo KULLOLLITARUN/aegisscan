@@ -126,7 +126,7 @@ def _run_once(cmd: list[str], target: Path) -> list[Finding]:
         proc = subprocess.run(
             cmd,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=120,
         )
     except subprocess.TimeoutExpired:

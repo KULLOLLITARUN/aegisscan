@@ -33,7 +33,7 @@ def get_changed_files(target_dir: Path, since: str | None = None) -> set[Path] |
             ["git", "rev-parse", "--is-inside-work-tree"],
             cwd=str(target_dir),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=5,
         )
         if check.returncode != 0 or check.stdout.strip() != "true":
@@ -48,7 +48,7 @@ def get_changed_files(target_dir: Path, since: str | None = None) -> set[Path] |
                 ["git", "rev-parse", "--verify", "--quiet", f"{since}^{{commit}}"],
                 cwd=str(target_dir),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=5,
             )
             if verify.returncode != 0:
@@ -62,7 +62,7 @@ def get_changed_files(target_dir: Path, since: str | None = None) -> set[Path] |
             ["git", "status", "--porcelain"],
             cwd=str(target_dir),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=10,
         )
         if proc_status.returncode == 0:
@@ -83,7 +83,7 @@ def get_changed_files(target_dir: Path, since: str | None = None) -> set[Path] |
             ["git", "diff", "--name-only", "HEAD"],
             cwd=str(target_dir),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=10,
         )
         if proc_diff.returncode == 0:
@@ -100,7 +100,7 @@ def get_changed_files(target_dir: Path, since: str | None = None) -> set[Path] |
                 ["git", "diff", "--name-only", "--relative", "--diff-filter=ACMR", f"{since}...HEAD"],
                 cwd=str(target_dir),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=30,
             )
             if proc_since.returncode != 0:

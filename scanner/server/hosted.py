@@ -612,7 +612,7 @@ def clone_repo(url: str, dest: Path, timeout: float = _CLONE_TIMEOUT_S) -> None:
     try:
         completed = subprocess.run(  # noqa: S603 - fixed argument list, URL validated above
             command, cwd=str(dest.parent), env=_clone_env(dest.parent), stdin=subprocess.DEVNULL,
-            capture_output=True, text=True, timeout=timeout, check=False,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False,
         )
     except FileNotFoundError as exc:
         raise GitError("Git is not available on this server.", 501) from exc

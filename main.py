@@ -119,6 +119,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Generate unified git diff fix patches for findings via LLM",
     )
     p.add_argument(
+        "--triage",
+        action="store_true",
+        help="Ask the LLM to label static findings likely real / likely false positive "
+             "(advisory only: nothing is hidden and the score does not change)",
+    )
+    p.add_argument(
         "--sarif",
         metavar="FILE",
         type=Path,
@@ -317,6 +323,7 @@ def run(
     changed_since: str | None = None,
     privacy: str = "standard",
     generate_patches: bool = False,
+    triage: bool = False,
     progress: Callable[[str, int, str], None] | None = None,
     record_history: bool = True,
     on_files: Callable[[list[dict], int], None] | None = None,
@@ -450,7 +457,7 @@ def run(
     pm: ProviderManager | None = None
     json_counts = (0, 0, 0)
 
-    if not static_only or generate_patches:
+    if not static_only or generate_patches or triage:
         pm = ProviderManager()
         if not static_only and pm.is_available:
             from scanner.llm.trigger import TriggerEngine  # noqa: PLC0415
@@ -472,8 +479,10 @@ def run(
 
         if generate_patches:
             from scanner.llm.patcher import generate_patch_for_finding
+            # Only Medium and above: patches for Low/Info findings cost LLM calls and add noise.
+            patch_levels = (Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM)
             for f in static_findings:
-                if not f.fix_patch:
+                if not f.fix_patch and f.severity in patch_levels:
                     f.fix_patch = generate_patch_for_finding(f, pm, privacy)
 
     all_raw_findings = static_findings + llm_findings
@@ -494,6 +503,12 @@ def run(
     # ---- 8. Baseline suppression ----
     baseline = BaselineManager(baseline_path)
     final_findings, n_suppressed = baseline.suppress(correlated, path)
+
+    # ---- 8b. Advisory triage (labels only; never hides a finding or moves the score) ----
+    if triage and privacy != "strict":
+        from scanner.llm.triage import triage_findings  # noqa: PLC0415
+        _progress("LLM triage", 88)
+        triage_findings(final_findings, pm, privacy)
     # Nothing shown or stored may carry a secret value (dashboard, kept results, exports).
     final_findings = mask_findings(final_findings)
 
@@ -627,6 +642,7 @@ def main() -> None:
         changed_since=args.changed_since,
         privacy=args.privacy,
         generate_patches=args.generate_patches,
+        triage=args.triage,
     )
 
     if args.save_baseline:

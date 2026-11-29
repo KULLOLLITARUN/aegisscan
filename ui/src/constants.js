@@ -54,6 +54,13 @@ export const CATEGORY_LABEL = {
 
 export const TRIAGE_LABEL = { false_positive: 'False positive', accepted: 'Accepted risk' }
 
+// The LLM's advisory verdict on a finding (not the user's own triage above).
+export const TRIAGE_VERDICT_LABEL = {
+  likely_real: 'Likely real',
+  likely_false_positive: 'Likely false positive',
+  unsure: 'Unsure',
+}
+
 // `rule_source` is an internal id; show the tool's real name.
 export const SOURCE_LABEL = {
   bandit: 'Bandit',

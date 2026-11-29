@@ -57,6 +57,7 @@ export function ScanProvider({ children }) {
     staticOnly: true,
     deep: false,
     generatePatches: false,
+    triage: false,
     privacy: 'standard',
     apiKey: '',
   })
@@ -161,6 +162,7 @@ export function ScanProvider({ children }) {
         static_only: forceLocalOnly || (options.staticOnly && !options.deep && !options.generatePatches),
         deep: options.deep,
         generate_patches: forceLocalOnly ? false : options.generatePatches,
+        triage: forceLocalOnly ? false : options.triage,
         privacy: options.privacy,
         api_key: options.apiKey,
       }

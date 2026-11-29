@@ -103,6 +103,11 @@ def _result_from_finding(finding: Finding, target_path: Path) -> dict:
         },
     }
 
+    if finding.triage_verdict:
+        result["properties"]["triage_verdict"] = finding.triage_verdict
+        if finding.triage_reason:
+            result["properties"]["triage_reason"] = finding.triage_reason
+
     if finding.fix_patch:
         result["fixes"] = [
             {

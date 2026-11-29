@@ -230,6 +230,7 @@ def _normalize_scan_params(params: dict) -> dict:
         "static_only": _as_bool(params.get("static_only"), True),
         "deep": _as_bool(params.get("deep"), False),
         "generate_patches": _as_bool(params.get("generate_patches"), False),
+        "triage": _as_bool(params.get("triage"), False),
         "privacy": str(params.get("privacy") or "standard"),
         "api_key": str(params.get("api_key") or "").strip(),
     }
@@ -241,6 +242,7 @@ def _apply_privacy(p: dict) -> None:
         p["static_only"] = True
         p["deep"] = False
         p["generate_patches"] = False
+        p["triage"] = False
 
 
 class _SSELogHandler(logging.Handler):
@@ -761,7 +763,7 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
                     path=target_path,
                     static_only=p["static_only"],
                     deep=p["deep"],
-                    generate_patches=p["generate_patches"],
+                    generate_patches=p["generate_patches"], triage=p["triage"],
                     privacy=p["privacy"],
                     progress=on_progress,
                     on_files=lambda files, discovered: _send_files(sse, files, discovered),
@@ -797,7 +799,7 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
                 path=target_path,
                 static_only=p["static_only"],
                 deep=p["deep"],
-                generate_patches=p["generate_patches"],
+                generate_patches=p["generate_patches"], triage=p["triage"],
                 privacy=p["privacy"],
             )
             from scanner.storage.results import save_result
@@ -854,7 +856,7 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
         # Hosted scans never use a user-supplied key, and stay static-only unless the operator opts in.
         p["api_key"] = ""
         if not hosted.llm_enabled():
-            p.update(static_only=True, deep=False, generate_patches=False, privacy="strict")
+            p.update(static_only=True, deep=False, generate_patches=False, triage=False, privacy="strict")
         else:
             _apply_privacy(p)
 
@@ -916,7 +918,7 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
                     path=target,
                     static_only=p["static_only"],
                     deep=p["deep"],
-                    generate_patches=p["generate_patches"],
+                    generate_patches=p["generate_patches"], triage=p["triage"],
                     privacy=p["privacy"],
                     progress=on_progress if sse else None,
                     on_files=(lambda files, discovered: _send_files(sse, files, discovered)) if sse else None,

@@ -1,4 +1,4 @@
-import { SEVERITY_LABEL, TRIAGE_LABEL, normSeverity, sourceLabel } from '../../constants'
+import { SEVERITY_LABEL, TRIAGE_LABEL, TRIAGE_VERDICT_LABEL, normSeverity, sourceLabel } from '../../constants'
 import CategoryTag from '../findings/CategoryTag'
 import NoteBadges from '../findings/NoteBadges'
 import { parseNotes } from '../../lib/notes'
@@ -92,6 +92,15 @@ export default function Evidence({ finding, result, scanning }) {
       </div>
       <NoteBadges explanation={finding.explanation} />
       {explanation && <p>{explanation}</p>}
+      {finding.triage_verdict && (
+        <div>
+          <div className="ag-sub-h">AI triage (advisory)</div>
+          <p>
+            <b>{TRIAGE_VERDICT_LABEL[finding.triage_verdict] ?? finding.triage_verdict}.</b>{' '}
+            {finding.triage_reason}
+          </p>
+        </div>
+      )}
       <div>
         <div className="ag-sub-h">Evidence</div>
         {finding.evidence ? (

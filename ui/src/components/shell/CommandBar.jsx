@@ -49,6 +49,14 @@ function MoreOptions() {
             />
             Generate fix patches
           </label>
+          <label className="ag-check" style={{ padding: 0 }}>
+            <input
+              type="checkbox"
+              checked={options.triage}
+              onChange={(e) => setOptions((o) => ({ ...o, triage: e.target.checked }))}
+            />
+            AI triage (label likely false positives)
+          </label>
           <label className="ag-field">
             Groq API key, optional
             <input

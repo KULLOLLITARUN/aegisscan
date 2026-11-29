@@ -43,6 +43,12 @@ _SEV_LABEL = {
     Severity.INFO:     "INFO",
 }
 
+_TRIAGE_LABELS: dict[str, str] = {
+    "likely_real": "Likely real",
+    "likely_false_positive": "Likely false positive",
+    "unsure": "Unsure",
+}
+
 _SOURCE_COLORS: dict[str, str] = {
     "bandit":   "#e7c952",
     "semgrep":  "#56d1a3",
@@ -123,6 +129,16 @@ def _finding_row(f: Finding, idx: int) -> str:
           <div class="detail-text">{html.escape(f.explanation)}</div>
         </div>"""
 
+    triage_html = ""
+    if f.triage_verdict:
+        label = _TRIAGE_LABELS.get(f.triage_verdict, f.triage_verdict)
+        reason = f" {html.escape(f.triage_reason)}" if f.triage_reason else ""
+        triage_html = f"""
+        <div class="detail-section">
+          <div class="detail-label">AI triage (advisory)</div>
+          <div class="detail-text"><b>{html.escape(label)}.</b>{reason}</div>
+        </div>"""
+
     fix_html = ""
     if f.suggested_fix:
         fix_html = f"""
@@ -156,6 +172,7 @@ def _finding_row(f: Finding, idx: int) -> str:
         <div class="detail-content">
           {evidence_html}
           {explanation_html}
+          {triage_html}
           {fix_html}
           {patch_html}
         </div>

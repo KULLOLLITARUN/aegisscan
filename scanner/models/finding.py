@@ -71,5 +71,10 @@ class Finding(BaseModel):
     # two unrelated findings that merely sit near each other.
     corroborated_by: list[str] = Field(default_factory=list)
 
+    # Advisory LLM triage ("likely_real" | "likely_false_positive" | "unsure"). A label only: it
+    # never hides a finding or changes severity or score.
+    triage_verdict: Optional[str] = None
+    triage_reason: Optional[str] = None
+
     # History tracking (V10+)
     first_seen_scan_id: Optional[str] = None  # scan_id of the first run that surfaced this finding

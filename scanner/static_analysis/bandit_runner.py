@@ -66,7 +66,17 @@ def _is_import_check(test_id: str) -> bool:
     return test_id[:2].upper() == "B4" and len(test_id) == 4
 
 
+# Individual checks whose family category is wrong. Semgrep files eval() as injection; without
+# the same category the two reports of one line never merge.
+_BANDIT_CATEGORY_OVERRIDE: dict[str, str] = {
+    "B307": "injection",         # eval()
+}
+
+
 def _infer_category(test_id: str) -> str:
+    override = _BANDIT_CATEGORY_OVERRIDE.get(test_id.upper())
+    if override:
+        return override
     prefix = test_id[:2].upper() if len(test_id) >= 2 else ""
     return _BANDIT_CATEGORY_MAP.get(prefix, "best_practices")
 

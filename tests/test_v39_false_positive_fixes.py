@@ -230,3 +230,10 @@ def test_a_string_that_only_grows_is_still_flagged_in_js(tmp_path):
           return out;
         }
     """)
+
+
+def test_bandit_eval_is_filed_as_injection_so_it_merges_with_semgreps_report():
+    from scanner.static_analysis.bandit_runner import _infer_category
+
+    assert _infer_category("B307") == "injection"
+    assert _infer_category("B303") == "crypto"      # other B3xx checks keep the family category

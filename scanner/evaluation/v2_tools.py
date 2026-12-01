@@ -33,6 +33,8 @@ from scanner.evaluation.v2 import (
 V2_DIR = Path(__file__).resolve().parents[2] / "benchmarks" / "v2"
 _ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
+_TEXT = {"text": True, "encoding": "utf-8", "errors": "replace"}   # every text-mode subprocess names its encoding
+_PATH = re.compile(r"^[A-Za-z0-9_.@+/-]+$")
 _SPLITS = ("dev", "heldout")
 _CODE_EXTS = frozenset({".py", ".js", ".jsx", ".mjs", ".ts", ".tsx", ".java", ".go", ".php", ".cs"})
 _SKIP_DIRS = frozenset({".git", "node_modules", "vendor", "dist", "build", "__pycache__", ".venv", "venv"})
@@ -47,6 +49,7 @@ class Source:
     license: str
     split: str
     redistributable: bool = False
+    files: tuple[str, ...] = ()       # when set, only the directories of these files are checked out
 
 
 def load_manifest(path: Path) -> list[Source]:
@@ -57,6 +60,7 @@ def load_manifest(path: Path) -> list[Source]:
             id=str(raw.get("id", "")), url=str(raw.get("url", "")), commit=str(raw.get("commit", "")),
             license=str(raw.get("license", "")).strip(), split=str(raw.get("split", "")),
             redistributable=bool(raw.get("redistributable", False)),
+            files=tuple(str(f) for f in raw.get("files", [])),
         )
         _validate(src)
         out.append(src)
@@ -77,11 +81,43 @@ def _validate(s: Source) -> None:
         raise ValueError(f"{s.id}: licence is required (record it even if the code is not redistributed)")
     if s.split not in _SPLITS:
         raise ValueError(f"{s.id}: split must be one of {_SPLITS}")
+    for f in s.files:
+        _validate_path(s.id, f)
+
+
+def _validate_path(source_id: str, f: str) -> None:
+    """A manifest path goes to ``git sparse-checkout``: keep it a plain relative path."""
+    parts = f.split("/")
+    if (not _PATH.match(f) or f.startswith(("/", "-")) or f.endswith("/") or ".." in parts or "" in parts
+            or any(p.startswith(".git") for p in parts)):
+        raise ValueError(f"{source_id}: bad path {f!r} in files (use plain relative paths with /)")
 
 
 # --------------------------------------------------------------------------- fetch
 def _git(cwd: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, timeout=600, **_TEXT)
+
+
+def _checkout_dirs(files: Sequence[str]) -> list[str]:
+    """Directories to check out for a source: the folder of each listed file, so neighbours come too."""
+    return sorted({str(Path(f).parent.as_posix()) for f in files if Path(f).parent.as_posix() != "."})
+
+
+def _fetch_into(dest: Path, url: str, commit: str, files: Sequence[str]) -> None:
+    """Fetch one commit into *dest*. With *files*, fetch no file contents up front and check out only
+    their directories (git partial clone plus cone sparse-checkout); otherwise a depth-1 full checkout."""
+    dest.mkdir(parents=True, exist_ok=True)
+    _git(dest, "init", "-q")
+    _git(dest, "remote", "add", "origin", url)
+    if files:
+        try:
+            _git(dest, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit)
+        except subprocess.CalledProcessError:   # a server that refuses filters: fetch everything, still check out less
+            _git(dest, "fetch", "-q", "--depth", "1", "origin", commit)
+        _git(dest, "sparse-checkout", "set", "--cone", "--", *_checkout_dirs(files))
+    else:
+        _git(dest, "fetch", "-q", "--depth", "1", "origin", commit)
+    _git(dest, "-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD")
 
 
 def fetch_source(src: Source, cache: Path) -> Path:
@@ -89,15 +125,11 @@ def fetch_source(src: Source, cache: Path) -> Path:
     _validate(src)
     dest = cache / src.id
     if dest.exists() and (dest / ".git").exists():
-        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=dest, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=dest, capture_output=True, **_TEXT).stdout.strip()
         if head == src.commit:
             return dest
         shutil.rmtree(dest)
-    dest.mkdir(parents=True, exist_ok=True)
-    _git(dest, "init", "-q")
-    _git(dest, "remote", "add", "origin", src.url)
-    _git(dest, "fetch", "-q", "--depth", "1", "origin", src.commit)
-    _git(dest, "-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD")
+    _fetch_into(dest, src.url, src.commit, src.files)
     return dest
 
 

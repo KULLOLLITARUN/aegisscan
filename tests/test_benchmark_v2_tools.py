@@ -217,3 +217,61 @@ def test_cap_argument_parsing():
     for bad in ("pygoat", "pygoat=x", "pygoat=0"):
         with pytest.raises(SystemExit):
             _parse_caps([bad])
+
+
+# ---------------------------------------------------------------- path-filtered fetch
+def _origin_repo(tmp_path: Path) -> tuple[Path, str]:
+    import subprocess
+
+    repo = tmp_path / "origin"
+    for rel, text in {"app/views.py": "v\n", "app/models.py": "m\n", "docs/big.md": "x\n" * 50,
+                      "other/lib.py": "o\n", "README.md": "r\n"}.items():
+        f = repo / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+    run = lambda *a: subprocess.run(["git", *a], cwd=repo, check=True, capture_output=True)   # noqa: E731
+    run("init", "-q")
+    run("config", "user.email", "t@example.com")
+    run("config", "user.name", "t")
+    run("config", "uploadpack.allowFilter", "true")
+    run("config", "uploadpack.allowAnySHA1InWant", "true")
+    run("add", ".")
+    run("commit", "-q", "-m", "x")
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True,
+                         encoding="utf-8", errors="replace").stdout.strip()
+    return repo, sha
+
+
+def test_fetch_with_files_checks_out_only_their_directories(tmp_path):
+    from scanner.evaluation.v2_tools import _fetch_into
+
+    repo, sha = _origin_repo(tmp_path)
+    dest = tmp_path / "work"
+    _fetch_into(dest, repo.as_uri(), sha, ["app/views.py"])
+    present = {p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file() and ".git" not in p.parts}
+    assert {"app/views.py", "app/models.py"} <= present          # the file and its neighbour
+    assert "other/lib.py" not in present and "docs/big.md" not in present
+
+
+def test_fetch_without_files_checks_out_everything(tmp_path):
+    from scanner.evaluation.v2_tools import _fetch_into
+
+    repo, sha = _origin_repo(tmp_path)
+    dest = tmp_path / "full"
+    _fetch_into(dest, repo.as_uri(), sha, [])
+    assert (dest / "other" / "lib.py").exists() and (dest / "docs" / "big.md").exists()
+
+
+def test_manifest_files_are_parsed_and_validated(tmp_path):
+    body = GOOD + 'files = ["src/a.py", "src/sub/b.py"]\n'
+    (s,) = load_manifest(_manifest(tmp_path, body))
+    assert s.files == ("src/a.py", "src/sub/b.py")
+    for bad in ('"../etc/passwd"', '"/abs/x.py"', '"-rf"', '"a//b.py"', '"a/.git/config"', '"dir/"', '"a b.py"'):
+        with pytest.raises(ValueError, match="bad path"):
+            load_manifest(_manifest(tmp_path, GOOD + f"files = [{bad}]\n"))
+
+
+def test_checkout_dirs():
+    from scanner.evaluation.v2_tools import _checkout_dirs
+
+    assert _checkout_dirs(["a/b/c.py", "a/b/d.py", "x.py", "z/y.go"]) == ["a/b", "z"]

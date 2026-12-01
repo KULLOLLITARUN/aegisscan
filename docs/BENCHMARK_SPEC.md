@@ -90,7 +90,7 @@ One JSON file per source:
 
 ### 5.1 Annotation module (local, lightweight)
 
-A small module, `scanner/annotation/`, so reviewers never edit JSON or CSV by hand. It is separate from the scanning UI and is **not** part of the hosted or tunnel server. It runs on the reviewer's own machine, started from the CLI (for example `python main.py benchmark review`), binds to `127.0.0.1` only, and stores data in a local SQLite file. It has no accounts or authentication, because it is not reachable from a network. A reviewer is identified by a name given at start-up.
+A small module, `scanner/annotation/`, so reviewers never edit JSON or CSV by hand. It is separate from the scanning UI and is **not** part of the hosted or tunnel server. It runs on the reviewer's own machine, started from the CLI (`python -m scanner.annotation serve --reviewer NAME`; the other commands are `init`, `summary`, `freeze` and `new-version`), binds to `127.0.0.1` only, and stores data in a local SQLite file. It has no accounts or authentication, because it is not reachable from a network. A reviewer is identified by a name given at start-up.
 
 **Storage: four tables.** Reviews and adjudications are append-only (no UPDATE or DELETE in application code).
 
@@ -107,10 +107,10 @@ Scanner predictions, severity, confidence and the origin of a location (flagged,
 
 **Screens, built in this order:**
 
-1. **Blinded code-review workspace.** Syntax-highlighted code with file path and line numbers, surrounding context and the function definition when available. The reviewer picks a verdict, a CWE, a confidence level and `reachable`, and writes the evidence as text. A reviewer never sees another reviewer's answer. The queue order is shuffled, so neighbouring items reveal nothing.
+1. **Blinded code-review workspace.** Syntax-highlighted code (Pygments, server-side, escaped) with a redacted path, line numbers, and 25 lines of surrounding context either side; the region to judge is highlighted. Extracting the enclosing function definition is deferred. The reviewer picks a verdict, a CWE, a confidence level and `reachable`, and writes the evidence as text. A reviewer never sees another reviewer's answer. The queue order is shuffled, so neighbouring items reveal nothing.
 2. **Review comparison and adjudication.** Lists locations where two reviews disagree (verdict or CWE). It shows both decisions side by side to the adjudicator, who records a final verdict and rationale. Both original reviews stay untouched. This screen is unavailable to anyone who reviewed the same location: an original reviewer never adjudicates their own dispute. With no third person, disputed locations stay unresolved and freeze as `unsure`.
 3. **Progress and agreement summary.** Counts of locations total, reviewed, pending and disputed, and per-reviewer progress. In the two-reviewer workflow it shows Cohen's kappa with paired locations and raw agreement, plus the unresolved-dispute count, and warns when the sample is too small to mean much. In the single-labeller workflow it shows no agreement figure (see below).
-4. **Dataset freeze.** Writes the final labels (adjudicated where there was a dispute, otherwise the agreed review) to `freezes/<dataset>-<version>.json`, computes the SHA-256 of that file, and records it in `freezes`. A frozen version cannot be reopened. Corrections create a new version with a changelog. The evaluator refuses to score a label file whose hash does not match its freeze record.
+4. **Dataset freeze.** Writes the final labels (adjudicated where there was a dispute, otherwise the agreed review) to `freezes/<dataset>-<version>.json`, computes the SHA-256 of that file, and records it in `freezes`. A frozen version cannot be reopened (database triggers reject new reviews and adjudications for it). Corrections go through `new-version`, which copies the version, and the next freeze requires a changelog. The bundle is the evaluator's normal input plus a `freeze` header; its SHA-256 is recorded in `freezes` and in a `<name>.sha256` file beside it, and the evaluator refuses a bundle whose hash does not match or whose `.sha256` file is missing. `freeze` requires `--authored-scanner yes|no`, so the authorship disclosure cannot be left out.
 
 **Two workflows**
 
@@ -124,7 +124,7 @@ Scanner predictions, severity, confidence and the origin of a location (flagged,
 
 **Labeller authorship.** Whenever a labeller also wrote the scanner, the freeze records `labeller_authored_scanner: true` and every report using the dataset also carries "labeller also authored the scanner". Such a dataset is a human-labelled baseline, not independently verified ground truth, and no report may describe it as such. If a second reviewer becomes available, freeze a new dataset version.
 
-**Cohen's kappa.** Computed from the two reviewers' **original** verdicts, before any adjudication, over locations that both reviewed. The three verdicts (`vulnerable`, `not_vulnerable`, `unsure`) are nominal categories. The report always shows the number of paired locations and the raw agreement alongside kappa.
+**Cohen's kappa.** Computed from each reviewer's own latest review (never an adjudication), over locations that both reviewed. Reviewers cannot see each other's answers, so a later review is only a self-correction. The three verdicts (`vulnerable`, `not_vulnerable`, `unsure`) are nominal categories. The report always shows the number of paired locations and the raw agreement alongside kappa.
 
 The workflow is chosen when the dataset is created and recorded in the freeze. It cannot be changed afterwards without a new version. A single-labeller dataset can later be upgraded by adding a second reviewer and freezing a new version.
 

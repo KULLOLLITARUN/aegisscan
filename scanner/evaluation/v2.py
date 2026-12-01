@@ -25,6 +25,7 @@ paired bootstrap over locations (``paired_bootstrap``), never by comparing two W
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import random
@@ -82,6 +83,7 @@ class LabelSet:
     unresolved_disputes: int = 0
     excluded_ai_draft: int = 0
     sources: list[str] = field(default_factory=list)
+    freezes: list[dict] = field(default_factory=list)   # frozen bundles read (hash-checked)
 
     @property
     def labels(self) -> list[V2Label]:
@@ -110,49 +112,72 @@ def _label_files(paths: Iterable[Path]) -> list[Path]:
     return out
 
 
+def _verified(path: Path) -> dict:
+    """Read a label file. A frozen bundle (it has a ``freeze`` header) must match its ``.sha256`` sidecar."""
+    raw = path.read_bytes()
+    data = json.loads(raw.decode("utf-8"))
+    if "freeze" in data:
+        sidecar = path.with_suffix(".sha256")
+        if not sidecar.exists():
+            raise ValueError(f"{path.name}: frozen label file has no .sha256 record; refusing to score it")
+        expected = sidecar.read_text(encoding="utf-8").split()[0]
+        if hashlib.sha256(raw).hexdigest() != expected:
+            raise ValueError(f"{path.name}: frozen label file was modified after it was frozen; refusing to score it")
+    return data
+
+
 def load_labels(paths: Iterable[Path]) -> LabelSet:
     """Read one or more v2 label files (or directories of them) into a LabelSet.
 
-    Files whose labeller is ``ai-draft`` are skipped and counted: a person decides every label.
+    A file is either one source's labels or a frozen bundle holding several (see
+    ``scanner.annotation.freeze``). Frozen bundles are hash-checked. Files whose labeller is
+    ``ai-draft`` are skipped and counted: a person decides every label.
     """
     ls = LabelSet()
     for path in _label_files(paths):
-        data = json.loads(path.read_text(encoding="utf-8"))
-        source = data["source"]
-        if str(data.get("labeller", "")).strip().lower() == "ai-draft":
-            ls.excluded_ai_draft += sum(len(f.get("labels", [])) for f in data.get("files", []))
-            continue
-        ls.sources.append(source)
-        ls.line_tolerance = int(data.get("line_tolerance", ls.line_tolerance))
-        ls.workflows.add(data.get("workflow", "single-labeller"))
-        ls.authored_scanner.add(data.get("labeller_authored_scanner"))
-        ls.unresolved_disputes += data.get("unresolved_disputes", 0)
-        for entry in data.get("files", []):
-            key = f"{source}/{entry['path']}"
-            if key in ls.files:
-                raise ValueError(f"{path}: {key} is labelled in more than one file")
-            scope = entry.get("scope", "full")
-            if scope not in ("full", "partial"):
-                raise ValueError(f"{path}: bad scope {scope!r} for {key}")
-            labels: list[V2Label] = []
-            for lab in entry.get("labels", []):
-                if lab["verdict"] not in VERDICTS:
-                    raise ValueError(f"{path}: bad verdict {lab['verdict']!r} for {lab.get('id')}")
-                if lab.get("confidence", "certain") not in CONFIDENCES:
-                    raise ValueError(f"{path}: bad confidence for {lab.get('id')}")
-                labels.append(V2Label(
-                    id=lab["id"], file=key,
-                    line_start=int(lab["lines"][0]), line_end=int(lab["lines"][1]),
-                    verdict=lab["verdict"], confidence=lab.get("confidence", "certain"),
-                    cwe=lab.get("cwe"), category=lab.get("category", ""),
-                    reachable=bool(lab.get("reachable", True)), note=lab.get("note", ""),
-                ))
-            ls.files[key] = (scope, labels)
+        data = _verified(path)
+        if "freeze" in data:
+            ls.freezes.append(data["freeze"] | {"file": path.name})
+        for src in (data["sources"] if "sources" in data else [data]):
+            _add_source(ls, path, src)
     ids = [lab.id for lab in ls.labels]
     if len(ids) != len(set(ids)):
         dup = sorted({i for i in ids if ids.count(i) > 1})
         raise ValueError(f"duplicate label ids: {dup[:5]}")
     return ls
+
+
+def _add_source(ls: LabelSet, path: Path, data: dict) -> None:
+    source = data["source"]
+    if str(data.get("labeller", "")).strip().lower() == "ai-draft":
+        ls.excluded_ai_draft += sum(len(f.get("labels", [])) for f in data.get("files", []))
+        return
+    ls.sources.append(source)
+    ls.line_tolerance = int(data.get("line_tolerance", ls.line_tolerance))
+    ls.workflows.add(data.get("workflow", "single-labeller"))
+    ls.authored_scanner.add(data.get("labeller_authored_scanner"))
+    ls.unresolved_disputes += data.get("unresolved_disputes", 0)
+    for entry in data.get("files", []):
+        key = f"{source}/{entry['path']}"
+        if key in ls.files:
+            raise ValueError(f"{path}: {key} is labelled in more than one file")
+        scope = entry.get("scope", "full")
+        if scope not in ("full", "partial"):
+            raise ValueError(f"{path}: bad scope {scope!r} for {key}")
+        labels: list[V2Label] = []
+        for lab in entry.get("labels", []):
+            if lab["verdict"] not in VERDICTS:
+                raise ValueError(f"{path}: bad verdict {lab['verdict']!r} for {lab.get('id')}")
+            if lab.get("confidence", "certain") not in CONFIDENCES:
+                raise ValueError(f"{path}: bad confidence for {lab.get('id')}")
+            labels.append(V2Label(
+                id=lab["id"], file=key,
+                line_start=int(lab["lines"][0]), line_end=int(lab["lines"][1]),
+                verdict=lab["verdict"], confidence=lab.get("confidence", "certain"),
+                cwe=lab.get("cwe"), category=lab.get("category", ""),
+                reachable=bool(lab.get("reachable", True)), note=lab.get("note", ""),
+            ))
+        ls.files[key] = (scope, labels)
 
 
 # --------------------------------------------------------------------------- findings

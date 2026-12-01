@@ -291,6 +291,9 @@ def score_run(
     resamples: int = 10_000,
 ) -> V2Metrics:
     labels = load_labels(label_paths)
+    if labels.freezes:
+        meta = {**(meta or {}), "frozen_labels": "; ".join(
+            f"{f['dataset']} v{f['version']} ({f['workflow']}, frozen {f['frozen_at'][:10]})" for f in labels.freezes)}
     metrics = evaluate_v2(hits, labels, include_probable=include_probable, scanned_sources=scanned_sources)
     comparison = None
     if compare_to is not None:

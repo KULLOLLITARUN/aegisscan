@@ -1,0 +1,330 @@
+"""
+Dataset tooling for benchmark v2: fetch pinned sources, build the blinded review pool, score a run.
+
+The three ``benchmarks/v2/tools/*.py`` scripts are thin wrappers around the functions here, so the
+logic can be tested. Nothing here executes code from a fetched source; sources are only read.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tomllib
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from scanner.evaluation.v2 import (
+    Hit,
+    V2Metrics,
+    evaluate_v2,
+    language_of,
+    load_labels,
+    outcomes_from_dict,
+    paired_bootstrap,
+    render_markdown,
+)
+
+V2_DIR = Path(__file__).resolve().parents[2] / "benchmarks" / "v2"
+_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+_SHA = re.compile(r"^[0-9a-f]{40}$")
+_SPLITS = ("dev", "heldout")
+_CODE_EXTS = frozenset({".py", ".js", ".jsx", ".mjs", ".ts", ".tsx", ".java", ".go", ".php", ".cs"})
+_SKIP_DIRS = frozenset({".git", "node_modules", "vendor", "dist", "build", "__pycache__", ".venv", "venv"})
+
+
+# --------------------------------------------------------------------------- manifest
+@dataclass(frozen=True)
+class Source:
+    id: str
+    url: str
+    commit: str
+    license: str
+    split: str
+    redistributable: bool = False
+
+
+def load_manifest(path: Path) -> list[Source]:
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    out: list[Source] = []
+    for raw in data.get("sources", []):
+        src = Source(
+            id=str(raw.get("id", "")), url=str(raw.get("url", "")), commit=str(raw.get("commit", "")),
+            license=str(raw.get("license", "")).strip(), split=str(raw.get("split", "")),
+            redistributable=bool(raw.get("redistributable", False)),
+        )
+        _validate(src)
+        out.append(src)
+    ids = [s.id for s in out]
+    if len(ids) != len(set(ids)):
+        raise ValueError("duplicate source ids in MANIFEST.toml")
+    return out
+
+
+def _validate(s: Source) -> None:
+    if not _ID.match(s.id):
+        raise ValueError(f"bad source id {s.id!r}: use lowercase letters, digits, - and _")
+    if not s.url.startswith("https://"):
+        raise ValueError(f"{s.id}: url must be https://")
+    if not _SHA.match(s.commit):
+        raise ValueError(f"{s.id}: commit must be a full 40-character sha, not a branch or tag")
+    if not s.license:
+        raise ValueError(f"{s.id}: licence is required (record it even if the code is not redistributed)")
+    if s.split not in _SPLITS:
+        raise ValueError(f"{s.id}: split must be one of {_SPLITS}")
+
+
+# --------------------------------------------------------------------------- fetch
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+
+
+def fetch_source(src: Source, cache: Path) -> Path:
+    """Fetch exactly ``src.commit`` into ``cache/<id>``. Idempotent. Never runs repository code."""
+    _validate(src)
+    dest = cache / src.id
+    if dest.exists() and (dest / ".git").exists():
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=dest, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
+        if head == src.commit:
+            return dest
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    _git(dest, "init", "-q")
+    _git(dest, "remote", "add", "origin", src.url)
+    _git(dest, "fetch", "-q", "--depth", "1", "origin", src.commit)
+    _git(dest, "-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD")
+    return dest
+
+
+def main_fetch(argv: Sequence[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="Fetch the pinned benchmark sources into the local cache.")
+    p.add_argument("--manifest", type=Path, default=V2_DIR / "MANIFEST.toml")
+    p.add_argument("--cache", type=Path, default=V2_DIR / ".cache")
+    p.add_argument("--split", choices=_SPLITS, help="Only this split")
+    a = p.parse_args(argv)
+    sources = [s for s in load_manifest(a.manifest) if not a.split or s.split == a.split]
+    if not sources:
+        print("No sources in the manifest yet; add [[sources]] entries to MANIFEST.toml.")
+        return 0
+    for s in sources:
+        print(f"fetching {s.id} @ {s.commit[:10]} ({s.license})")
+        fetch_source(s, a.cache)
+    return 0
+
+
+# --------------------------------------------------------------------------- review pool
+def _code_files(root: Path) -> list[Path]:
+    out: list[Path] = []
+    for p in sorted(root.rglob("*")):
+        if p.is_file() and p.suffix.lower() in _CODE_EXTS and not (set(p.relative_to(root).parts) & _SKIP_DIRS):
+            out.append(p)
+    return out
+
+
+def _line_count(p: Path) -> int:
+    try:
+        return len(p.read_text(encoding="utf-8", errors="ignore").splitlines())
+    except OSError:
+        return 0
+
+
+def _window(centre_start: int, centre_end: int, size: int, total: int) -> tuple[int, int]:
+    """A window of *size* lines around the given range, clamped to the file."""
+    mid = (centre_start + centre_end) // 2
+    start = max(1, mid - size // 2)
+    end = min(total, start + size - 1)
+    start = max(1, end - size + 1)
+    return start, end
+
+
+def _overlap(a: tuple[int, int], b: tuple[int, int]) -> bool:
+    return a[0] <= b[1] and b[0] <= a[1]
+
+
+def build_pool(
+    cache: Path,
+    sources: Iterable[str],
+    flagged: Iterable[Hit],
+    *,
+    extra: Iterable[dict] = (),
+    unflagged_per_source: int = 20,
+    window: int = 15,
+    seed: int = 0,
+) -> tuple[list[dict], dict[str, str]]:
+    """Mixed, shuffled pool of locations to review, plus the separate id -> origin map.
+
+    Every location is a window of the same size, so size does not reveal where it came from.
+    The pool never carries origin; ``origin`` is returned separately for the evaluator only.
+    Origins: ``flagged`` (a scanner finding), ``sampled`` (a random unflagged window), and
+    ``independent`` (supplied in *extra*, e.g. code known to be vulnerable from an advisory).
+    """
+    rng = random.Random(seed)
+    sources = list(sources)
+    pool: list[dict] = []
+    origin: dict[str, str] = {}
+    taken: dict[str, list[tuple[int, int]]] = {}
+    sizes: dict[str, int] = {}
+
+    def add(source: str, rel: str, start: int, end: int, how: str) -> None:
+        loc_id = secrets.token_hex(6)
+        pool.append({"id": loc_id, "source": source, "file": rel, "line_start": start, "line_end": end,
+                     "language": language_of(rel)})
+        origin[loc_id] = how
+        taken.setdefault(f"{source}/{rel}", []).append((start, end))
+
+    def total(source: str, rel: str) -> int:
+        key = f"{source}/{rel}"
+        if key not in sizes:
+            sizes[key] = _line_count(cache / source / rel)
+        return sizes[key]
+
+    for h in sorted(set(flagged), key=lambda x: (x.file, x.line_start)):
+        source, _, rel = h.file.partition("/")
+        if source not in sources or not rel or not total(source, rel):
+            continue
+        win = _window(h.line_start, h.line_end, window, total(source, rel))
+        if any(_overlap(win, t) for t in taken.get(h.file, [])):
+            continue
+        add(source, rel, win[0], win[1], "flagged")
+
+    for e in extra:
+        add(e["source"], e["file"], int(e["line_start"]), int(e["line_end"]), "independent")
+
+    for source in sources:
+        files = [(p, _line_count(p)) for p in _code_files(cache / source)]
+        files = [(p, n) for p, n in files if n >= window]
+        want, tries = unflagged_per_source, 0
+        while want > 0 and files and tries < unflagged_per_source * 50:
+            tries += 1
+            path, n = rng.choice(files)
+            start = rng.randint(1, n - window + 1)
+            win = (start, start + window - 1)
+            rel = path.relative_to(cache / source).as_posix()
+            if any(_overlap(win, t) for t in taken.get(f"{source}/{rel}", [])):
+                continue
+            add(source, rel, win[0], win[1], "sampled")
+            want -= 1
+
+    rng.shuffle(pool)
+    return pool, origin
+
+
+def main_sheet(argv: Sequence[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="Build the blinded review pool (pool.json) and origin.json.")
+    p.add_argument("--cache", type=Path, default=V2_DIR / ".cache")
+    p.add_argument("--sources", nargs="+", required=True)
+    p.add_argument("--out", type=Path, default=V2_DIR / "annotation")
+    p.add_argument("--extra", type=Path, help="JSON list of independently identified locations")
+    p.add_argument("--unflagged", type=int, default=20, help="random unflagged windows per source")
+    p.add_argument("--window", type=int, default=15)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--static-only", action="store_true", default=True)
+    a = p.parse_args(argv)
+    hits: list[Hit] = []
+    for s in a.sources:
+        hits += scan_to_hits(a.cache, s, static_only=a.static_only)
+    extra = json.loads(a.extra.read_text(encoding="utf-8")) if a.extra else []
+    pool, origin = build_pool(a.cache, a.sources, hits, extra=extra, unflagged_per_source=a.unflagged,
+                              window=a.window, seed=a.seed)
+    a.out.mkdir(parents=True, exist_ok=True)
+    (a.out / "pool.json").write_text(json.dumps(pool, indent=1), encoding="utf-8")
+    (a.out / "origin.json").write_text(json.dumps(origin, indent=1), encoding="utf-8")
+    # Counts only: the reviewer may be the person running this, and must not learn which is which.
+    print(f"Wrote {len(pool)} locations to {a.out / 'pool.json'} and their origins to origin.json "
+          f"(do not open origin.json until labels are frozen).")
+    return 0
+
+
+# --------------------------------------------------------------------------- scoring
+def scan_to_hits(cache: Path, source: str, *, static_only: bool = True) -> list[Hit]:
+    """Run the scanner on one fetched source and return its findings as Hits keyed "<source>/<path>"."""
+    from main import run
+
+    base = (cache / source).resolve()
+    result, _, _ = run(base, static_only=static_only, record_history=False)
+    hits: list[Hit] = []
+    for f in result.findings:
+        p = f.file_path if f.file_path.is_absolute() else base / f.file_path
+        try:
+            rel = p.resolve().relative_to(base).as_posix()
+        except (ValueError, OSError):
+            continue
+        hits.append(Hit(file=f"{source}/{rel}", line_start=f.line_start, line_end=f.line_end,
+                        cwe=tuple(f.cwe), category=str(f.category), confidence=f.confidence,
+                        rule_source=f.rule_source))
+    return hits
+
+
+def tool_versions() -> dict[str, str]:
+    """Best-effort versions of the engines, recorded so a run can be reproduced."""
+    out: dict[str, str] = {"python": sys.version.split()[0]}
+    for name, cmd in (("semgrep", ["semgrep", "--version"]), ("bandit", ["bandit", "--version"]),
+                      ("gitleaks", ["gitleaks", "version"]), ("osv-scanner", ["osv-scanner", "--version"])):
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+            out[name] = (r.stdout or r.stderr).strip().splitlines()[0] if r.returncode == 0 else "not available"
+        except (OSError, subprocess.TimeoutExpired, IndexError):
+            out[name] = "not available"
+    try:
+        out["aegisscan"] = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,
+                                          text=True, encoding="utf-8", errors="replace", cwd=V2_DIR).stdout.strip() or "unknown"
+    except OSError:
+        out["aegisscan"] = "unknown"
+    return out
+
+
+def score_run(
+    hits: Iterable[Hit],
+    label_paths: Sequence[Path],
+    *,
+    out_json: Path | None = None,
+    out_md: Path | None = None,
+    compare_to: Path | None = None,
+    include_probable: bool = False,
+    scanned_sources: set[str] | None = None,
+    meta: dict[str, str] | None = None,
+    resamples: int = 10_000,
+) -> V2Metrics:
+    labels = load_labels(label_paths)
+    metrics = evaluate_v2(hits, labels, include_probable=include_probable, scanned_sources=scanned_sources)
+    comparison = None
+    if compare_to is not None:
+        previous = json.loads(compare_to.read_text(encoding="utf-8"))
+        comparison = paired_bootstrap(outcomes_from_dict(previous["metrics"]["outcomes"]), metrics.outcomes,
+                                      resamples=resamples)
+    if out_json is not None:
+        out_json.write_text(json.dumps({"meta": meta or {}, "metrics": metrics.to_dict()}, indent=2),
+                            encoding="utf-8")
+    if out_md is not None:
+        out_md.write_text(render_markdown(metrics, meta=meta, comparison=comparison), encoding="utf-8")
+    return metrics
+
+
+def main_score(argv: Sequence[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="Scan the fetched sources and score the findings against v2 labels.")
+    p.add_argument("--labels", type=Path, nargs="+", default=[V2_DIR / "labels"])
+    p.add_argument("--cache", type=Path, default=V2_DIR / ".cache")
+    p.add_argument("--out-json", type=Path, default=V2_DIR / "results.json")
+    p.add_argument("--out-md", type=Path, default=V2_DIR / "results.md")
+    p.add_argument("--compare-to", type=Path, help="A previous results.json, for a paired-bootstrap change interval")
+    p.add_argument("--include-probable", action="store_true", help="Sensitivity check: count probable labels too")
+    p.add_argument("--static-only", action="store_true", default=True)
+    a = p.parse_args(argv)
+    labels = load_labels(a.labels)
+    hits: list[Hit] = []
+    for s in labels.sources:
+        hits += scan_to_hits(a.cache, s, static_only=a.static_only)
+    meta = {"tools": json.dumps(tool_versions()), "static_only": str(a.static_only),
+            "include_probable": str(a.include_probable)}
+    m = score_run(hits, a.labels, out_json=a.out_json, out_md=a.out_md, compare_to=a.compare_to,
+                  include_probable=a.include_probable, scanned_sources=set(labels.sources), meta=meta)
+    for d in m.disclosures:
+        print(f"NOTE: {d}")
+    print(f"TPR {m.tpr.value}  FPR {m.fpr.value}  precision {m.precision.value}  TPR-FPR {m.owasp_score}")
+    print(f"Wrote {a.out_json} and {a.out_md}")
+    return 0

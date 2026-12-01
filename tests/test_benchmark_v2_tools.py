@@ -1,0 +1,156 @@
+"""Benchmark v2 tooling: manifest validation, review pool blinding, scoring and comparison output."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from scanner.evaluation.v2 import Hit
+from scanner.evaluation.v2_tools import (
+    Source,
+    _validate,
+    build_pool,
+    fetch_source,
+    load_manifest,
+    score_run,
+)
+
+SHA = "a" * 40
+
+
+# ---------------------------------------------------------------- manifest
+def _manifest(tmp_path: Path, body: str) -> Path:
+    p = tmp_path / "MANIFEST.toml"
+    p.write_text(body, encoding="utf-8")
+    return p
+
+
+GOOD = f'''
+[[sources]]
+id = "dvna"
+url = "https://github.com/appsecco/dvna"
+commit = "{SHA}"
+license = "MIT"
+split = "dev"
+'''
+
+
+def test_manifest_loads(tmp_path):
+    (s,) = load_manifest(_manifest(tmp_path, GOOD))
+    assert s.id == "dvna" and s.split == "dev" and not s.redistributable
+
+
+@pytest.mark.parametrize("field,value", [
+    ("id", "Bad Id"), ("url", "http://example.com/x"), ("url", "git@github.com:a/b.git"),
+    ("commit", "main"), ("commit", "abc123"), ("license", ""), ("split", "test"),
+])
+def test_manifest_rejects_bad_entries(tmp_path, field, value):
+    base = dict(id="dvna", url="https://github.com/a/b", commit=SHA, license="MIT", split="dev")
+    base[field] = value
+    with pytest.raises(ValueError):
+        _validate(Source(**base))
+
+
+def test_manifest_rejects_duplicate_ids(tmp_path):
+    with pytest.raises(ValueError):
+        load_manifest(_manifest(tmp_path, GOOD + GOOD))
+
+
+def test_empty_manifest_is_fine(tmp_path):
+    assert load_manifest(_manifest(tmp_path, "# nothing yet\n")) == []
+
+
+def test_fetch_refuses_unpinned_source(tmp_path):
+    with pytest.raises(ValueError):
+        fetch_source(Source("x", "https://github.com/a/b", "main", "MIT", "dev"), tmp_path)
+
+
+# ---------------------------------------------------------------- review pool
+def _tree(tmp_path: Path) -> Path:
+    cache = tmp_path / "cache"
+    for name, n in (("app.py", 120), ("db.py", 80), ("tiny.py", 5)):
+        d = cache / "src"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text("\n".join(f"x{i} = {i}" for i in range(n)), encoding="utf-8")
+    return cache
+
+
+def test_pool_has_no_origin_and_equal_sized_windows(tmp_path):
+    cache = _tree(tmp_path)
+    flagged = [Hit("src/app.py", 50, 52)]
+    pool, origin = build_pool(cache, ["src"], flagged, unflagged_per_source=6, window=15, seed=1)
+    assert len(pool) == 7
+    for loc in pool:
+        assert "origin" not in loc and "flagged" not in json.dumps(loc) and "sampled" not in json.dumps(loc)
+        assert loc["line_end"] - loc["line_start"] + 1 == 15
+    assert sorted(origin.values()).count("flagged") == 1 and sorted(origin.values()).count("sampled") == 6
+    assert set(origin) == {loc["id"] for loc in pool}
+
+
+def test_pool_samples_do_not_overlap_flagged_or_each_other(tmp_path):
+    cache = _tree(tmp_path)
+    pool, _ = build_pool(cache, ["src"], [Hit("src/app.py", 50, 50)], unflagged_per_source=8, window=15, seed=2)
+    by_file: dict[str, list[tuple[int, int]]] = {}
+    for loc in pool:
+        by_file.setdefault(loc["file"], []).append((loc["line_start"], loc["line_end"]))
+    for spans in by_file.values():
+        for i, a in enumerate(spans):
+            for b in spans[i + 1:]:
+                assert not (a[0] <= b[1] and b[0] <= a[1])
+
+
+def test_pool_is_reproducible_in_content_and_order_is_not_by_origin(tmp_path):
+    cache = _tree(tmp_path)
+    a, oa = build_pool(cache, ["src"], [Hit("src/app.py", 50, 50)], unflagged_per_source=6, seed=5)
+    b, ob = build_pool(cache, ["src"], [Hit("src/app.py", 50, 50)], unflagged_per_source=6, seed=5)
+    key = lambda p: sorted((x["file"], x["line_start"]) for x in p)   # noqa: E731 (ids are random)
+    assert key(a) == key(b)
+    firsts = {oa[a[0]["id"]]}
+    for seed in range(20):
+        p, o = build_pool(cache, ["src"], [Hit("src/app.py", 50, 50)], unflagged_per_source=6, seed=seed)
+        firsts.add(o[p[0]["id"]])
+    assert len(firsts) > 1   # the flagged location is not always first
+
+
+def test_pool_includes_independent_locations(tmp_path):
+    cache = _tree(tmp_path)
+    extra = [{"source": "src", "file": "db.py", "line_start": 3, "line_end": 20}]
+    pool, origin = build_pool(cache, ["src"], [], extra=extra, unflagged_per_source=0)
+    assert [origin[p["id"]] for p in pool] == ["independent"]
+
+
+# ---------------------------------------------------------------- scoring output
+def _labels(tmp_path: Path) -> Path:
+    d = tmp_path / "labels"
+    d.mkdir()
+    (d / "s.json").write_text(json.dumps({
+        "source": "s", "commit": SHA, "labeller": "me", "workflow": "single-labeller",
+        "labeller_authored_scanner": True,
+        "files": [{"path": "a.py", "scope": "full", "labels": [
+            {"id": "v1", "lines": [10, 10], "cwe": "CWE-89", "category": "injection", "verdict": "vulnerable"},
+            {"id": "v2", "lines": [20, 20], "cwe": "CWE-89", "category": "injection", "verdict": "vulnerable"},
+            {"id": "c1", "lines": [30, 30], "cwe": "CWE-89", "category": "injection", "verdict": "not_vulnerable"},
+            {"id": "c2", "lines": [40, 40], "cwe": "CWE-89", "category": "injection", "verdict": "not_vulnerable"},
+        ]}]}), encoding="utf-8")
+    return d
+
+
+def test_score_run_writes_reports_and_compares(tmp_path):
+    labels = _labels(tmp_path)
+    old_hits = [Hit("s/a.py", 10, 10, cwe=("CWE-89",), category="injection"),
+                Hit("s/a.py", 30, 30, cwe=("CWE-89",), category="injection")]
+    new_hits = [Hit("s/a.py", 10, 10, cwe=("CWE-89",), category="injection"),
+                Hit("s/a.py", 20, 20, cwe=("CWE-89",), category="injection")]
+    first = tmp_path / "old.json"
+    score_run(old_hits, [labels], out_json=first, scanned_sources={"s"}, meta={"run": "old"})
+    md = tmp_path / "new.md"
+    m = score_run(new_hits, [labels], out_json=tmp_path / "new.json", out_md=md, compare_to=first,
+                  scanned_sources={"s"}, resamples=300)
+    assert (m.tp, m.fn, m.fp_locations, m.tn) == (2, 0, 0, 2)
+    text = md.read_text(encoding="utf-8")
+    assert "single-labeller: labels not independently verified" in text
+    assert "labeller also authored the scanner" in text
+    assert "Change since the previous run" in text
+    saved = json.loads((tmp_path / "new.json").read_text(encoding="utf-8"))
+    assert saved["metrics"]["tpr"]["num"] == 2

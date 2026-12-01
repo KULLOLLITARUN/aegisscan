@@ -61,3 +61,11 @@ docs/heldout_eval/labelling_sheet.md
 
 # Planning notes stay local
 Plans/
+
+# ---- Benchmark v2: fetched third-party code, local review data and run output stay local ----
+benchmarks/v2/.cache/
+benchmarks/v2/annotation/*.db
+benchmarks/v2/annotation/pool.json
+benchmarks/v2/annotation/origin.json
+benchmarks/v2/results.json
+benchmarks/v2/results.md

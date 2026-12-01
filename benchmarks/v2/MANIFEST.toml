@@ -1,0 +1,14 @@
+# Benchmark v2 sources. Every entry is pinned to a full commit sha and records its licence.
+# Fetched code lives in benchmarks/v2/.cache (not committed); only labels are committed.
+# split = "dev" (used while tuning) or "heldout" (scored rarely, never used to pick a rule change).
+# The held-out set is chosen and labelled before any scanner run on it.
+#
+# Add entries like:
+#
+# [[sources]]
+# id = "dvna"                         # lowercase letters, digits, - and _
+# url = "https://github.com/appsecco/dvna"
+# commit = "<40-character sha>"
+# license = "MIT"
+# split = "dev"
+# redistributable = false             # true only if the licence allows committing the code

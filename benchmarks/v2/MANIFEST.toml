@@ -70,3 +70,680 @@ commit = "b6a4f97afd466e83e1f60781494252dec1c37039"
 license = "none-declared"
 split = "dev"
 redistributable = false
+
+# ---- Real vulnerabilities with their fixes (dev). Each advisory is two sources: the parent of the fix
+# (vulnerable) and the fix commit (clean). Found via OSV records, verified by fetching both commits.
+# 'advisory', 'role', 'pair' and 'files' are documentation: the loader ignores them. Licences are guesses
+# from each repository's LICENSE file; confirm by hand before relying on them. See docs/BENCHMARK_SOURCES.md.
+
+[[sources]]
+id = "elfinder-7q88-vuln"
+url = "https://github.com/Studio-42/elFinder"
+commit = "93da3059fb994344c9571a132f482e930d99c0f7"
+license = "BSD"
+split = "dev"
+redistributable = true
+advisory = "GHSA-7q88-jxvp-9gp2"
+role = "vulnerable"
+pair = "elfinder-7q88"
+files = ["php/elFinderVolumeDriver.class.php", "php/elFinderVolumeLocalFileSystem.class.php"]
+
+[[sources]]
+id = "elfinder-7q88-fix"
+url = "https://github.com/Studio-42/elFinder"
+commit = "3b758495538a448ac8830ee3559e7fb2c260c6db"
+license = "BSD"
+split = "dev"
+redistributable = true
+advisory = "GHSA-7q88-jxvp-9gp2"
+role = "fixed"
+pair = "elfinder-7q88"
+files = ["php/elFinderVolumeDriver.class.php", "php/elFinderVolumeLocalFileSystem.class.php"]
+
+[[sources]]
+id = "basic-ftp-5rq4-vuln"
+url = "https://github.com/patrickjuchli/basic-ftp"
+commit = "65c90d949c0f8a9709759dff9e76bbe07061812b"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-5rq4-664w-9x2c"
+role = "vulnerable"
+pair = "basic-ftp-5rq4"
+files = ["src/Client.ts"]
+
+[[sources]]
+id = "basic-ftp-5rq4-fix"
+url = "https://github.com/patrickjuchli/basic-ftp"
+commit = "2a2a0e6514357b9eda07c2f8afbd3f04727a7cd9"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-5rq4-664w-9x2c"
+role = "fixed"
+pair = "basic-ftp-5rq4"
+files = ["src/Client.ts"]
+
+[[sources]]
+id = "nebula-mesh-7rx3-vuln"
+url = "https://github.com/forgekeep/nebula-mesh"
+commit = "2c3457cad2b04f3c73a3f2ad0e5ade3a8868500c"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-7rx3-5wx3-5v76"
+role = "vulnerable"
+pair = "nebula-mesh-7rx3"
+files = ["internal/api/webhooks.go"]
+
+[[sources]]
+id = "nebula-mesh-7rx3-fix"
+url = "https://github.com/forgekeep/nebula-mesh"
+commit = "f3c54530e388dd21763e548923426e60a8e93ff0"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-7rx3-5wx3-5v76"
+role = "fixed"
+pair = "nebula-mesh-7rx3"
+files = ["internal/api/webhooks.go"]
+
+[[sources]]
+id = "oras-g5v4-vuln"
+url = "https://github.com/deislabs/oras"
+commit = "200d032e6ec090d805709144fc740919d780f6d2"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-g5v4-5x39-vwhx"
+role = "vulnerable"
+pair = "oras-g5v4"
+files = ["pkg/content/utils.go"]
+
+[[sources]]
+id = "oras-g5v4-fix"
+url = "https://github.com/deislabs/oras"
+commit = "96cd90423303f1bb42bd043cb4c36085e6e91e8e"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-g5v4-5x39-vwhx"
+role = "fixed"
+pair = "oras-g5v4"
+files = ["pkg/content/utils.go"]
+
+[[sources]]
+id = "node-dns-sync-wh69-vuln"
+url = "https://github.com/skoranga/node-dns-sync"
+commit = "93b8034e9475ae65102dac15fffe065616fede1b"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-wh69-wc6q-7888"
+role = "vulnerable"
+pair = "node-dns-sync-wh69"
+files = ["lib/dns-sync.js"]
+
+[[sources]]
+id = "node-dns-sync-wh69-fix"
+url = "https://github.com/skoranga/node-dns-sync"
+commit = "cb10a5ac7913eacc031ade7d91596277f31645dc"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-wh69-wc6q-7888"
+role = "fixed"
+pair = "node-dns-sync-wh69"
+files = ["lib/dns-sync.js"]
+
+[[sources]]
+id = "agentscope-c4cc-vuln"
+url = "https://github.com/modelscope/agentscope"
+commit = "6178c29bcbff044c5bab788c0eb364c0fe84baec"
+license = "Apache-2.0"
+split = "dev"
+redistributable = true
+advisory = "GHSA-c4cc-w454-4634"
+role = "vulnerable"
+pair = "agentscope-c4cc"
+files = ["src/agentscope/studio/_app.py"]
+
+[[sources]]
+id = "agentscope-c4cc-fix"
+url = "https://github.com/modelscope/agentscope"
+commit = "7d285e862f86fa1d96ed04c4cd40a5f1b8f9189a"
+license = "Apache-2.0"
+split = "dev"
+redistributable = true
+advisory = "GHSA-c4cc-w454-4634"
+role = "fixed"
+pair = "agentscope-c4cc"
+files = ["src/agentscope/studio/_app.py"]
+
+[[sources]]
+id = "rclone-2m8m-vuln"
+url = "https://github.com/rclone/rclone"
+commit = "7543a7a87884aca957590b20b0714078d51af87b"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-2m8m-jhrm-w6j2"
+role = "vulnerable"
+pair = "rclone-2m8m"
+files = ["backend/sftp/sftp.go"]
+
+[[sources]]
+id = "rclone-2m8m-fix"
+url = "https://github.com/rclone/rclone"
+commit = "e122fba1a57641b63a580aa26c026903a84e2e88"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-2m8m-jhrm-w6j2"
+role = "fixed"
+pair = "rclone-2m8m"
+files = ["backend/sftp/sftp.go"]
+
+[[sources]]
+id = "dpanel-vh2x-vuln"
+url = "https://github.com/donknap/dpanel"
+commit = "fa2a91050b4aafd303591675a10c262ad6247354"
+license = "unrecognised-check-by-hand"
+split = "dev"
+redistributable = false
+advisory = "GHSA-vh2x-fw87-4fxq"
+role = "vulnerable"
+pair = "dpanel-vh2x"
+files = ["app/common/http/controller/attach.go"]
+
+[[sources]]
+id = "dpanel-vh2x-fix"
+url = "https://github.com/donknap/dpanel"
+commit = "cbda0d90204e8212f2010774345c952e42069119"
+license = "unrecognised-check-by-hand"
+split = "dev"
+redistributable = false
+advisory = "GHSA-vh2x-fw87-4fxq"
+role = "fixed"
+pair = "dpanel-vh2x"
+files = ["app/common/http/controller/attach.go"]
+
+[[sources]]
+id = "osm-static-maps-pxcf-vuln"
+url = "https://github.com/jperelli/osm-static-maps"
+commit = "6bce2e2a8dd4cbbbbe083820e494ba858be74b16"
+license = "GPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-pxcf-v868-m492"
+role = "vulnerable"
+pair = "osm-static-maps-pxcf"
+files = ["src/server.js"]
+
+[[sources]]
+id = "osm-static-maps-pxcf-fix"
+url = "https://github.com/jperelli/osm-static-maps"
+commit = "97355d29e08753d1cfe99b1281dbaa06f4e651b0"
+license = "GPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-pxcf-v868-m492"
+role = "fixed"
+pair = "osm-static-maps-pxcf"
+files = ["src/server.js"]
+
+[[sources]]
+id = "goutil-fx2v-vuln"
+url = "https://github.com/gookit/goutil"
+commit = "965e4f0cd348b6576ef1fe2b4226a388269e619a"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-fx2v-qfhr-4chv"
+role = "vulnerable"
+pair = "goutil-fx2v"
+files = ["fsutil/operate.go"]
+
+[[sources]]
+id = "goutil-fx2v-fix"
+url = "https://github.com/gookit/goutil"
+commit = "d7b94fede71f018f129f7d21feb58c895d28dadc"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-fx2v-qfhr-4chv"
+role = "fixed"
+pair = "goutil-fx2v"
+files = ["fsutil/operate.go"]
+
+[[sources]]
+id = "oras-go-jxpm-vuln"
+url = "https://github.com/oras-project/oras-go"
+commit = "4a3e611259f57357a07f1bc0e62406f4881a0f07"
+license = "Apache-2.0"
+split = "dev"
+redistributable = true
+advisory = "GHSA-jxpm-75mh-9fp7"
+role = "vulnerable"
+pair = "oras-go-jxpm"
+files = ["registry/remote/repository.go"]
+
+[[sources]]
+id = "oras-go-jxpm-fix"
+url = "https://github.com/oras-project/oras-go"
+commit = "4683c46ef078091544f5f55fd25102f002806991"
+license = "Apache-2.0"
+split = "dev"
+redistributable = true
+advisory = "GHSA-jxpm-75mh-9fp7"
+role = "fixed"
+pair = "oras-go-jxpm"
+files = ["registry/remote/repository.go"]
+
+[[sources]]
+id = "suricata-update-7c4h-vuln"
+url = "https://github.com/OISF/suricata-update"
+commit = "8b47847bde22a4e29513ecf168c83bc7074600d8"
+license = "GPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-7c4h-w765-6pwg"
+role = "vulnerable"
+pair = "suricata-update-7c4h"
+files = ["suricata/update/config.py", "suricata/update/sources.py"]
+
+[[sources]]
+id = "suricata-update-7c4h-fix"
+url = "https://github.com/OISF/suricata-update"
+commit = "76270e73128ca1299b4e33e7e2a74ac3d963a97a"
+license = "GPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-7c4h-w765-6pwg"
+role = "fixed"
+pair = "suricata-update-7c4h"
+files = ["suricata/update/config.py", "suricata/update/sources.py"]
+
+[[sources]]
+id = "skipper-f2rj-vuln"
+url = "https://github.com/zalando/skipper"
+commit = "bc39a90a7f567686da59018f2bc2eadde4b24716"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-f2rj-m42r-6jm2"
+role = "vulnerable"
+pair = "skipper-f2rj"
+files = ["proxy/proxy.go"]
+
+[[sources]]
+id = "skipper-f2rj-fix"
+url = "https://github.com/zalando/skipper"
+commit = "842634347da8fe77e396f66edea79d329fd72130"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-f2rj-m42r-6jm2"
+role = "fixed"
+pair = "skipper-f2rj"
+files = ["proxy/proxy.go"]
+
+[[sources]]
+id = "kestra-34pm-vuln"
+url = "https://github.com/kestra-io/kestra"
+commit = "59eb318671e81dff65e99e42438403acfa145dbe"
+license = "Apache-2.0"
+split = "dev"
+redistributable = true
+advisory = "GHSA-34pm-923j-7wf8"
+role = "vulnerable"
+pair = "kestra-34pm"
+files = ["ui/src/utils/markdown_plugins/link.ts"]
+
+[[sources]]
+id = "kestra-34pm-fix"
+url = "https://github.com/kestra-io/kestra"
+commit = "6c8e6d099ed172cbb6b003b7fb30b7bb1f8f710e"
+license = "Apache-2.0"
+split = "dev"
+redistributable = true
+advisory = "GHSA-34pm-923j-7wf8"
+role = "fixed"
+pair = "kestra-34pm"
+files = ["ui/src/utils/markdown_plugins/link.ts"]
+
+[[sources]]
+id = "openclaw-f6pf-vuln"
+url = "https://github.com/openclaw/openclaw"
+commit = "84401223c7b8dff8dfeda9e210114b6f6036f68d"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-f6pf-4gjx-c94r"
+role = "vulnerable"
+pair = "openclaw-f6pf"
+files = ["src/media/parse.ts"]
+
+[[sources]]
+id = "openclaw-f6pf-fix"
+url = "https://github.com/openclaw/openclaw"
+commit = "4797bbc5b96e2cca5532e43b58915c051746fe37"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-f6pf-4gjx-c94r"
+role = "fixed"
+pair = "openclaw-f6pf"
+files = ["src/media/parse.ts"]
+
+[[sources]]
+id = "logkitty-v8v8-vuln"
+url = "https://github.com/zamotany/logkitty"
+commit = "e1e229687472d8c9266d17f2969ff7431a78db86"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-v8v8-6859-qxm4"
+role = "vulnerable"
+pair = "logkitty-v8v8"
+files = ["src/android/adb.ts"]
+
+[[sources]]
+id = "logkitty-v8v8-fix"
+url = "https://github.com/zamotany/logkitty"
+commit = "ef2f673e25c629544dd3de6429999318447dd6bf"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-v8v8-6859-qxm4"
+role = "fixed"
+pair = "logkitty-v8v8"
+files = ["src/android/adb.ts"]
+
+[[sources]]
+id = "piccolo-admin-pmww-vuln"
+url = "https://github.com/piccolo-orm/piccolo_admin"
+commit = "9718c0287fad1946db6a2f4850ec95873a9b9c33"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-pmww-v6c9-7p83"
+role = "vulnerable"
+pair = "piccolo-admin-pmww"
+files = ["piccolo_admin/endpoints.py"]
+
+[[sources]]
+id = "piccolo-admin-pmww-fix"
+url = "https://github.com/piccolo-orm/piccolo_admin"
+commit = "c419575c2467959d906154084d305648eb2b8faf"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-pmww-v6c9-7p83"
+role = "fixed"
+pair = "piccolo-admin-pmww"
+files = ["piccolo_admin/endpoints.py"]
+
+[[sources]]
+id = "calibre-web-h65g-vuln"
+url = "https://github.com/janeczku/calibre-web"
+commit = "8007e450b3178f517b83b0989744c6df38867932"
+license = "GPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-h65g-jfqg-2w6m"
+role = "vulnerable"
+pair = "calibre-web-h65g"
+files = ["cps/helper.py"]
+
+[[sources]]
+id = "calibre-web-h65g-fix"
+url = "https://github.com/janeczku/calibre-web"
+commit = "965352c8d96c9eae7a6867ff76b0db137d04b0b8"
+license = "GPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-h65g-jfqg-2w6m"
+role = "fixed"
+pair = "calibre-web-h65g"
+files = ["cps/helper.py"]
+
+[[sources]]
+id = "xwiki-commons-pv7v-vuln"
+url = "https://github.com/xwiki/xwiki-commons"
+commit = "8c82fc6ff997fca7e2b524f3a125fef7ec6c987c"
+license = "GPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-pv7v-ph6g-3gxv"
+role = "vulnerable"
+pair = "xwiki-commons-pv7v"
+files = ["xwiki-commons-core/xwiki-commons-xml/src/main/java/org/xwiki/xml/internal/html/SecureHTMLElementSanitizer.java"]
+
+[[sources]]
+id = "xwiki-commons-pv7v-fix"
+url = "https://github.com/xwiki/xwiki-commons"
+commit = "0b8e9c45b7e7457043938f35265b2aa5adc76a68"
+license = "GPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-pv7v-ph6g-3gxv"
+role = "fixed"
+pair = "xwiki-commons-pv7v"
+files = ["xwiki-commons-core/xwiki-commons-xml/src/main/java/org/xwiki/xml/internal/html/SecureHTMLElementSanitizer.java"]
+
+[[sources]]
+id = "vertx-web-vjw7-vuln"
+url = "https://github.com/vert-x3/vertx-web"
+commit = "03902fbb6d09c3c1e1c5b0626f2294300872af86"
+license = "Apache-2.0"
+split = "dev"
+redistributable = true
+advisory = "GHSA-vjw7-6gfq-6wf5"
+role = "vulnerable"
+pair = "vertx-web-vjw7"
+files = ["vertx-web/src/main/java/io/vertx/ext/web/handler/impl/StaticHandlerImpl.java"]
+
+[[sources]]
+id = "vertx-web-vjw7-fix"
+url = "https://github.com/vert-x3/vertx-web"
+commit = "b12f7c4c6576a8adc3f683b2899de4b0e7d099e4"
+license = "Apache-2.0"
+split = "dev"
+redistributable = true
+advisory = "GHSA-vjw7-6gfq-6wf5"
+role = "fixed"
+pair = "vertx-web-vjw7"
+files = ["vertx-web/src/main/java/io/vertx/ext/web/handler/impl/StaticHandlerImpl.java"]
+
+[[sources]]
+id = "html2pdf-js-w8x4-vuln"
+url = "https://github.com/eKoopmans/html2pdf.js"
+commit = "f6dc70fdaa814f7b83d1e8059279814d5b46013e"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-w8x4-x68c-m6fc"
+role = "vulnerable"
+pair = "html2pdf-js-w8x4"
+files = ["src/utils.js"]
+
+[[sources]]
+id = "html2pdf-js-w8x4-fix"
+url = "https://github.com/eKoopmans/html2pdf.js"
+commit = "988826e336035b39a8608182d7b73c0e3cd78c7b"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-w8x4-x68c-m6fc"
+role = "fixed"
+pair = "html2pdf-js-w8x4"
+files = ["src/utils.js"]
+
+[[sources]]
+id = "powerline-gitstatus-w67g-vuln"
+url = "https://github.com/jaspernbrouwer/powerline-gitstatus"
+commit = "8000c7f41305ddb421528dd00b6292ffd121c2c2"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-w67g-6gjv-c599"
+role = "vulnerable"
+pair = "powerline-gitstatus-w67g"
+files = ["powerline_gitstatus/segments.py"]
+
+[[sources]]
+id = "powerline-gitstatus-w67g-fix"
+url = "https://github.com/jaspernbrouwer/powerline-gitstatus"
+commit = "fe8e963b3489e4cceaa2c1f26f2bcc2ef405364c"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-w67g-6gjv-c599"
+role = "fixed"
+pair = "powerline-gitstatus-w67g"
+files = ["powerline_gitstatus/segments.py"]
+
+[[sources]]
+id = "cyberchef-h4hv-vuln"
+url = "https://github.com/gchq/CyberChef"
+commit = "864afa85aaf736514de79dcd751bfac5b8ec05f0"
+license = "Apache-2.0"
+split = "dev"
+redistributable = true
+advisory = "GHSA-h4hv-92pp-pcjg"
+role = "vulnerable"
+pair = "cyberchef-h4hv"
+files = ["src/core/operations/ShowBase64Offsets.mjs"]
+
+[[sources]]
+id = "cyberchef-h4hv-fix"
+url = "https://github.com/gchq/CyberChef"
+commit = "9641ae07f92e9af50f10e978385465b2f4a36c4d"
+license = "Apache-2.0"
+split = "dev"
+redistributable = true
+advisory = "GHSA-h4hv-92pp-pcjg"
+role = "fixed"
+pair = "cyberchef-h4hv"
+files = ["src/core/operations/ShowBase64Offsets.mjs"]
+
+[[sources]]
+id = "laravel-mediable-xv8g-vuln"
+url = "https://github.com/plank/laravel-mediable"
+commit = "7e9e3000fa05fe16e678f15bfb51a091e60c2cb8"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-xv8g-76mx-2rxc"
+role = "vulnerable"
+pair = "laravel-mediable-xv8g"
+files = ["src/Helpers/File.php"]
+
+[[sources]]
+id = "laravel-mediable-xv8g-fix"
+url = "https://github.com/plank/laravel-mediable"
+commit = "6d1e7fb39922fdfb3b2d120e13f4eb2e653ae082"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-xv8g-76mx-2rxc"
+role = "fixed"
+pair = "laravel-mediable-xv8g"
+files = ["src/Helpers/File.php"]
+
+[[sources]]
+id = "framework-7fm6-vuln"
+url = "https://github.com/totaljs/framework"
+commit = "2fe92a62d0c7e3158f79b6a7bbf29a5aa08a1612"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-7fm6-gxqg-2pwr"
+role = "vulnerable"
+pair = "framework-7fm6"
+files = ["utils.js"]
+
+[[sources]]
+id = "framework-7fm6-fix"
+url = "https://github.com/totaljs/framework"
+commit = "887b0fa9e162ef7a2dd9cec20a5ca122726373b3"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-7fm6-gxqg-2pwr"
+role = "fixed"
+pair = "framework-7fm6"
+files = ["utils.js"]
+
+[[sources]]
+id = "yeswiki-wphc-vuln"
+url = "https://github.com/YesWiki/yeswiki"
+commit = "8355e20b900e032f188e1dba5d50313237fa2322"
+license = "GPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-wphc-5f2j-jhvg"
+role = "vulnerable"
+pair = "yeswiki-wphc"
+files = ["tools/attach/libs/attach.lib.php", "tools/tags/services/TagsManager.php"]
+
+[[sources]]
+id = "yeswiki-wphc-fix"
+url = "https://github.com/YesWiki/yeswiki"
+commit = "c1e28b59394957902c31c850219e4504a20db98b"
+license = "GPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-wphc-5f2j-jhvg"
+role = "fixed"
+pair = "yeswiki-wphc"
+files = ["tools/attach/libs/attach.lib.php", "tools/tags/services/TagsManager.php"]
+
+[[sources]]
+id = "codeigniter4-2gr4-vuln"
+url = "https://github.com/codeigniter4/CodeIgniter4"
+commit = "b186ed498c18ca0717c4538ef37da4f299ee3da3"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-2gr4-ppc7-7mhx"
+role = "vulnerable"
+pair = "codeigniter4-2gr4"
+files = ["system/Validation/StrictRules/FileRules.php"]
+
+[[sources]]
+id = "codeigniter4-2gr4-fix"
+url = "https://github.com/codeigniter4/CodeIgniter4"
+commit = "29299349e7d232e9532767c7cefaed30957309be"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-2gr4-ppc7-7mhx"
+role = "fixed"
+pair = "codeigniter4-2gr4"
+files = ["system/Validation/StrictRules/FileRules.php"]
+
+[[sources]]
+id = "gogs-r7j8-vuln"
+url = "https://github.com/gogs/gogs"
+commit = "25a799ad63558e39a5fb926aa3b4191194145fd0"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-r7j8-5h9c-f6fx"
+role = "vulnerable"
+pair = "gogs-r7j8"
+files = ["internal/route/repo/editor.go"]
+
+[[sources]]
+id = "gogs-r7j8-fix"
+url = "https://github.com/gogs/gogs"
+commit = "c94baec9ca923f38c19f0c7c5af722b9ec04022a"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-r7j8-5h9c-f6fx"
+role = "fixed"
+pair = "gogs-r7j8"
+files = ["internal/route/repo/editor.go"]

@@ -154,3 +154,66 @@ def test_score_run_writes_reports_and_compares(tmp_path):
     assert "Change since the previous run" in text
     saved = json.loads((tmp_path / "new.json").read_text(encoding="utf-8"))
     assert saved["metrics"]["tpr"]["num"] == 2
+
+
+# ---------------------------------------------------------------- blinding of file type and size
+def _mixed_tree(tmp_path: Path) -> Path:
+    cache = tmp_path / "mixed"
+    d = cache / "src"
+    (d / "docs").mkdir(parents=True)
+    for i in range(6):
+        (d / f"mod{i}.py").write_text("\n".join(f"v{i}_{n} = {n}" for n in range(600)), encoding="utf-8")
+        (d / "docs" / f"note{i}.md").write_text("\n".join(f"line {n}" for n in range(400)), encoding="utf-8")
+    (d / "id.key").write_text("secret\n", encoding="utf-8")
+    (d / "id2.key").write_text("secret2\n", encoding="utf-8")
+    (d / "Dockerfile").write_text("\n".join(f"RUN step{n}" for n in range(30)), encoding="utf-8")
+    return cache
+
+
+def test_sampled_windows_mirror_flagged_file_types_and_sizes(tmp_path):
+    cache = _mixed_tree(tmp_path)
+    flagged = [Hit("src/id.key", 1, 1), Hit("src/docs/note0.md", 5, 5), Hit("src/Dockerfile", 10, 10)]
+    pool, origin = build_pool(cache, ["src"], flagged, unflagged_per_source=25, window=15, seed=3)
+    exts = lambda ids: {Path(p["file"]).suffix for p in pool if origin[p["id"]] in ids}   # noqa: E731
+    assert exts({"flagged"}) == {".key", ".md", ""}
+    assert exts({"sampled"}) <= exts({"flagged"})           # nothing a flagged window could not have
+    assert ".py" not in exts({"sampled"})
+    # a flagged .key file has one line, so sampled windows copy that size and can only come from .key files
+    for p in pool:
+        if origin[p["id"]] == "sampled" and p["file"].endswith(".key"):
+            assert p["line_end"] - p["line_start"] + 1 == 1
+
+
+def test_flagged_in_a_short_file_gets_the_whole_file_not_a_fixed_window(tmp_path):
+    cache = _mixed_tree(tmp_path)
+    pool, origin = build_pool(cache, ["src"], [Hit("src/id.key", 1, 1)], unflagged_per_source=0, window=15)
+    assert [(p["line_start"], p["line_end"]) for p in pool] == [(1, 1)]
+
+
+def test_extension_mix_of_sampled_follows_flagged_mix(tmp_path):
+    cache = _mixed_tree(tmp_path)
+    flagged = [Hit(f"src/mod{i}.py", 20, 20) for i in range(5)] + [Hit("src/docs/note0.md", 5, 5)]
+    pool, origin = build_pool(cache, ["src"], flagged, unflagged_per_source=60, window=15, seed=7)
+    sampled = [p for p in pool if origin[p["id"]] == "sampled"]
+    py = sum(p["file"].endswith(".py") for p in sampled)
+    assert sampled and 0.55 < py / len(sampled) < 0.95      # about 5/6, with room for chance
+
+
+def test_cap_limits_a_source_without_touching_independent_locations(tmp_path):
+    cache = _mixed_tree(tmp_path)
+    flagged = [Hit(f"src/mod{i}.py", 20, 20) for i in range(5)]
+    extra = [{"source": "src", "file": "mod0.py", "line_start": 50, "line_end": 59}]
+    pool, origin = build_pool(cache, ["src"], flagged, extra=extra, unflagged_per_source=10, window=10,
+                              seed=2, caps={"src": 6})
+    assert len([p for p in pool if origin[p["id"]] != "independent"]) == 6
+    assert [origin[p["id"]] for p in pool].count("independent") == 1
+    assert set(origin) == {p["id"] for p in pool}
+
+
+def test_cap_argument_parsing():
+    from scanner.evaluation.v2_tools import _parse_caps
+
+    assert _parse_caps(["pygoat=60", "dvna=5"]) == {"pygoat": 60, "dvna": 5}
+    for bad in ("pygoat", "pygoat=x", "pygoat=0"):
+        with pytest.raises(SystemExit):
+            _parse_caps([bad])

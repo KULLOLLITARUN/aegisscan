@@ -126,6 +126,22 @@ def _code_files(root: Path) -> list[Path]:
     return out
 
 
+def _text_files(root: Path) -> list[Path]:
+    """Every file worth reading as text (not only code), so a sampled window can match a flagged
+    window's file type. Binary-looking and very large files are left out."""
+    out: list[Path] = []
+    for p in sorted(root.rglob("*")):
+        if not p.is_file() or set(p.relative_to(root).parts) & _SKIP_DIRS:
+            continue
+        try:
+            if p.stat().st_size > 512_000 or b"\x00" in p.read_bytes()[:2048]:
+                continue
+        except OSError:
+            continue
+        out.append(p)
+    return out
+
+
 def _line_count(p: Path) -> int:
     try:
         return len(p.read_text(encoding="utf-8", errors="ignore").splitlines())
@@ -155,13 +171,21 @@ def build_pool(
     unflagged_per_source: int = 20,
     window: int = 15,
     seed: int = 0,
+    caps: dict[str, int] | None = None,
 ) -> tuple[list[dict], dict[str, str]]:
     """Mixed, shuffled pool of locations to review, plus the separate id -> origin map.
 
-    Every location is a window of the same size, so size does not reveal where it came from.
     The pool never carries origin; ``origin`` is returned separately for the evaluator only.
     Origins: ``flagged`` (a scanner finding), ``sampled`` (a random unflagged window), and
     ``independent`` (supplied in *extra*, e.g. code known to be vulnerable from an advisory).
+
+    Blinding: neither file type nor window size may predict origin. Each sampled window copies the
+    file extension and size of a randomly chosen flagged window (from the same source when it has
+    one), and is cut from a random file of that extension. Flagged windows are ``window`` lines, or
+    the whole file when it is shorter, and sampled ones mirror that.
+
+    ``caps`` limits a source to N flagged-plus-sampled locations, dropped at random after both are
+    built so the flagged share is not skewed. Independent locations are never dropped.
     """
     rng = random.Random(seed)
     sources = list(sources)
@@ -195,23 +219,58 @@ def build_pool(
     for e in extra:
         add(e["source"], e["file"], int(e["line_start"]), int(e["line_end"]), "independent")
 
+    templates: dict[str, list[tuple[str, int]]] = {}      # source -> [(extension, window length)]
+    for loc in pool:
+        if origin[loc["id"]] == "flagged":
+            templates.setdefault(loc["source"], []).append(
+                (Path(loc["file"]).suffix.lower(), loc["line_end"] - loc["line_start"] + 1))
+    everything = [t for ts in templates.values() for t in ts]
+
     for source in sources:
-        files = [(p, _line_count(p)) for p in _code_files(cache / source)]
-        files = [(p, n) for p, n in files if n >= window]
+        root = cache / source
+        by_ext: dict[str, list[tuple[Path, int]]] = {}
+        for path in _text_files(root):
+            by_ext.setdefault(path.suffix.lower(), []).append((path, _line_count(path)))
+        code = [(p, n) for ext, fs in by_ext.items() if ext in _CODE_EXTS for p, n in fs if n >= window]
+        pick_from = templates.get(source) or everything or [("", window)]
         want, tries = unflagged_per_source, 0
-        while want > 0 and files and tries < unflagged_per_source * 50:
+        while want > 0 and tries < unflagged_per_source * 60:
             tries += 1
+            ext, length = rng.choice(pick_from)
+            files = [(p, n) for p, n in by_ext.get(ext, []) if n >= length]
+            if not files:
+                if not code:
+                    break
+                files, length = code, window
             path, n = rng.choice(files)
-            start = rng.randint(1, n - window + 1)
-            win = (start, start + window - 1)
-            rel = path.relative_to(cache / source).as_posix()
+            start = rng.randint(1, n - length + 1)
+            win = (start, start + length - 1)
+            rel = path.relative_to(root).as_posix()
             if any(_overlap(win, t) for t in taken.get(f"{source}/{rel}", [])):
                 continue
             add(source, rel, win[0], win[1], "sampled")
             want -= 1
 
+    for source, cap in (caps or {}).items():
+        mine = [loc for loc in pool if loc["source"] == source and origin[loc["id"]] != "independent"]
+        if len(mine) > cap:
+            drop = {loc["id"] for loc in rng.sample(mine, len(mine) - cap)}
+            pool = [loc for loc in pool if loc["id"] not in drop]
+            for loc_id in drop:
+                del origin[loc_id]
+
     rng.shuffle(pool)
     return pool, origin
+
+
+def _parse_caps(items: Iterable[str]) -> dict[str, int]:
+    caps: dict[str, int] = {}
+    for item in items:
+        name, sep, num = item.partition("=")
+        if not sep or not num.isdigit() or int(num) < 1:
+            raise SystemExit(f"--cap expects SOURCE=N with N at least 1, got {item!r}")
+        caps[name] = int(num)
+    return caps
 
 
 def main_sheet(argv: Sequence[str] | None = None) -> int:
@@ -223,6 +282,8 @@ def main_sheet(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--unflagged", type=int, default=20, help="random unflagged windows per source")
     p.add_argument("--window", type=int, default=15)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--cap", action="append", default=[], metavar="SOURCE=N",
+                   help="limit a source to N locations (repeatable), e.g. --cap pygoat=60")
     p.add_argument("--static-only", action="store_true", default=True)
     a = p.parse_args(argv)
     hits: list[Hit] = []
@@ -230,7 +291,7 @@ def main_sheet(argv: Sequence[str] | None = None) -> int:
         hits += scan_to_hits(a.cache, s, static_only=a.static_only)
     extra = json.loads(a.extra.read_text(encoding="utf-8")) if a.extra else []
     pool, origin = build_pool(a.cache, a.sources, hits, extra=extra, unflagged_per_source=a.unflagged,
-                              window=a.window, seed=a.seed)
+                              window=a.window, seed=a.seed, caps=_parse_caps(a.cap))
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "pool.json").write_text(json.dumps(pool, indent=1), encoding="utf-8")
     (a.out / "origin.json").write_text(json.dumps(origin, indent=1), encoding="utf-8")

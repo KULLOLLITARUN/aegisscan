@@ -3,12 +3,70 @@
 # split = "dev" (used while tuning) or "heldout" (scored rarely, never used to pick a rule change).
 # The held-out set is chosen and labelled before any scanner run on it.
 #
-# Add entries like:
-#
-# [[sources]]
-# id = "dvna"                         # lowercase letters, digits, - and _
-# url = "https://github.com/appsecco/dvna"
-# commit = "<40-character sha>"
-# license = "MIT"
-# split = "dev"
-# redistributable = false             # true only if the licence allows committing the code
+
+# Dev sources (see docs/BENCHMARK_SOURCES.md). Held-out sources are deliberately not listed yet:
+# choose and pin them, label them, and only then scan.
+
+[[sources]]
+id = "dvna"
+url = "https://github.com/appsecco/dvna"
+commit = "9ba473add536f66ac9007966acb2a775dd31277a"
+license = "MIT"
+split = "dev"
+redistributable = true
+
+[[sources]]
+id = "nodegoat"
+url = "https://github.com/OWASP/NodeGoat"
+commit = "c5cb68a7084e4ae7dcc60e6a98768720a81841e8"
+license = "Apache-2.0"
+split = "dev"
+redistributable = true
+
+[[sources]]
+id = "pygoat"
+url = "https://github.com/adeyosemanputra/pygoat"
+commit = "2aa4cc14f251e4a780e94e200aed6b36a5b15c21"
+license = "MIT"
+split = "dev"
+redistributable = true
+
+[[sources]]
+id = "dvpwa"
+url = "https://github.com/anxolerd/dvpwa"
+commit = "4a8f4a43fafcc1b304f1b97d0f0a8dea755a7756"
+license = "MIT"
+split = "dev"
+redistributable = true
+
+[[sources]]
+id = "dsvw"
+url = "https://github.com/stamparm/DSVW"
+commit = "9ca3c9acf3defa0a6148d40e5f5cebeb5dcbb908"
+license = "Unlicense"
+split = "dev"
+redistributable = true
+
+[[sources]]
+id = "dvws-node"
+url = "https://github.com/snoopysecurity/dvws-node"
+commit = "4221c04f132960a0ccca4bf5aa5f3a9f53172778"
+license = "GPL-3.0"
+split = "dev"
+redistributable = false
+
+[[sources]]
+id = "vulpy"
+url = "https://github.com/fportantier/vulpy"
+commit = "5249cc8b05a1c37f6b2f757b1cf16a509c327122"
+license = "MIT"
+split = "dev"
+redistributable = true
+
+[[sources]]
+id = "vulnerable-flask-app"
+url = "https://github.com/we45/Vulnerable-Flask-App"
+commit = "b6a4f97afd466e83e1f60781494252dec1c37039"
+license = "none-declared"
+split = "dev"
+redistributable = false

@@ -41,6 +41,8 @@ Read in full on 2026-12-03 (the figures are images and could not be read).
 - **Results:** best MCC was 0.148 (Gemini 2.5 Pro, improved ReAct agent), precision at most 0.169. Claude Sonnet 4.5 reached MCC 0.110 with recall 0.722. Several models scored near zero or negative. A no-tools baseline was "almost on par" with a simple agent. One run per setup, so small gaps are not significant.
 - **Problems found in the paper:** its AUC column reads 3.56 to 4.87, which is impossible and is not flagged. The authors are from a company in this market. The text says code and data are open-sourced but gives no link or licence, and availability is unconfirmed.
 - **Verdict:** it cannot replace human labels. Its negatives are unverified, it uses one deliberately simple Semgrep config, it has no Bandit data, and Python and JavaScript results were not readable. It could be used only as a clearly marked external reference once its data is confirmed available and its licence is read.
+- **Where the data is (found 2026-12-03):** [RivalSecurity/sastbench](https://github.com/RivalSecurity/sastbench) on GitHub, Apache-2.0, created 2026-04-30, last pushed 2026-05-03, about 4 MB, 20 stars. Its README links the paper and cites Feiglin and Dar. The paper gives no link, so the repo was found through a GitHub search. It holds the dataset (`data/sastbench-v0.1-original.json`, 7.6 MB), a dataset builder (`dataset_generation/`, from NVD and PyDriller) and the evaluation code. The evaluator runs agents as Docker services, and this project does not use Docker.
+- **Not checked:** the dataset file's own terms (the samples are code from third-party projects, so their licences vary), which dataset version the paper's results use (the README names a `jan2024-jun2024` file, the repo holds an `original` file, and the paper says CVEs after Feb 2025), and the repo's code. Nothing was downloaded or run. It needs the usual vetting before it is run.
 - **What transfers:** the true/false-positive framing, MCC as a metric when real bugs are rare, and mining post-cutoff CVE fixes. AegisScan's 28 advisory pairs already follow the same idea.
 
 ## 5. Rules for any future change to triage
@@ -54,4 +56,4 @@ Read in full on 2026-12-03 (the figures are images and could not be read).
 ## 6. Open
 
 - Whether to build the data-flow slice behind an off-by-default flag before labels exist (a spot-check only), or wait.
-- Whether to locate SastBench's data and read its licence.
+- Whether to use SastBench at all, given its unverified labels and Docker-based harness. At most it would be a rough external check, clearly marked as such, and never a substitute for human labels.

@@ -65,3 +65,9 @@ def test_report_lists_tools_separately_with_disclosure(tmp_path):
     for row in ("| bandit |", "| semgrep |", "| gitleaks |", "| combined |"):
         assert row in text
     assert "single-labeller" in text
+
+
+def test_a_tool_that_reports_in_an_unsupported_file_is_scored_there(tmp_path):
+    # bandit normally cannot read .js; if it reports a finding on the clean js label, that false positive counts
+    r = score_per_tool([_hit("b.js", 15, "bandit")], [_labels(tmp_path)], scanned_sources={"s"})
+    assert r["bandit"].fp_locations == 1

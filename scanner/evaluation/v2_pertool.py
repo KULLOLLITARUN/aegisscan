@@ -37,16 +37,19 @@ def score_per_tool(
     out: dict[str, V2Metrics] = {}
     for tool in tools:
         src = scanned_sources.get(tool) if isinstance(scanned_sources, Mapping) else scanned_sources
+        own = [h for h in hits if h.rule_source == tool]
+        reported = {h.file for h in own}        # a tool that reported in a file evidently read it
         out[tool] = evaluate_v2(
-            [h for h in hits if h.rule_source == tool], labels, include_probable=include_probable,
-            scanned_sources=src, file_filter=lambda key, t=tool: _applicable(t, key))
+            own, labels, include_probable=include_probable, scanned_sources=src,
+            file_filter=lambda key, t=tool, r=reported: key in r or _applicable(t, key))
     union = set().union(*(_TOOL_EXTS[t] or {""} for t in tools))
     any_ext = any(_TOOL_EXTS[t] is None for t in tools)
+    reported_any = {h.file for h in hits if h.rule_source in tools}
     out["combined"] = evaluate_v2(
         [h for h in hits if h.rule_source in tools], labels, include_probable=include_probable,
         scanned_sources=scanned_sources if not isinstance(scanned_sources, Mapping)
         else set().union(*scanned_sources.values()),
-        file_filter=lambda key: any_ext or Path(key).suffix.lower() in union)
+        file_filter=lambda key: any_ext or key in reported_any or Path(key).suffix.lower() in union)
     return out
 
 

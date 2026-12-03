@@ -44,9 +44,26 @@ Read from [semgrep.dev/legal/rules-license](https://semgrep.dev/legal/rules-lice
 ## 5. Gaps and what was not checked
 
 - Whether other people running the scanner count as "internal business purposes" is unresolved. Only Semgrep can settle it.
-- I did not compare AegisScan's own rule files with the registry rules for copied text. If they were written from scratch they are yours. If any were adapted from a registry rule, the original's licence applies to that part.
 - `p/nodejsscan` is LGPL-3.0-or-later. Using it at run time is fine. Copying its rules into the repo would bring LGPL conditions.
-- The licences of Bandit, Gitleaks, OSV-Scanner and the tree-sitter grammars were not re-checked in this pass.
+
+### Tools and libraries (checked 2026-12-03 from the GitHub API and PyPI)
+
+| Component | Licence | Notes |
+|---|---|---|
+| Bandit 1.9.4 | Apache-2.0 | pinned in requirements.txt; repo active |
+| Semgrep engine 1.187.0 | LGPL-2.1 | the engine only, not the rules (section 3) |
+| Gitleaks 8.30.1 | MIT | |
+| OSV-Scanner | Apache-2.0 | repo active |
+| tree-sitter 0.27.0 and the grammars (Python, JavaScript, TypeScript, Go, Java, PHP, C#) | MIT | all pinned |
+| Opengrep (not used) | LGPL-2.1 | the engine only. Its rules were not checked |
+
+These are the licences each project declares. I did not read their NOTICE files or their own dependencies.
+
+### Own rules against registry rules
+
+I compared the 45 rule files of AegisScan's own against the 811 registry rules, by rule id, by message text and by pattern text.
+- No rule id shares a final segment with a registry rule, and no message is identical. The closest message similarity is 0.51.
+- Pattern text is similar for three rules (0.78): `aegis-php-eval-nonliteral`, `aegis-js-eval-injection` and `aegis-js-function-constructor-injection`. They are the one-line idioms `eval($X)` (with `eval("...")` excluded) and `new Function(..., $X)`. Those are the obvious way to write the check, and a short stock pattern like this is hard to claim as anyone's text. This is a similarity check, not proof of independent authorship. It cannot tell me how the rules were actually written, and the rule files themselves state they are AegisScan's own.
 - Joern was vetted separately and is Apache-2.0 (see section 10 of [CROSS_FILE_TAINT_DESIGN.md](CROSS_FILE_TAINT_DESIGN.md)). It is a candidate only and is not used.
 - CodeQL and SonarQube Community were checked earlier. They do not fit a shipped scanner (CodeQL's terms restrict automated use, and SonarQube's analyzers are source-available, not open source).
 

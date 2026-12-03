@@ -1,0 +1,162 @@
+[
+ {
+  "id": "9a2e0dd8798e",
+  "source": "pygoat",
+  "file": "challenge/management/commands/populate_challenges.py",
+  "line_start": 30,
+  "line_end": 44,
+  "language": "python"
+ },
+ {
+  "id": "776beb245b52",
+  "source": "vulnerable-flask-app",
+  "file": "app/app.py",
+  "line_start": 19,
+  "line_end": 33,
+  "language": "python"
+ },
+ {
+  "id": "7d8ea5c54349",
+  "source": "vulpy",
+  "file": "bad/templates/messages.html",
+  "line_start": 1,
+  "line_end": 13,
+  "language": "other"
+ },
+ {
+  "id": "7cf931ad3ecc",
+  "source": "dvna",
+  "file": "core/authHandler.js",
+  "line_start": 43,
+  "line_end": 57,
+  "language": "javascript"
+ },
+ {
+  "id": "c3eb3a389d14",
+  "source": "dvws-node",
+  "file": "src/middleware/rate-limiter.js",
+  "line_start": 6,
+  "line_end": 20,
+  "language": "javascript"
+ },
+ {
+  "id": "608cd9bb45ae",
+  "source": "vulnerable-flask-app",
+  "file": "app/templates/layout.html",
+  "line_start": 9,
+  "line_end": 23,
+  "language": "other"
+ },
+ {
+  "id": "225ecf6f2e0c",
+  "source": "vulpy",
+  "file": "good/vulpy.py",
+  "line_start": 10,
+  "line_end": 24,
+  "language": "python"
+ },
+ {
+  "id": "b80ae602e646",
+  "source": "nodegoat",
+  "file": "app/routes/research.js",
+  "line_start": 14,
+  "line_end": 28,
+  "language": "javascript"
+ },
+ {
+  "id": "499a183ec720",
+  "source": "vulnerable-flask-app",
+  "file": "app/templates/index.html",
+  "line_start": 2,
+  "line_end": 16,
+  "language": "other"
+ },
+ {
+  "id": "f3b2b0e1a9cc",
+  "source": "dvws-node",
+  "file": "test/browser-challenges.test.js",
+  "line_start": 37,
+  "line_end": 51,
+  "language": "javascript"
+ },
+ {
+  "id": "9daeb240488c",
+  "source": "dvpwa",
+  "file": "sqli/middlewares.py",
+  "line_start": 31,
+  "line_end": 45,
+  "language": "python"
+ },
+ {
+  "id": "ccab8662dad2",
+  "source": "pygoat",
+  "file": "dockerized_labs/sec_misconfig/app.py",
+  "line_start": 91,
+  "line_end": 105,
+  "language": "python"
+ },
+ {
+  "id": "ad30c0fb6927",
+  "source": "dsvw",
+  "file": "dsvw.py",
+  "line_start": 20,
+  "line_end": 34,
+  "language": "python"
+ },
+ {
+  "id": "74773dfbc297",
+  "source": "pygoat",
+  "file": "introduction/tests.py",
+  "line_start": 8,
+  "line_end": 22,
+  "language": "python"
+ },
+ {
+  "id": "8f500a907c16",
+  "source": "dvws-node",
+  "file": "src/routes/files.js",
+  "line_start": 1,
+  "line_end": 15,
+  "language": "javascript"
+ },
+ {
+  "id": "c83a0223ab36",
+  "source": "pygoat",
+  "file": "dockerized_labs/insufficient_logging_lab/README.md",
+  "line_start": 13,
+  "line_end": 27,
+  "language": "other"
+ },
+ {
+  "id": "4c90cb8fa57f",
+  "source": "dvna",
+  "file": "routes/app.js",
+  "line_start": 16,
+  "line_end": 30,
+  "language": "javascript"
+ },
+ {
+  "id": "f32c5bb19058",
+  "source": "pygoat",
+  "file": "dockerized_labs/xxe_lab/app.py",
+  "line_start": 1,
+  "line_end": 15,
+  "language": "python"
+ },
+ {
+  "id": "9c34ede3c058",
+  "source": "dvws-node",
+  "file": "src/controllers/users.js",
+  "line_start": 610,
+  "line_end": 624,
+  "language": "javascript"
+ },
+ {
+  "id": "b1aa9f0d8794",
+  "source": "nodegoat",
+  "file": "app/data/memos-dao.js",
+  "line_start": 22,
+  "line_end": 36,
+  "language": "javascript"
+ }
+]

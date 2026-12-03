@@ -30,7 +30,7 @@ import json
 import math
 import random
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -328,9 +328,12 @@ def evaluate_v2(
     *,
     include_probable: bool = False,
     scanned_sources: set[str] | None = None,
+    file_filter: Callable[[str], bool] | None = None,
 ) -> V2Metrics:
     """Score *hits* against *labels*. ``scanned_sources`` limits scoring to sources that were scanned
-    (a source with labels that was never scanned would otherwise count as all misses)."""
+    (a source with labels that was never scanned would otherwise count as all misses). ``file_filter`` takes a
+    "<source>/<path>" key and drops files it rejects (for example, files a tool cannot read): their labels leave
+    the denominators and their findings are ignored, so an unsupported file is never a miss."""
     tol = labels.line_tolerance
 
     def in_play(lab: V2Label) -> bool:
@@ -343,6 +346,8 @@ def evaluate_v2(
     scopes: dict[str, str] = {}
     for key, (scope, labs) in labels.files.items():
         if scanned_sources is not None and key.split("/", 1)[0] not in scanned_sources:
+            continue
+        if file_filter is not None and not file_filter(key):
             continue
         scopes[key] = scope
         primary[key] = [lab for lab in labs if in_play(lab)]

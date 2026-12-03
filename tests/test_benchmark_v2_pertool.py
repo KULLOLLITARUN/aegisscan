@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from scanner.evaluation.v2 import Hit
-from scanner.evaluation.v2_pertool import render_per_tool, score_per_tool
+from scanner.evaluation.v2_pertool import hits_from_run, main_pertool, render_per_tool, score_per_tool
 
 SHA = "a" * 40
 
@@ -71,3 +71,30 @@ def test_a_tool_that_reports_in_an_unsupported_file_is_scored_there(tmp_path):
     # bandit normally cannot read .js; if it reports a finding on the clean js label, that false positive counts
     r = score_per_tool([_hit("b.js", 15, "bandit")], [_labels(tmp_path)], scanned_sources={"s"})
     assert r["bandit"].fp_locations == 1
+
+
+def _run(tmp_path: Path, status="ok", issues=None) -> Path:
+    raw = tmp_path / "run" / "raw"
+    raw.mkdir(parents=True)
+    (raw / "s.json").write_text(json.dumps({
+        "source": "s", "status": status, "tool_issues": issues or {},
+        "raw": [{"file": "a.py", "line_start": 10, "line_end": 10, "tool": "semgrep", "category": "injection",
+                 "confidence": 0.8, "cwe": ["CWE-89"]},
+                {"file": "a.py", "line_start": 3, "line_end": 3, "tool": "osv", "category": "dependencies"}]}),
+        encoding="utf-8")
+    return tmp_path / "run"
+
+
+def test_run_reader_keeps_security_tools_and_skips_failed_scans(tmp_path):
+    hits, scanned = hits_from_run(_run(tmp_path, issues={"bandit": "timeout"}))
+    assert [h.rule_source for h in hits] == ["semgrep"]            # osv is not a code-weakness tool here
+    assert "s" in scanned["semgrep"] and "s" not in scanned["bandit"]
+    hits2, scanned2 = hits_from_run(_run(tmp_path / "x", status="failed"))
+    assert hits2 == [] and all(not v for v in scanned2.values())
+
+
+def test_command_refuses_unfrozen_labels(tmp_path, capsys):
+    empty = tmp_path / "nolabels"
+    empty.mkdir()
+    assert main_pertool(["--labels", str(empty), "--run-dir", str(_run(tmp_path))]) == 2
+    assert "frozen" in capsys.readouterr().out

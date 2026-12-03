@@ -275,3 +275,50 @@ def test_checkout_dirs():
     from scanner.evaluation.v2_tools import _checkout_dirs
 
     assert _checkout_dirs(["a/b/c.py", "a/b/d.py", "x.py", "z/y.go"]) == ["a/b", "z"]
+
+
+# ---------------------------------------------------------------- vulnerable side of fix pairs
+def _pair_cache(tmp_path: Path) -> tuple[Path, list[Source]]:
+    cache = tmp_path / "pc"
+    old = [f"line{i} = {i}" for i in range(1, 101)]
+    old[49] = 'cur.execute("SELECT * FROM t WHERE n=" + name)'
+    new = list(old)
+    new[49] = 'cur.execute("SELECT * FROM t WHERE n=?", (name,))'
+    new.insert(10, "# a harmless comment added far from the fix")
+    for sid, lines in (("acme-1-vuln", old), ("acme-1-fix", new)):
+        d = cache / sid / "pkg"
+        d.mkdir(parents=True)
+        (d / "db.py").write_text("\n".join(lines), encoding="utf-8")
+    mk = lambda sid: Source(sid, "https://github.com/a/b", SHA, "MIT", "dev", True, ("pkg/db.py",))   # noqa: E731
+    return cache, [mk("acme-1-vuln"), mk("acme-1-fix")]
+
+
+def test_fix_regions_point_at_what_the_fix_changed(tmp_path):
+    from scanner.evaluation.v2_tools import fix_regions
+
+    cache, _ = _pair_cache(tmp_path)
+    regions = fix_regions(cache / "acme-1-vuln/pkg/db.py", cache / "acme-1-fix/pkg/db.py", window=15, max_windows=2)
+    assert len(regions) == 2
+    assert any(r["vuln"][0] <= 50 <= r["vuln"][1] for r in regions)          # the changed query line
+    assert all(r["vuln"][1] - r["vuln"][0] + 1 == 15 for r in regions)
+
+
+def test_pair_pool_has_only_the_vulnerable_side(tmp_path):
+    from scanner.evaluation.v2_tools import pair_locations
+
+    cache, sources = _pair_cache(tmp_path)
+    extra, meta = pair_locations(cache, sources)
+    assert extra and all(e["source"] == "acme-1-vuln" for e in extra)
+    assert all(m["fixed_source"] == "acme-1-fix" and m["fixed"] for m in meta)
+    pool, origin = build_pool(cache, ["acme-1-vuln"], [], extra=extra, unflagged_per_source=2, window=15, seed=1)
+    assert pool and {loc["source"] for loc in pool} == {"acme-1-vuln"}
+    assert "acme-1-fix" not in json.dumps(pool)                            # nothing from the fixed side
+    assert {"independent", "sampled"} >= set(origin.values())
+    assert not any("origin" in loc or "advisory" in loc for loc in pool)
+
+
+def test_unpaired_sources_are_skipped(tmp_path):
+    from scanner.evaluation.v2_tools import pair_locations
+
+    cache, sources = _pair_cache(tmp_path)
+    assert pair_locations(cache, sources[:1]) == ([], [])                   # a vuln source with no fix partner

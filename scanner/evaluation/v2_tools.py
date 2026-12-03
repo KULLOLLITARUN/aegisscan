@@ -305,6 +305,88 @@ def _parse_caps(items: Iterable[str]) -> dict[str, int]:
     return caps
 
 
+def _read_lines(path: Path) -> list[str]:
+    return path.read_text(encoding="utf-8", errors="replace").splitlines()
+
+
+def fix_regions(vuln_file: Path, fixed_file: Path, *, window: int = 15, max_windows: int = 2) -> list[dict]:
+    """Windows on the vulnerable file around what the fix changed, with the matching fixed-side lines.
+
+    Returns up to *max_windows* of ``{"vuln": (start, end), "fixed": (start, end)}``, largest change first.
+    Only the vulnerable side goes to reviewers; the fixed side is kept so a later, separate batch can
+    review it. The regions come from a line diff, so they show where the fix touched, nothing more.
+    """
+    import difflib
+
+    old, new = _read_lines(vuln_file), _read_lines(fixed_file)
+    hunks = [op for op in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes() if op[0] != "equal"]
+    hunks.sort(key=lambda op: -((op[2] - op[1]) + (op[4] - op[3])))
+    out: list[dict] = []
+    for _, i1, i2, j1, j2 in hunks:
+        v = _window(i1 + 1, max(i1 + 1, i2), window, len(old))
+        f = _window(j1 + 1, max(j1 + 1, j2), window, len(new))
+        if any(_overlap(v, o["vuln"]) for o in out):
+            continue
+        out.append({"vuln": v, "fixed": f})
+        if len(out) >= max_windows:
+            break
+    return out
+
+
+def pair_locations(cache: Path, sources: Sequence[Source], *, window: int = 15) -> tuple[list[dict], list[dict]]:
+    """(extra, meta) for the vulnerable sides of the manifest's pairs.
+
+    ``extra`` feeds ``build_pool``; ``meta`` records advisory, pair and the fixed-side lines for later.
+    """
+    by_id = {s.id: s for s in sources}
+    extra: list[dict] = []
+    meta: list[dict] = []
+    for s in sources:
+        if not s.id.endswith("-vuln"):
+            continue
+        fixed = by_id.get(s.id[: -len("-vuln")] + "-fix")
+        if fixed is None:
+            continue
+        for rel in s.files:
+            vf, ff = cache / s.id / rel, cache / fixed.id / rel
+            if not (vf.is_file() and ff.is_file()):
+                continue
+            for r in fix_regions(vf, ff, window=window):
+                extra.append({"source": s.id, "file": rel, "line_start": r["vuln"][0], "line_end": r["vuln"][1]})
+                meta.append({"source": s.id, "fixed_source": fixed.id, "file": rel, "vuln": list(r["vuln"]),
+                             "fixed": list(r["fixed"])})
+    return extra, meta
+
+
+def main_pairs(argv: Sequence[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="Build a review pool from the vulnerable side of the fix pairs.")
+    p.add_argument("--manifest", type=Path, default=V2_DIR / "MANIFEST.toml")
+    p.add_argument("--cache", type=Path, default=V2_DIR / ".cache")
+    p.add_argument("--out", type=Path, default=V2_DIR / "annotation")
+    p.add_argument("--unflagged", type=int, default=2, help="random unflagged windows per vulnerable source")
+    p.add_argument("--cap", type=int, default=6,
+                   help="most scanner-flagged plus sampled windows kept per source (the fix-region windows are never dropped)")
+    p.add_argument("--window", type=int, default=15)
+    p.add_argument("--seed", type=int, default=0)
+    a = p.parse_args(argv)
+    sources = load_manifest(a.manifest)
+    extra, meta = pair_locations(a.cache, sources, window=a.window)
+    vuln_ids = sorted({e["source"] for e in extra})
+    hits: list[Hit] = []
+    for sid in vuln_ids:
+        hits += scan_to_hits(a.cache, sid, static_only=True)
+    hits = [h for h in hits if Path(h.file).suffix.lower() in _CODE_EXTS]   # code only: lockfile findings are a different task
+    pool, origin = build_pool(a.cache, vuln_ids, hits, extra=extra, unflagged_per_source=a.unflagged,
+                              window=a.window, seed=a.seed, caps=dict.fromkeys(vuln_ids, a.cap))
+    a.out.mkdir(parents=True, exist_ok=True)
+    (a.out / "pool_pairs.json").write_text(json.dumps(pool, indent=1), encoding="utf-8")
+    (a.out / "origin_pairs.json").write_text(json.dumps(origin, indent=1), encoding="utf-8")
+    (a.out / "pairs_meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    print(f"Wrote {len(pool)} locations to {a.out / 'pool_pairs.json'}; origins and fixed-side lines are in "
+          f"origin_pairs.json and pairs_meta.json (do not open them until labels are frozen).")
+    return 0
+
+
 def main_sheet(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Build the blinded review pool (pool.json) and origin.json.")
     p.add_argument("--cache", type=Path, default=V2_DIR / ".cache")

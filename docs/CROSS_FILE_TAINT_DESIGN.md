@@ -74,3 +74,21 @@ Settled:
 
 Still open, and only the owner can settle it:
 4. **Who records the cross-file yes/no in step 0.** It must be a person, ideally not only the scanner's author. Step 0 does not start until this is named.
+
+## 10. Tool vetting (2026-12-03)
+
+Checked from GitHub and PyPI metadata plus one web search. Licence, activity and reputation only. No code was read, nothing was installed, and nothing is added to the scanner.
+
+| Tool | Licence | Maintenance | Verdict |
+|---|---|---|---|
+| Joern (joernio/joern) | Apache-2.0, confirmed on the official repo | Created 2019, pushed 2026-12-03, near-daily releases, about 95 contributors, no published security advisories | Passes. Candidate engine for section 4, in place of a hand-written tracker |
+| govulncheck (golang/vuln) | BSD-3-Clause | Go team project, 30 contributors | Passes, Go only |
+| ca9 (Python reachability) | MPL-2.0 | Created 2026-02, 3 contributors, 11 stars | Fails for now: too young and too few reviewers |
+| DepReach (Python reachability) | MIT on GitHub, none on PyPI | Created 2025, 1 contributor, 1 star | Fails for now: single-person project |
+
+Notes on Joern:
+- A single web search found no Joern-specific incident or malicious release. That does not rule one out.
+- Releases are very frequent, so pin a version and a checksum.
+- It needs a Java runtime and is a heavy install, which matters for run mode 2 (any folder).
+- It parses Python and JavaScript, matching the first targets.
+- Using Joern does not change section 6: it is scored as its own row against frozen human labels, and the stop condition in 6.6 still applies.

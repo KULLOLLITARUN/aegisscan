@@ -1,4 +1,4 @@
-# Sources for aegis-human-ui
+# Sources for human-ui
 
 Research done 2026-12-04. The skill text is our own synthesis. No text was copied from the projects below, and none of them was installed. They were read only, through a web-fetch tool, and treated as untrusted content.
 
@@ -14,7 +14,7 @@ Research done 2026-12-04. The skill text is our own synthesis. No text was copie
 
 - They are community opinion. None came with an independent test showing that its rules make an interface read as human-made. One project's marketing claims exactly that, and it is a vendor assertion.
 - Star counts differ between pages about the same project, so popularity figures were not used.
-- Impeccable can install itself, run a local CLI, and has telemetry on by default (its README says so). We do not install or run it. Installing any of these would need our own vetting first (read every file, pin a commit), the same way as the other skills listed in `.claude/skills/SOURCES.md`.
+- Impeccable can install itself, run a local CLI, and has telemetry on by default (its README says so). This skill does not install or run it. Installing any of these would need your own vetting first: read every file and pin a commit.
 - Only ui-taste has measured design values, and those are for one landing page of one product. Other numbers in the sources are their authors' rules of thumb.
 
 ## Other background read

@@ -7,7 +7,7 @@ import { parseNotes, isDownweighted } from '../src/lib/notes.js'
 import { findingKey, triageKey, diffResults } from '../src/lib/findingKey.js'
 import { scoreStatus, formatScore } from '../src/lib/score.js'
 import { parseTs } from '../src/lib/time.js'
-import { normPath, relPath } from '../src/lib/paths.js'
+import { normPath, relPath, shortenTarget } from '../src/lib/paths.js'
 import { scoreLabel, verdictSentence, startHint, previousScan, scoreDelta } from '../src/lib/verdict.js'
 
 const f = (over = {}) => ({
@@ -90,6 +90,16 @@ test('parseTs reads SQLite UTC timestamps as UTC and leaves zoned ones alone', (
   assert.equal(parseTs('2026-11-24T18:44:02+05:30').toISOString(), '2026-11-24T13:14:02.000Z')
   assert.equal(parseTs('not a date'), null)
   assert.equal(parseTs(null), null)
+})
+
+test('shortenTarget drops the scan folder from log lines', () => {
+  const t = 'D:\\proj\\my-app'
+  assert.equal(shortenTarget('Gitleaks: 0 secrets found in D:\\proj\\my-app', t), 'Gitleaks: 0 secrets found in my-app')
+  assert.equal(shortenTarget('Bandit: 3 findings in d:/PROJ/my-app/src/a.py', t), 'Bandit: 3 findings in src/a.py')
+  assert.equal(shortenTarget('nothing to shorten', t), 'nothing to shorten')
+  assert.equal(shortenTarget('x in C:\\other', t), 'x in C:\\other')
+  assert.equal(shortenTarget('in a', 'a'), 'in a')
+  assert.equal(shortenTarget('v1.2 (a+b) in D:\\p(1)\\x', 'D:\\p(1)\\x'), 'v1.2 (a+b) in x')
 })
 
 test('normPath and relPath', () => {

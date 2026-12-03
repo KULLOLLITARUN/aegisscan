@@ -150,7 +150,7 @@ export default function Evidence({ finding, result, scanning }) {
             ))}
           </Code>
         ) : isReference ? (
-          <p><a href={String(finding.suggested_fix).trim()} target="_blank" rel="noopener noreferrer">{String(finding.suggested_fix).trim()}</a></p>
+          <p className="ag-ref"><a href={String(finding.suggested_fix).trim()} target="_blank" rel="noopener noreferrer">{String(finding.suggested_fix).trim()}</a></p>
         ) : finding.suggested_fix ? (
           <Code>
             {String(finding.suggested_fix).replace(/\r\n/g, '\n').split('\n').map((l, i) => (

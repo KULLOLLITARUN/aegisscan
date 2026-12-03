@@ -55,6 +55,8 @@ export default function Verdict({ result, scanning, error, history, historyStatu
   const { diff } = useScan()
   if (scanning) return <div className="ag-score"><Live steps={steps} liveSec={liveSec} /></div>
 
+  // "No change since last scan" already says it, so the new/fixed line is only shown when it adds something.
+  const noScoreChange = result ? scoreDelta(result.security_score, previousScan(history, result)?.security_score) === 0 : false
   const has = result && result.security_score != null
   const sec = has ? result.security_score : null
   const opt = result?.optimization_score
@@ -80,7 +82,7 @@ export default function Verdict({ result, scanning, error, history, historyStatu
       </p>
       {result && !error && startHint(result.findings) && <p className="ag-start">{startHint(result.findings)}</p>}
       {result && !error && <DeltaLine result={result} history={history} historyStatus={historyStatus} />}
-      {result && !error && diff && (
+      {result && !error && diff && !(noScoreChange && diff.newIds.size === 0 && diff.fixed.length === 0) && (
         <span className="ag-delta ag-mono ag-newfixed">
           <b>{diff.newIds.size}</b> new, <b>{diff.fixed.length}</b> fixed since the previous scan
         </span>

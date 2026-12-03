@@ -36,6 +36,9 @@ load_dotenv()
 
 log = logging.getLogger(__name__)
 
+# The dashboard serves its own fonts; not every platform's mime table knows this type.
+mimetypes.add_type("font/woff2", ".woff2")
+
 # React Vite build output; the source lives in <repo root>/ui and builds into this package
 _DIST_DIR = Path(__file__).parent / "dist"
 _INDEX_HTML = _DIST_DIR / "index.html"
@@ -102,8 +105,8 @@ def _csp_for_html(body: bytes) -> str:
     return "; ".join([
         "default-src 'self'",
         f"script-src {script_src}",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "font-src 'self' https://fonts.gstatic.com",
+        "style-src 'self' 'unsafe-inline'",
+        "font-src 'self'",
         "img-src 'self' data:",
         "connect-src 'self'",
         "object-src 'none'",

@@ -20,8 +20,13 @@ export default function ScanPage() {
   const steps = useMemo(() => (scanning ? liveSteps(recording.events) : []), [scanning, recording.events])
   const trackRef = useRef(null)
 
-  // Show the live activity while a scan runs; the queue is empty until it finishes.
-  useEffect(() => { if (scanning) setTab('activity') }, [scanning])
+  // Show the live activity while a scan runs (the queue is empty until it finishes), then go to the findings.
+  const wasScanning = useRef(false)
+  useEffect(() => {
+    if (scanning) setTab('activity')
+    else if (wasScanning.current && scanResult && !scanError) setTab('queue')
+    wasScanning.current = scanning
+  }, [scanning, scanResult, scanError])
 
   const scene = useMemo(() => buildScene(scanResult), [scanResult])
   // While scanning, the floor is the real file list the scanner streams, not the (still empty) result.

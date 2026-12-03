@@ -65,9 +65,12 @@ A bounded, summary-based analysis, built on tree-sitter parse trees. Nothing fro
 | 3 | Evaluation on frozen labels (section 6) | stop condition in 6.6 |
 | 4 | JavaScript/TypeScript, same checks | as phase 3 |
 
-## 9. Open questions for the owner
+## 9. Decisions (2026-12-03)
 
-1. Is the one-third threshold in section 2 acceptable, or should a different cut-off be chosen now, before any result is seen?
-2. Python and JS/TS first, or should another language lead because of the pairs you care about?
-3. Is a full-repo fetch of about 8 pairs acceptable (disk and time)?
-4. Who labels the cross-file yes/no in step 0? It has to be a person, ideally not only the scanner's author.
+Settled:
+1. **Threshold:** one third, fixed now before any result. With only about 8 pairs a result of 2 or 3 crossings is close to a coin flip, so the report states the count and does not over-read it.
+2. **Languages:** Python and JavaScript/TypeScript first.
+3. **Full-repo fetch** of about 8 pairs: accepted (read-only clones).
+
+Still open, and only the owner can settle it:
+4. **Who records the cross-file yes/no in step 0.** It must be a person, ideally not only the scanner's author. Step 0 does not start until this is named.

@@ -63,9 +63,13 @@ No pairs are listed here. The earlier source file left them out on purpose, and 
 6. **Freeze**, and commit the frozen bundle. Git history must show the freeze **before** any scan of these sources. That is a spec checklist item.
 7. **Scan once.** Record the result, and the count of uses, in `BASELINE.md`, bad numbers included.
 
-## 5. Decisions for the owner
+## 5. Decisions (2026-12-03)
 
-1. Which candidates from section 1 to take, and whether to add a C# source and a mature JavaScript or TypeScript project.
-2. Who labels this set. It must be a person, and ideally two, with at least one who did not write the scanner.
-3. Whether to accept Go and PHP being "too few to judge", or to widen those sources.
-4. Whether to check WebGoat's LICENSE file by hand now.
+Settled:
+1. **Candidates:** take juice-shop, a seeded BenchmarkJava sample, psf/requests and gin. Add WebGoat once its LICENSE file has been read by hand. Take go-test-bench and mutillidae only if they hold enough code. Skip railsgoat and WebGoat.NET.
+3. **Go and PHP:** accept "too few to judge". Do not pad them with weak labels.
+4. **WebGoat LICENSE:** read it by hand before pinning.
+
+Still open, and only the owner can settle it:
+2. **Who labels this set.** It must be a person, ideally two, with at least one who did not write the scanner.
+5. **C# source and a mature JavaScript or TypeScript project** (the gaps in section 1): to be found and licence-checked, or reported as not covered.

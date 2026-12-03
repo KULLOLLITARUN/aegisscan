@@ -76,10 +76,18 @@ def _display_title(f: Finding) -> str:
     return title
 
 
+_BARE_URL = re.compile(r"https?://[^\s<>\"']+")
+
+
+def _is_reference(text: str) -> bool:
+    """A suggested fix that is only a web address (Bandit's documentation link) is a reference, not a fix."""
+    return bool(_BARE_URL.fullmatch(text.strip()))
+
+
 def _link_or_text(text: str) -> str:
     """A bare http(s) address becomes a link; anything else is shown as text."""
     value = text.strip()
-    if re.fullmatch(r"https?://[^\s<>\"']+", value):
+    if _is_reference(value):
         return f'<a href="{_e(value)}" target="_blank" rel="noopener noreferrer">{_e(value)}</a>'
     return _e(value)
 
@@ -124,7 +132,8 @@ def _finding_row(f: Finding, idx: int, root: Path | None = None) -> str:
         reason = f" {_e(f.triage_reason)}" if f.triage_reason else ""
         body.append(_section("AI triage (advisory)", f"<div><b>{_e(label)}.</b>{reason}</div>"))
     if f.suggested_fix:
-        body.append(_section("Suggested fix", f"<div>{_link_or_text(f.suggested_fix)}</div>"))
+        heading = "Reference (documentation, not a fix)" if _is_reference(f.suggested_fix) else "Suggested fix"
+        body.append(_section(heading, f"<div>{_link_or_text(f.suggested_fix)}</div>"))
     if f.fix_patch:
         patch_id = f"patch-{idx}"
         body.append(

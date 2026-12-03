@@ -80,6 +80,11 @@ def test_only_a_plain_web_address_becomes_a_link(tmp_path):
     assert "<a href=" not in bad.split('class="lbl">Suggested fix')[1]
 
 
+def test_a_documentation_link_is_not_called_a_fix():
+    ok = _finding_row(_f(suggested_fix="https://bandit.readthedocs.io/en/1.9.4/x.html"), 0)
+    assert "Reference (documentation, not a fix)" in ok and "Suggested fix" not in ok
+
+
 def test_a_generic_tool_title_is_replaced_by_its_message():
     f = _f(title="Blacklist", explanation="Standard pseudo-random generators are not suitable. More text here.")
     assert _display_title(f) == "Standard pseudo-random generators are not suitable."

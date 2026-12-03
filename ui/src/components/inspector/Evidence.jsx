@@ -65,7 +65,9 @@ export default function Evidence({ finding, result, scanning }) {
     })
     .filter((l, i, a) => !(embedded && l.text.trim() === '' && i === a.length - 1))
   const diff = finding.fix_patch ? parseDiff(finding.fix_patch) : null
-  const fixText = finding.fix_patch || finding.suggested_fix || ''
+  // A suggested fix that is only a web address (Bandit's documentation link) is a reference, not a fix.
+  const isReference = !finding.fix_patch && /^https?:\/\/[^\s<>"']+$/.test(String(finding.suggested_fix ?? '').trim())
+  const fixText = isReference ? '' : finding.fix_patch || finding.suggested_fix || ''
 
   const copy = async () => {
     try {
@@ -131,7 +133,7 @@ export default function Evidence({ finding, result, scanning }) {
         ) : <p>No code snippet was captured for this finding.</p>}
       </div>
       <div>
-        <div className="ag-sub-h">Suggested fix</div>
+        <div className="ag-sub-h">{isReference ? 'Reference (documentation, not a fix)' : 'Suggested fix'}</div>
         {finding.fix_patch && (
           <p className="ag-muted" style={finding.patch_applies === false ? { color: 'var(--sev-high)' } : undefined}>
             {patchLabel(finding.patch_source, finding.patch_applies)}
@@ -147,6 +149,8 @@ export default function Evidence({ finding, result, scanning }) {
               </span>
             ))}
           </Code>
+        ) : isReference ? (
+          <p><a href={String(finding.suggested_fix).trim()} target="_blank" rel="noopener noreferrer">{String(finding.suggested_fix).trim()}</a></p>
         ) : finding.suggested_fix ? (
           <Code>
             {String(finding.suggested_fix).replace(/\r\n/g, '\n').split('\n').map((l, i) => (

@@ -102,7 +102,7 @@ export default function Timeline({ tl, playback, trackRef, scanning, liveSec, ha
                   </div>
                 )
               }) : (
-                <div className="ag-seg-bar" style={{ left: 0, width: '100%' }}>Scan, no phase detail reported</div>
+                <div className="ag-seg-bar" style={{ left: 0, width: '100%' }}>This scan did not record per-phase timings</div>
               )}
               {tl.markers.map((m, i) => (
                 <i key={i} className={`ag-marker${m.level === 'err' ? ' err' : ''}`} style={{ left: `${(m.t / (total || 1)) * 100}%` }} title={`${f1(m.t)} s ${m.message}`} />

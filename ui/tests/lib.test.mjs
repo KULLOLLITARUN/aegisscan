@@ -8,7 +8,7 @@ import { findingKey, triageKey, diffResults } from '../src/lib/findingKey.js'
 import { scoreStatus, formatScore } from '../src/lib/score.js'
 import { parseTs } from '../src/lib/time.js'
 import { normPath, relPath } from '../src/lib/paths.js'
-import { scoreLabel, verdictSentence, previousScan, scoreDelta } from '../src/lib/verdict.js'
+import { scoreLabel, verdictSentence, startHint, previousScan, scoreDelta } from '../src/lib/verdict.js'
 
 const f = (over = {}) => ({
   id: Math.random().toString(36).slice(2),
@@ -100,6 +100,16 @@ test('normPath and relPath', () => {
 })
 
 // ---- verdict ----
+test('startHint names the worst finding and its file', () => {
+  const hi = f({ severity: 'high', issue_type: 'Command Injection', file_path: 'C:\\proj\\ingest.py' })
+  const cr = f({ severity: 'critical', issue_type: 'SQL Injection', file_path: '/a/db.py' })
+  assert.equal(startHint([hi, cr]), 'Start with SQL Injection in db.py.')
+  assert.equal(startHint([hi]), 'Start with Command Injection in ingest.py.')
+  assert.equal(startHint([f({ severity: 'medium', issue_type: 'X', file_path: 'a.py' })]), null)
+  assert.equal(startHint([f({ severity: 'high', issue_type: '', file_path: 'a.py' })]), null)
+  assert.equal(startHint([]), null)
+})
+
 test('verdictSentence and previousScan', () => {
   assert.equal(verdictSentence([]), 'No findings in this scan.')
   assert.equal(verdictSentence([f({ severity: 'critical' }), f({ severity: 'high' }), f({ severity: 'high' })]), '1 critical and 2 high issues need fixing first.')

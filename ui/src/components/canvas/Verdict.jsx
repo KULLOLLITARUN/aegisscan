@@ -1,4 +1,4 @@
-import { scoreLabel, verdictSentence, previousScan, scoreDelta } from '../../lib/verdict'
+import { scoreLabel, verdictSentence, startHint, previousScan, scoreDelta } from '../../lib/verdict'
 import { scoreStatus, statusVar } from '../../lib/score'
 import ScoreNumber from '../ScoreNumber'
 import { useScan } from '../../context/ScanContext'
@@ -78,6 +78,7 @@ export default function Verdict({ result, scanning, error, history, historyStatu
       <p className="ag-verdict">
         {error ? 'The scan did not finish.' : result ? verdictSentence(result.findings) : 'Run a scan to see a verdict.'}
       </p>
+      {result && !error && startHint(result.findings) && <p className="ag-start">{startHint(result.findings)}</p>}
       {result && !error && <DeltaLine result={result} history={history} historyStatus={historyStatus} />}
       {result && !error && diff && (
         <span className="ag-delta ag-mono ag-newfixed">

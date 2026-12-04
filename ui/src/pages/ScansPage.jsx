@@ -17,6 +17,7 @@ const short = (p) => norm(p).split('/').slice(-2).join('/')
 function summary(status, rows, targets) {
   if (status === 'loading') return 'Loading scan history'
   if (status === 'error') return 'Scan history could not be loaded'
+  if (rows === 0) return 'Every finished scan will be listed here.'
   const s = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
   return `${s(rows, 'scan')} of ${s(targets, 'target')}, newest first. Click a scan to open it.`
 }

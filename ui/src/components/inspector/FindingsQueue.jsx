@@ -76,8 +76,10 @@ export default function FindingsQueue({ result, scanning, error, selectedId, onS
   if (!findings.length) {
     return (
       <div className="ag-state">
-        <h3>No findings in this scan</h3>
-        <p>Nothing was reported in {result.files_analyzed} analysed {result.files_analyzed === 1 ? 'file' : 'files'}. A deep scan sends every chunk to the LLM pass.</p>
+        <h3>{result.files_analyzed === 0 ? 'No files were analysed' : 'No findings in this scan'}</h3>
+        <p>{result.files_analyzed === 0
+          ? 'Check that the folder holds supported source files.'
+          : `Nothing was reported in ${result.files_analyzed} analysed ${result.files_analyzed === 1 ? 'file' : 'files'}. A deep scan sends every chunk to the LLM pass.`}</p>
       </div>
     )
   }

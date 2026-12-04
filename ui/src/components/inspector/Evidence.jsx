@@ -5,7 +5,7 @@ import { parseNotes } from '../../lib/notes'
 import { useToast } from '../../context/ToastContext'
 import { useScan } from '../../context/ScanContext'
 import FindingFlags from '../findings/FindingFlags'
-import { relPath } from '../../lib/paths'
+import { relPath, baseName } from '../../lib/paths'
 import { highlight, parseDiff } from './highlight.jsx'
 
 /** Mark a finding a false positive or an accepted risk (local mode), or reopen it. */
@@ -89,7 +89,7 @@ export default function Evidence({ finding, result, scanning }) {
       <h3>{finding.issue_type}<FindingFlags finding={finding} /></h3>
       <div className="ag-facts">
         <div>Confidence<b>{Math.round((finding.confidence ?? 0) * 100)}%</b></div>
-        <div>Location<b>{loc}</b></div>
+        <div>Location<b title={loc}>{baseName(relPath(finding.file_path, result?.target_path))}:{finding.line_start}</b></div>
         <div>Source<b>{sourceLabel(finding.rule_source)}</b></div>
         {(finding.cwe?.length > 0 || finding.owasp?.length > 0) && (
           <div className="ag-fact-wide">Weakness

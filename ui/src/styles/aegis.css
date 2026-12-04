@@ -276,7 +276,7 @@ select.ag-input { padding-right: var(--space-md); }
   .ag-rail { grid-row: 3; flex-direction: row; border-right: 0; border-top: var(--rule-hair) solid var(--line); overflow-x: auto; }
   .ag-rail a { flex: 1; min-width: 64px; }
   .ag-canvas { grid-row: 2; }
-  .ag-stage { min-height: 810px; display: flex; flex-direction: column; }
+  .ag-stage { min-height: 850px; display: flex; flex-direction: column; }
   .ag-scene { left: 50%; top: calc(100% - 230px); }
   .ag-score { position: relative; left: auto; top: auto; width: auto; padding: var(--space-md); background: var(--paper); }
   .ag-viewctl { top: auto; bottom: var(--space-md); }

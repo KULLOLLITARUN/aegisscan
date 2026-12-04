@@ -63,24 +63,26 @@ export default function Verdict({ result, scanning, error, history, historyStatu
 
   return (
     <div className="ag-score">
-      <div className="ag-label">Security score</div>
-      <div className="ag-hero" aria-label={has ? `Security score ${nf.format(sec)} out of 100, ${scoreLabel(sec)}` : 'No score yet'}>
-        {has ? <ScoreNumber key={result.scan_id} value={sec} /> : '--'}
-        <small>/ 100</small>
-      </div>
-      {has && (
-        <span className="ag-status-chip" aria-hidden="true">
-          <i className="ag-dot" style={{ '--c': statusVar(scoreStatus(sec)) }} />{scoreLabel(sec)}
-        </span>
-      )}
-      <div className="ag-ruler" aria-hidden="true">
-        {has && <i key={result.scan_id} style={{ '--v': Math.min(1, Math.max(0, sec / 100)), '--c': statusVar(scoreStatus(sec)) }} />}
-      </div>
-      <div className="ag-ruler-labels ag-mono" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
       <p className="ag-verdict">
         {error ? 'The scan did not finish.' : result ? verdictSentence(result.findings) : 'Run a scan to see a verdict.'}
       </p>
       {result && !error && startHint(result.findings) && <p className="ag-start">{startHint(result.findings)}</p>}
+      <div className="ag-scorerow">
+        <span className="ag-label">Security score</span>
+        <div className="ag-hero ag-hero-sm" aria-label={has ? `Security score ${nf.format(sec)} out of 100, ${scoreLabel(sec)}` : 'No score yet'}>
+          {has ? <ScoreNumber key={result.scan_id} value={sec} /> : '--'}
+          <small>/ 100</small>
+          {has && (
+            <span className="ag-status-chip" aria-hidden="true">
+              <i className="ag-dot" style={{ '--c': statusVar(scoreStatus(sec)) }} />{scoreLabel(sec)}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="ag-ruler" aria-hidden="true">
+        {has && <i key={result.scan_id} style={{ '--v': Math.min(1, Math.max(0, sec / 100)), '--c': statusVar(scoreStatus(sec)) }} />}
+      </div>
+      <div className="ag-ruler-labels ag-mono" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
       {result && !error && <DeltaLine result={result} history={history} historyStatus={historyStatus} />}
       {result && !error && diff && !(noScoreChange && diff.newIds.size === 0 && diff.fixed.length === 0) && (
         <span className="ag-delta ag-mono ag-newfixed">
@@ -88,7 +90,7 @@ export default function Verdict({ result, scanning, error, history, historyStatu
         </span>
       )}
       <div className="ag-opt">
-        <span className="ag-label">Optimization</span>
+        <span className="ag-label" title="Counts only performance findings, such as slow patterns. 100 means none were found.">Performance score</span>
         <span />
         <span>
           <span className="ag-num">{opt != null ? nf.format(opt) : '--'}</span>{' '}

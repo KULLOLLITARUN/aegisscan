@@ -92,7 +92,7 @@ export default function Evidence({ finding, result, scanning }) {
         <div>Location<b>{loc}</b></div>
         <div>Source<b>{sourceLabel(finding.rule_source)}</b></div>
         {(finding.cwe?.length > 0 || finding.owasp?.length > 0) && (
-          <div>Weakness
+          <div className="ag-fact-wide">Weakness
             <b>
               {finding.cwe.map((c, i) => (
                 <span key={c}>

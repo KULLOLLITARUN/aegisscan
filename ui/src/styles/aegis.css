@@ -303,8 +303,11 @@ select.ag-input { padding-right: var(--space-md); }
 .ag-table .ag-loc { white-space: nowrap; font-size: var(--text-xs); }
 .ag-table td:nth-last-child(2) { white-space: nowrap; }  /* source: "Secret scan" stays on one line */
 .ag-table .ag-sevline { white-space: nowrap; }
-.ag-link { background: none; border: 0; padding: 0; text-align: left; font-weight: 500; color: var(--ink); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
-.ag-link:hover { text-decoration-color: var(--accent); }
+.ag-link { background: none; border: 0; padding: 0; text-align: left; font-weight: 500; color: var(--ink); cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
+.ag-link:hover, .ag-link:focus-visible { text-decoration-color: var(--accent); }
+.ag-tag-current { margin-left: var(--space-sm); font-size: var(--text-xs); color: var(--muted); }
+.ag-filehead { display: flex; justify-content: space-between; padding: var(--space-xs) var(--space-md); font-size: var(--text-xs); color: var(--muted); border-bottom: var(--rule-hair) solid var(--line); }
+.ag-pickhint { margin: 0; padding-top: var(--space-sm); }
 .ag-pager { display: flex; align-items: center; justify-content: center; gap: var(--space-md); font-size: var(--text-sm); }
 .ag-split { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
 .ag-filelist { border: var(--rule-hair) solid var(--line); background: var(--paper-2); max-height: 70dvh; overflow: auto; }

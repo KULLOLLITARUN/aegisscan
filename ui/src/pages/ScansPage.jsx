@@ -39,10 +39,10 @@ function Severities({ row }) {
     <span className="ag-sevmini">
       <span className="ag-num">{row.total_findings}</span>
       {parts.map(([s, n]) => (
-        <span key={s} className="ag-sevmini-part" title={`${n} ${SEVERITY_LABEL[s]}`}>
+        <span key={s} className="ag-sevmini-part">
           <i className={`ag-sq s-${s}`} aria-hidden="true" />
           <span className="ag-num">{n}</span>
-          <span className="visually-hidden">{SEVERITY_LABEL[s]}</span>
+          <span>{SEVERITY_LABEL[s].toLowerCase()}</span>
         </span>
       ))}
     </span>
@@ -50,7 +50,7 @@ function Severities({ row }) {
 }
 
 export default function ScansPage() {
-  const { history, fetchHistory, historyStatus, openScan } = useScan()
+  const { history, fetchHistory, historyStatus, openScan, scanResult } = useScan()
   const { toast } = useToast()
   const navigate = useNavigate()
   useEffect(() => { fetchHistory() }, [fetchHistory])
@@ -141,6 +141,7 @@ export default function ScansPage() {
                         title={h.has_result ? 'Open this scan' : 'Details not kept'}>
                         {h.ts ? when.format(h.ts) : '--'}
                       </button>
+                      {h.scan_id === scanResult?.scan_id && <span className="ag-tag-current">Open on Scan page</span>}
                     </td>
                     {target === '*' && <td className="ag-mono ag-loc" title={h.target_path}>{short(h.target_path)}</td>}
                     <td><Severities row={h} /></td>

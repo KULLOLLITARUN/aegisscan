@@ -41,6 +41,7 @@ export default function FilesPage() {
 
       <div className="ag-split">
         <nav className="ag-filelist" aria-label="Files with findings">
+          <div className="ag-filehead" aria-hidden="true"><span>File</span><span>Findings</span></div>
           <ul>
             {files.map(([path, fs]) => {
               const s = topSeverity(fs)
@@ -56,7 +57,7 @@ export default function FilesPage() {
                     <i className={`ag-sq s-${s}`} />
                     <span className="visually-hidden">Worst severity {SEVERITY_LABEL[s]}, </span>
                     <span className="ag-mono ag-filename">{baseName(path)}</span>
-                    <span className="ag-num">{fs.length}</span>
+                    <span className="ag-num">{fs.length}<span className="visually-hidden"> {fs.length === 1 ? 'finding' : 'findings'}</span></span>
                   </button>
                 </li>
               )
@@ -66,10 +67,7 @@ export default function FilesPage() {
 
         <section aria-label="Findings in the selected file">
           {!selectedFile ? (
-            <div className="ag-state">
-              <h3>Select a file</h3>
-              <p>Pick a file to list the findings in it.</p>
-            </div>
+            <p className="ag-muted ag-pickhint">Pick a file on the left to list the findings in it.</p>
           ) : (
             <>
               <p className="ag-mono ag-pathline">{selectedFile}</p>

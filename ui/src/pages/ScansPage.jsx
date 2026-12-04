@@ -128,7 +128,7 @@ export default function ScansPage() {
                   {target === '*' && <th scope="col">Target</th>}
                   <th scope="col">Findings</th>
                   <th scope="col">Security score</th>
-                  <th scope="col">Optimization</th>
+                  <th scope="col">Performance</th>
                   <th scope="col" className="ag-right">Files</th>
                   <th scope="col" className="ag-right">Duration</th>
                 </tr>

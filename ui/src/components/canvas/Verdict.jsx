@@ -90,13 +90,14 @@ export default function Verdict({ result, scanning, error, history, historyStatu
         </span>
       )}
       <div className="ag-opt">
-        <span className="ag-label" title="Counts only performance findings, such as slow patterns. 100 means none were found.">Performance score</span>
+        <span className="ag-label">Performance score</span>
         <span />
         <span>
           <span className="ag-num">{opt != null ? nf.format(opt) : '--'}</span>{' '}
           <span className="ag-muted" style={{ fontSize: 'var(--text-sm)' }}>{scoreLabel(opt)}</span>
         </span>
       </div>
+      <p className="ag-optnote">Counts performance findings only, such as slow patterns. 100 means none were found.</p>
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { SEVERITIES, SEVERITY_LABEL, normSeverity, normCategory, CATEGORY_LABEL, sourceLabel } from '../../constants'
 import Count from '../Count'
-import { relPath } from '../../lib/paths'
+import { relPath, shortRel } from '../../lib/paths'
 import { sortFindings } from '../../lib/scene'
 import ScanErrorBody from '../findings/ScanErrorBody'
 import NoteBadges from '../findings/NoteBadges'
@@ -139,7 +139,7 @@ export default function FindingsQueue({ result, scanning, error, selectedId, onS
                   <span>
                     <span className="ag-issue">{f.issue_type}<FindingFlags finding={f} /></span>
                     <span className="ag-sub">
-                      <span className="ag-mono ag-loc">{relPath(f.file_path, result.target_path)}:{f.line_start}</span>
+                      <span className="ag-mono ag-loc" title={`${relPath(f.file_path, result.target_path)}:${f.line_start}`}>{shortRel(relPath(f.file_path, result.target_path))}:{f.line_start}</span>
                       <span>{sourceLabel(f.rule_source)}</span>
                       <NoteBadges explanation={f.explanation} compact />
                     </span>

@@ -33,3 +33,11 @@ export function baseName(p) {
   const parts = String(p).split('/')
   return parts[parts.length - 1] || p
 }
+
+/** A long relative path shortened to its last two parts for list rows; the full value belongs in a title. */
+export function shortRel(p, max = 40) {
+  const s = String(p ?? '')
+  if (s.length <= max) return s
+  const parts = s.split('/')
+  return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : s
+}

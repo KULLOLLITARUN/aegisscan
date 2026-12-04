@@ -7,7 +7,7 @@ import { parseNotes, isDownweighted } from '../src/lib/notes.js'
 import { findingKey, triageKey, diffResults } from '../src/lib/findingKey.js'
 import { scoreStatus, formatScore } from '../src/lib/score.js'
 import { parseTs } from '../src/lib/time.js'
-import { normPath, relPath, shortenTarget } from '../src/lib/paths.js'
+import { normPath, relPath, shortRel, shortenTarget } from '../src/lib/paths.js'
 import { scoreLabel, verdictSentence, startHint, previousScan, scoreDelta } from '../src/lib/verdict.js'
 
 const f = (over = {}) => ({
@@ -107,6 +107,12 @@ test('normPath and relPath', () => {
   assert.equal(normPath('/'), '/')
   assert.equal(relPath('C:\\A\\b\\c.py', 'c:/a'), 'b/c.py')
   assert.equal(relPath('/elsewhere/x.py', '/a'), '/elsewhere/x.py')
+})
+
+test('shortRel keeps short paths and trims long ones to the last two parts', () => {
+  assert.equal(shortRel('a/b.py'), 'a/b.py')
+  assert.equal(shortRel('one/two/three/four/five/six/seven/eight_nine.py'), '…/seven/eight_nine.py')
+  assert.equal(shortRel('averyveryveryverylongsinglefilenamewithnoslashes_at_all_really.py'), 'averyveryveryverylongsinglefilenamewithnoslashes_at_all_really.py')
 })
 
 // ---- verdict ----

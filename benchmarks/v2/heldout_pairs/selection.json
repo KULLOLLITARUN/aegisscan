@@ -1,0 +1,1830 @@
+{
+ "kept": [
+  {
+   "ghsa": "GHSA-vwxw-jrg6-9jxv",
+   "ecosystem": "Go",
+   "published": "2026-06-29",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "googleapis",
+   "repo": "mcp-toolbox",
+   "fix": "80a66021205e032a424fff87b3dc6d92da58aa77",
+   "summary": "MCP Toolbox HTTP tool path parameters allow traversal to unintended endpoints",
+   "parent": "54853e227fd7567303234d9c45cb338924d78195",
+   "files": [
+    "internal/tools/http/http.go"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-jm48-m3rr-9hgg",
+   "ecosystem": "Go",
+   "published": "2026-08-24",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-20",
+    "CWE-73"
+   ],
+   "owner": "MHSanaei",
+   "repo": "3x-ui",
+   "fix": "80e168787ed608e83a065033ee94c8bfc3025ce7",
+   "summary": "3X-UI Vulnerable to Authenticated Arbitrary File Write via Database Import and Xray Log Path Manipulation",
+   "parent": "3af1afc53b78b56ada131437f399e69060a22a2f",
+   "files": [
+    "internal/web/service/xray.go"
+   ],
+   "license": "AGPL-3.0",
+   "redistributable": false
+  },
+  {
+   "ghsa": "GHSA-56wq-x3wv-3ff4",
+   "ecosystem": "Go",
+   "published": "2026-08-28",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "seaweedfs",
+   "repo": "seaweedfs",
+   "fix": "b44cf51fe931bd75aa4d37ae766bea90d7f85ccd",
+   "summary": "SeaweedFS: Path traversal in the S3 gateway X-Amz-Copy-Source header allows cross-bucket object read",
+   "parent": "4f8af455bf954a5d5f07b8f74d1a1b7d8f60fa53",
+   "files": [
+    "weed/s3api/s3api_copy_validation.go",
+    "weed/s3api/s3api_object_handlers_copy.go"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-5wgp-vjxm-3x2r",
+   "ecosystem": "Go",
+   "published": "2025-05-29",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-89"
+   ],
+   "owner": "navidrome",
+   "repo": "navidrome",
+   "fix": "b19d5f0d3e079639904cac95735228f445c798b6",
+   "summary": "Navidrome allows SQL Injection via role parameter",
+   "parent": "175964b17a8bdd092e59b91d99cd81b61506b837",
+   "files": [
+    "persistence/artist_repository.go"
+   ],
+   "license": "AGPL-3.0",
+   "redistributable": false
+  },
+  {
+   "ghsa": "GHSA-vr5f-w35q-98jp",
+   "ecosystem": "Go",
+   "published": "2026-09-18",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "perses",
+   "repo": "perses",
+   "fix": "75e5471040ccb5674ea8d25c2aa16c80ccb70b2a",
+   "summary": "Perses's unvalidated project parameter enables filesystem path traversal",
+   "parent": "ae51c3b6dda160d48696a2974cc485f79a0f73ab",
+   "files": [
+    "internal/api/toolbox/list.go"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-33cr-m232-xqch",
+   "ecosystem": "Go",
+   "published": "2025-03-11",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-502"
+   ],
+   "owner": "cosmos",
+   "repo": "ibc-go",
+   "fix": "59987d52d959dc5876ffd4f307c9b33a52a43748",
+   "summary": "cheqd-node affected by Non-deterministic JSON Unmarshalling of IBC Acknowledgement",
+   "parent": "91dda01659676dfc15339a196b0750b6c808af93",
+   "files": [
+    "modules/apps/transfer/ibc_module.go"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-vj7w-3m8c-6vpx",
+   "ecosystem": "Go",
+   "published": "2025-02-07",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-78"
+   ],
+   "owner": "drakkan",
+   "repo": "sftpgo",
+   "fix": "b347ab6051f6c501da205c09315fe99cd1fa3ba1",
+   "summary": "SFTPGo has insufficient sanitization of user provided rsync command",
+   "parent": "4611d05d7fa1a7effa1d04e0d4eaec36ab4fb5a6",
+   "files": [
+    "internal/sftpd/ssh_cmd.go"
+   ],
+   "license": "AGPL-3.0",
+   "redistributable": false
+  },
+  {
+   "ghsa": "GHSA-48v2-6jcm-fc99",
+   "ecosystem": "Go",
+   "published": "2026-11-03",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "mtzanidakis",
+   "repo": "praktor",
+   "fix": "c3731eeda01c0b3ec1dbd13cccd5a147c3182141",
+   "summary": "praktor: Path traversal in Telegram file uploads allows writing outside the agent workspace uploads/ directory (stored i",
+   "parent": "3902d29e22d8baa9e9932f9f88c2b7e3a8a3c225",
+   "files": [
+    "internal/container/manager.go",
+    "internal/telegram/bot.go"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-5g94-c2wx-8pxw",
+   "ecosystem": "Go",
+   "published": "2026-02-03",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22",
+    "CWE-23"
+   ],
+   "owner": "chainguard-dev",
+   "repo": "apko",
+   "fix": "d8b7887a968a527791b3c591ae83928cb49a9f14",
+   "summary": "apko has a path traversal in apko dirFS which allows filesystem writes outside base",
+   "parent": "22f7ae8fa3aad3185c43926275986d37e508c96e",
+   "files": [
+    "pkg/apk/fs/rwosfs.go"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-qxx2-7h4c-83f4",
+   "ecosystem": "Go",
+   "published": "2026-02-03",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "chainguard-dev",
+   "repo": "melange",
+   "fix": "6e243d0d46699f837d7c392397a694d2bcc7612b",
+   "summary": "melange QEMU runner could write files outside workspace directory",
+   "parent": "e51ca30cfb63178f5a86997d23d3fff0359fa6c8",
+   "files": [
+    "pkg/build/build.go"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-8mc6-xjpr-h98x",
+   "ecosystem": "Go",
+   "published": "2026-05-07",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-918"
+   ],
+   "owner": "lin-snow",
+   "repo": "Ech0",
+   "fix": "091d26d2d942df6df9f520328d2f9cf2592bbefc",
+   "summary": "Ech0 has Server-Side Request Forgery (SSRF) via Connect Handler fetchPeerConnectInfo",
+   "parent": "cecc2c19b590df85d79ea98457faa143130cd620",
+   "files": [
+    "internal/service/connect/connect.go"
+   ],
+   "license": "AGPL-3.0",
+   "redistributable": false
+  },
+  {
+   "ghsa": "GHSA-526j-mv3p-f4vv",
+   "ecosystem": "Go",
+   "published": "2025-07-24",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-89"
+   ],
+   "owner": "lf-edge",
+   "repo": "ekuiper",
+   "fix": "72c4918744934deebf04e324ae66933ec089ebd3",
+   "summary": "eKuiper API endpoints handling SQL queries with user-controlled table names. ",
+   "parent": "a1e08fd357ff2517dd96d18539caadfb9d283091",
+   "files": [
+    "internal/pkg/store/sql/sqlTs.go"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-f7cq-gvh6-qr25",
+   "ecosystem": "Go",
+   "published": "2026-03-16",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "ctfer-io",
+   "repo": "monitoring",
+   "fix": "269dba165aa42210352628c0db6756f3b8fd3c8a",
+   "summary": "Monitoring is vulnerable to Archive Slip due to missing checks in sanitization",
+   "parent": "5404a11863b32b14ee5c62d1215352ab519d4edb",
+   "files": [
+    "pkg/extract/extract.go"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-3fvx-xrxq-8jvv",
+   "ecosystem": "Go",
+   "published": "2026-03-06",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-918"
+   ],
+   "owner": "charmbracelet",
+   "repo": "soft-serve",
+   "fix": "3ef660098ab37a7950457da8ecc25b516e37ce4e",
+   "summary": "soft-serve vulnerable to SSRF via unvalidated LFS endpoint in repo import",
+   "parent": "19bc6279738fa88b2605c3948c835b649ac93c75",
+   "files": [
+    "pkg/ssrf/ssrf.go"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-8rxv-jg7p-wvg3",
+   "ecosystem": "Go",
+   "published": "2026-08-06",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22",
+    "CWE-288"
+   ],
+   "owner": "traefik",
+   "repo": "traefik",
+   "fix": "759515bec1b9f628b21ea8968ef63da853be5e29",
+   "summary": "Traefik: Kubernetes Ingress NGINX RewriteTarget Path Traversal Allows Route-Level Authentication Bypass",
+   "parent": "304bdfe14d0377a394bf69de4c2139a242dc721a",
+   "files": [
+    "pkg/middlewares/ingressnginx/rewritetarget/rewrite_target.go",
+    "pkg/middlewares/ingressnginx/snippet/action.go"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-h8cj-hpmg-636v",
+   "ecosystem": "Maven",
+   "published": "2026-04-29",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-89"
+   ],
+   "owner": "appsmithorg",
+   "repo": "appsmith",
+   "fix": "c8023ba4b3b54204ff3309c9e5c33664ad15ba32",
+   "summary": "appsmith has SQL Injection in FilterDataService via Unsafe DROP TABLE Execution",
+   "parent": "b142de499faa31b8391bc8dba40daa9519ebac1e",
+   "files": [
+    "app/server/appsmith-interfaces/src/main/java/com/appsmith/external/services/ce/FilterDataServiceCE.java"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-cjm2-j6cm-6p6m",
+   "ecosystem": "Maven",
+   "published": "2026-04-02",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-601"
+   ],
+   "owner": "keycloak",
+   "repo": "keycloak",
+   "fix": "35a71b00bc856ac402711130f60190d3a24795e7",
+   "summary": "Keycloak: Redirect URI validation bypass via ..;/ path traversal in OIDC auth endpoint",
+   "parent": "049ad529e4d3ceb5c9acb089ed32b9d26834a5cf",
+   "files": [
+    "services/src/main/java/org/keycloak/protocol/oidc/utils/RedirectUtils.java"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-p72g-pv48-7w9x",
+   "ecosystem": "Maven",
+   "published": "2025-08-20",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-611"
+   ],
+   "owner": "apache",
+   "repo": "tika",
+   "fix": "2b52257304f4d3cde2b8463657380bdb936d9ef2",
+   "summary": "Apache Tika XXE Vulnerability via Crafted XFA File Inside a PDF",
+   "parent": "fccd0a8e49f112e9d2ce4e52bcda4e42219bec9a",
+   "files": [
+    "tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/main/java/org/apache/tika/parser/odf/OpenDocumentParser.java"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-pc63-qcmh-9cmg",
+   "ecosystem": "Maven",
+   "published": "2026-08-27",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "spring-projects",
+   "repo": "spring-framework",
+   "fix": "692dbc9160de3b5de50ccedeee014716d0cedb7b",
+   "summary": "Spring Framework Improper Path Limitation in XsltView",
+   "parent": "8647e90bc7b2da9b299566296f2b253a6fd9c128",
+   "files": [
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/view/xslt/XsltView.java"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-7cj7-rcw6-p68v",
+   "ecosystem": "Maven",
+   "published": "2026-03-27",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-89",
+    "CWE-943"
+   ],
+   "owner": "spring-projects",
+   "repo": "spring-ai",
+   "fix": "3a46c7dd00e4adc17a132b9438149bde94da244f",
+   "summary": "Spring AI has a Cypher Injection vulnerability in\u00a0Neo4jVectorFilterExpressionConverter",
+   "parent": "7275cbab28d525cfadd9c6180e20d7a530877bc0",
+   "files": [
+    "vector-stores/spring-ai-neo4j-store/src/main/java/org/springframework/ai/vectorstore/neo4j/filter/Neo4jVectorFilterExpressionConverter.java"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-5458-7hh9-v7p4",
+   "ecosystem": "Maven",
+   "published": "2026-03-25",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22",
+    "CWE-23"
+   ],
+   "owner": "pf4j",
+   "repo": "pf4j",
+   "fix": "20c2f80089d1ea779e22c2de5f109a0bce4e1b14",
+   "summary": "pf4j is vulnerable to Path Traversal or Zip Slip attack through improper handling of zip entry names ",
+   "parent": "2ed63d16c4610779eb36f54c2e2df572a94ea2b7",
+   "files": [
+    "pf4j/src/main/java/module-info.java",
+    "pf4j/src/main/java/org/pf4j/util/Unzip.java"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-5vvx-3h34-f3gj",
+   "ecosystem": "Maven",
+   "published": "2026-09-22",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-611"
+   ],
+   "owner": "joniles",
+   "repo": "mpxj",
+   "fix": "6e8288bc4d1cd62842af298004dc74fe66fb0805",
+   "summary": "MPXJ: XXE Vulnerability in MerlinReader",
+   "parent": "c68a658b148020017afce76de1923350fd712267",
+   "files": [
+    "src/main/java/org/mpxj/common/UnmarshalHelper.java",
+    "src/main/java/org/mpxj/merlin/MerlinReader.java"
+   ],
+   "license": "LGPL",
+   "redistributable": false
+  },
+  {
+   "ghsa": "GHSA-xrpq-4g9w-qrwj",
+   "ecosystem": "Maven",
+   "published": "2025-05-14",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-79"
+   ],
+   "owner": "jenkinsci",
+   "repo": "cloudbees-jenkins-advisor-plugin",
+   "fix": "4b456b3110d1504d7dce8e7fca84c4e8793650e6",
+   "summary": "Jenkins Health Advisor by CloudBees Plugin Vulnerable to Cross-Site Scripting",
+   "parent": "4a0914b416ad664bb3b9b07505d0d657b0d32d31",
+   "files": [
+    "src/main/java/com/cloudbees/jenkins/plugins/advisor/BundleUpload.java"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-932v-x9x2-vq29",
+   "ecosystem": "Maven",
+   "published": "2025-11-26",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-89"
+   ],
+   "owner": "apache",
+   "repo": "hive",
+   "fix": "c18d0df2702130cf5d0f050e516eb8999aa56301",
+   "summary": "Hive Metastore Server is vulnerable to SQL Injection",
+   "parent": "770e70c98360ac0b029db46675e0dc5cd0e9040c",
+   "files": [
+    "standalone-metastore/metastore-server/src/main/java/org/apache/hadoop/hive/metastore/MetaStoreDirectSql.java"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-f5cx-h789-j959",
+   "ecosystem": "Maven",
+   "published": "2025-06-19",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-502"
+   ],
+   "owner": "powsybl",
+   "repo": "powsybl-core",
+   "fix": "8ed16ce41683c4aef5f6aa1dd5ae8642aa5ed2bd",
+   "summary": "PowSyBl Core allows deserialization of untrusted SparseMatrix data",
+   "parent": "d8398f689a5ccd505bd62eee2bd6670a29133110",
+   "files": [
+    "math/src/main/java/com/powsybl/math/matrix/SparseMatrix.java"
+   ],
+   "license": "MPL-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-jcrp-x7w3-ffmg",
+   "ecosystem": "Maven",
+   "published": "2025-01-29",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-22",
+    "CWE-36"
+   ],
+   "owner": "deepjavalibrary",
+   "repo": "djl",
+   "fix": "7415cc5f72aae69ea9716a5e4f709af03a77a619",
+   "summary": "Deep Java Library path traversal issue",
+   "parent": "503289a69c581e2373e12cff78ea2adc03a8d86f",
+   "files": [
+    "api/src/main/java/ai/djl/util/TarUtils.java",
+    "api/src/main/java/ai/djl/util/ZipUtils.java"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-3p24-9x7v-7789",
+   "ecosystem": "Maven",
+   "published": "2026-04-13",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-116",
+    "CWE-78"
+   ],
+   "owner": "NationalSecurityAgency",
+   "repo": "emissary",
+   "fix": "1faf33f2494c0128f250d7d2e8f2da99bbd32ae8",
+   "summary": "Emissary has an OS Command Injection via Unvalidated IN_FILE_ENDING / OUT_FILE_ENDING in Executrix",
+   "parent": "082b263a19532454b24dfbed1605311854ea778f",
+   "files": [
+    "src/main/java/emissary/util/shell/Executrix.java"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-5476-xc4j-rqcv",
+   "ecosystem": "Maven",
+   "published": "2026-02-25",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-502",
+    "CWE-94"
+   ],
+   "owner": "swaldman",
+   "repo": "c3p0",
+   "fix": "e14cbd8166e423e2e9a9d6f08b2add3433492d6e",
+   "summary": "c3p0 vulnerable to Remote Code Execution via unsafe deserialization of userOverridesAsString property",
+   "parent": "50a28b14e22c97fda0a77bbcaa675502c2c3ed66",
+   "files": [
+    "src/com/mchange/v2/c3p0/cfg/C3P0Config.java",
+    "src/com/mchange/v2/c3p0/impl/C3P0ImplUtils.java"
+   ],
+   "license": "LGPL",
+   "redistributable": false
+  },
+  {
+   "ghsa": "GHSA-g358-g2pq-c46j",
+   "ecosystem": "Maven",
+   "published": "2025-08-08",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-502"
+   ],
+   "owner": "apache",
+   "repo": "incubator-seata",
+   "fix": "d2a18aef82c08535e4134642070c39d98654f0f6",
+   "summary": "Apache Seata: Deserialization of untrusted Data in Apache Seata Server",
+   "parent": "db734185210958e4e0e41a0ca1fc037917ab5b58",
+   "files": [
+    "serializer/seata-serializer-fury/src/main/java/org/apache/seata/serializer/fury/FurySerializerFactory.java"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-2mpf-m756-hxjm",
+   "ecosystem": "Maven",
+   "published": "2026-06-11",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-611"
+   ],
+   "owner": "spring-projects",
+   "repo": "spring-ws",
+   "fix": "eb8d66c0995d1e1dd5bfcfb657c8c9de21266d97",
+   "summary": "Spring Web Services: Jaxp13 XPath XXE via StreamSource and SAXSource",
+   "parent": "5051fae1a836c4d7fa12dedebdca23494764e421",
+   "files": [
+    "spring-xml/src/main/java/org/springframework/xml/xpath/Jaxp13XPathTemplate.java"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-289f-fq7w-6q2w",
+   "ecosystem": "Packagist",
+   "published": "2026-05-06",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-89"
+   ],
+   "owner": "thorsten",
+   "repo": "phpMyFAQ",
+   "fix": "b9f25109fddb38eee19987183798638d07943f92",
+   "summary": "phpMyFAQ has unauthenticated SQL injection via User-Agent header in BuiltinCaptcha",
+   "parent": "826df204f3c275fe8407377ecefde7c3ba82c539",
+   "files": [
+    "phpmyfaq/src/phpMyFAQ/Setup/EnvironmentConfigurator.php",
+    "phpmyfaq/src/phpMyFAQ/Setup/InMemoryHtaccessFile.php"
+   ],
+   "license": "MPL-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-w4rc-p66m-x6qq",
+   "ecosystem": "Packagist",
+   "published": "2026-05-06",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-20",
+    "CWE-73"
+   ],
+   "owner": "getgrav",
+   "repo": "grav-plugin-form",
+   "fix": "48bacc4187e1cff815000e526d5ca2878484867f",
+   "summary": "Grav Form Plugin has an Anonymous Page Content Overwrite via Form File Upload filename Override",
+   "parent": "2032e77857e4fd1662357a9411b490c6c725da43",
+   "files": [
+    "classes/Form.php"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-95m2-chm4-mq7m",
+   "ecosystem": "Packagist",
+   "published": "2025-01-07",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-79"
+   ],
+   "owner": "textile",
+   "repo": "php-textile",
+   "fix": "ab18ae9703bee8b15f1b9d889d40e1881728bae6",
+   "summary": "PHP-Textile has persistent XSS vulnerability in image link handling",
+   "parent": "576475168926f5f4458d139e7d18f561b9b3bf46",
+   "files": [
+    "src/Netcarver/Textile/Parser.php"
+   ],
+   "license": "BSD",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-2fmj-p74r-3wjm",
+   "ecosystem": "Packagist",
+   "published": "2026-06-26",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-502"
+   ],
+   "owner": "pontedilana",
+   "repo": "php-weasyprint",
+   "fix": "d1aa487722b5a3cab9b222b85fdb5608a5a550c3",
+   "summary": "PhpWeasyPrint vulnerable to PHAR deserialization via output filename (CVE-2023-28115 case-insensitive bypass)",
+   "parent": "6d328ffd3bcb800c7c2e8a594b1bff0c099c9391",
+   "files": [
+    "src/AbstractGenerator.php"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-p85q-mww9-gwqf",
+   "ecosystem": "Packagist",
+   "published": "2025-07-03",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-79"
+   ],
+   "owner": "StarCitizenTools",
+   "repo": "mediawiki-extensions-ShortDescription",
+   "fix": "bc4fdbaeb1dff127fb6d08c0d385b64aa128c8f8",
+   "summary": "Citizen Short Description stored XSS vulnerability through wikitext",
+   "parent": "e84c25f8c8cb1af953a8dd92fa0efee6c90fabc4",
+   "files": [
+    "modules/ext.shortDescription.js"
+   ],
+   "license": "AGPL-3.0",
+   "redistributable": false
+  },
+  {
+   "ghsa": "GHSA-2jqj-5qv2-xvcg",
+   "ecosystem": "Packagist",
+   "published": "2025-04-10",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-611"
+   ],
+   "owner": "ezsystems",
+   "repo": "ezplatform-richtext",
+   "fix": "5ba2a82cc3aa6235ecfe87278e20c1451d9df913",
+   "summary": "ezsystems/ezplatform-richtext allows access to external entities in XML",
+   "parent": "acb0fa0a1dd29f2e3df41f4f7ad5b49c32ba1851",
+   "files": [
+    "src/lib/RichText/XMLSanitizer.php",
+    "src/lib/eZ/RichText/DOMDocumentFactory.php"
+   ],
+   "license": "LGPL",
+   "redistributable": false
+  },
+  {
+   "ghsa": "GHSA-59xm-4m8c-g3xj",
+   "ecosystem": "Packagist",
+   "published": "2026-08-18",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "mineadmin",
+   "repo": "MineAdmin",
+   "fix": "ca41902a2a5422676227e5088f4cc1dec06044f1",
+   "summary": "MineAdmin Vulnerable to Path Traversal via Unsanitized identifier in Plugin Install/Uninstall",
+   "parent": "ac0dcad616c5d304c249d1db4a6675f65cf736dc",
+   "files": [
+    "plugin/mine-admin/app-store/src/Controller/IndexController.php",
+    "plugin/mine-admin/app-store/src/Service/Service.php"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-64rr-pp78-62ww",
+   "ecosystem": "Packagist",
+   "published": "2026-05-15",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-79"
+   ],
+   "owner": "nukeviet",
+   "repo": "nukeviet",
+   "fix": "2a0860fbe22e2f6a3b90f802bf80b25e18699611",
+   "summary": "NukeViet CMS: Stored Cross-Site Scripting (XSS) via insufficient server-side input sanitization in Request class",
+   "parent": "7b0c1ad0f941731bb5e61ab533512e15877f2791",
+   "files": [
+    "vendor/vinades/nukeviet/Core/Request.php"
+   ],
+   "license": "LGPL",
+   "redistributable": false
+  },
+  {
+   "ghsa": "GHSA-55wf-5m3q-6jjf",
+   "ecosystem": "Packagist",
+   "published": "2026-04-29",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-79"
+   ],
+   "owner": "Icinga",
+   "repo": "ipl-web",
+   "fix": "f387e92504d7a03bb857d1aee9b7410e06dd065d",
+   "summary": "ipl/web is vulnerable to reflected XSS by malformed search requests",
+   "parent": "b0fa6ea09f7269b7616e0ae6c9ec50035679bb23",
+   "files": [
+    "src/Compat/CompatController.php"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-q4ph-8x8g-95f8",
+   "ecosystem": "Packagist",
+   "published": "2026-05-04",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-94"
+   ],
+   "owner": "AzuraCast",
+   "repo": "AzuraCast",
+   "fix": "d6b8422fc2c36269df9d1adec89dfbba58828915",
+   "summary": "AzuraCast Vulnerable to Liquidsoap Code Injection via Incomplete cleanUpString-to-toRawString Migration in Remote Relay ",
+   "parent": "ba92dc3f0ea15a9c0ba0f4557d99a9a26004108f",
+   "files": [
+    "backend/src/Radio/Backend/Liquidsoap/ConfigWriter.php"
+   ],
+   "license": "AGPL-3.0",
+   "redistributable": false
+  },
+  {
+   "ghsa": "GHSA-j8g6-5gqc-mq36",
+   "ecosystem": "Packagist",
+   "published": "2025-12-09",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-94"
+   ],
+   "owner": "neuron-core",
+   "repo": "neuron-ai",
+   "fix": "72735d0ea133266cf2f5d5d195d41e9dd865289a",
+   "summary": "Neuron MySQLSelectTool \u201cread-only\u201d bypass via `SELECT ... INTO OUTFILE` (file write \u2192 potential RCE)",
+   "parent": "74a19aa0a94cbe982cf28fb1452d45ddca7a76c1",
+   "files": [
+    "src/Tools/Toolkits/MySQL/MySQLSelectTool.php"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-f8fg-pg57-v4j8",
+   "ecosystem": "Packagist",
+   "published": "2026-09-01",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-79",
+    "CWE-86"
+   ],
+   "owner": "thephpleague",
+   "repo": "commonmark",
+   "fix": "dfcdf4554c16aa37c15e3a5ee3243ee26147c239",
+   "summary": "league/commonmark XSS: `on*` event-handler filter in `AttributesExtension` bypassed with a U+000C form feed",
+   "parent": "f966b17a27c1c7cf132c6c2dfe7465accd4472fe",
+   "files": [
+    "src/Extension/Attributes/Util/AttributesHelper.php"
+   ],
+   "license": "BSD",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-cmfh-mpmf-fmq4",
+   "ecosystem": "Packagist",
+   "published": "2026-03-23",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-79"
+   ],
+   "owner": "opensource-workshop",
+   "repo": "connect-cms",
+   "fix": "c04dc40f814eff891915752ef1ec00ba6612441c",
+   "summary": "Connect-CMS has DOM-based Cross-Site Scripting (XSS) in the Cabinet Plugin List View",
+   "parent": "ca841dafa9d728fa8a920c529f3a1e4486ac91a4",
+   "files": [
+    "resources/views/plugins/user/cabinets/default/index.blade.php"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-hq25-vp56-qr86",
+   "ecosystem": "Packagist",
+   "published": "2025-07-29",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-89"
+   ],
+   "owner": "bacula-web",
+   "repo": "bacula-web",
+   "fix": "ad5d94809f17994a61496ecfec9cd3a16ac14a5f",
+   "summary": "Bacula-web SQL Injection Vulnerability",
+   "parent": "329c2317e3b553403e6bb6a3a0f1e4ef9e7bd709",
+   "files": [
+    "application/Table/JobFileTable.php"
+   ],
+   "license": "GPL-2.0",
+   "redistributable": false
+  },
+  {
+   "ghsa": "GHSA-r6hr-vr92-vv28",
+   "ecosystem": "Packagist",
+   "published": "2026-09-29",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-95"
+   ],
+   "owner": "PHPCSStandards",
+   "repo": "PHPCSUtils",
+   "fix": "9f596b50ea4498ea57b8cb341e920233b044debf",
+   "summary": "PHPCSUtils: Remote code execution via eval() in AbstractArrayDeclarationSniff::getActualArrayKey()",
+   "parent": "90dab1d1f0ef44873d20e281ad4ea2334e1bb6a7",
+   "files": [
+    "PHPCSUtils/AbstractSniffs/AbstractArrayDeclarationSniff.php"
+   ],
+   "license": "LGPL",
+   "redistributable": false
+  },
+  {
+   "ghsa": "GHSA-4894-xqv6-vrfq",
+   "ecosystem": "PyPI",
+   "published": "2026-02-24",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "mindsdb",
+   "repo": "mindsdb",
+   "fix": "87a44bdb2b97f963e18f10a068e1a1e2690505ef",
+   "summary": "MindsDB: Path Traversal in /api/files Leading to Remote Code Execution",
+   "parent": "fcd79515315447ec0abd5d01203ebc62ca45dd9b",
+   "files": [
+    "mindsdb/api/http/namespaces/file.py",
+    "mindsdb/api/http/namespaces/handlers.py"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-2vh9-42vm-xmv2",
+   "ecosystem": "PyPI",
+   "published": "2026-09-18",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-502"
+   ],
+   "owner": "InternLM",
+   "repo": "lmdeploy",
+   "fix": "f05b4ad8bf2e2d84101a1d63b3c44fadd99223b2",
+   "summary": "LMDeploy has Remote Code Execution\u00a0by Pickle Deserialization via handle_zmq_recv in lmdeploy/lmdeploy/pytorch/disagg/con",
+   "parent": "eb94bd8cb4155eb055e2404d8304a7af089a6099",
+   "files": [
+    "lmdeploy/pytorch/disagg/conn/engine_conn.py"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-6v92-r5mx-h5fx",
+   "ecosystem": "PyPI",
+   "published": "2025-07-27",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-94"
+   ],
+   "owner": "huggingface",
+   "repo": "smolagents",
+   "fix": "33a942e62b6fbf6a35d41f1c735bda2d64c163d0",
+   "summary": "smolagents has Sandbox Escape Vulnerability in the local_python_executor.py Module",
+   "parent": "41b1d7fd3034f386f9d1e64d082a16956bded0e8",
+   "files": [
+    "src/smolagents/local_python_executor.py"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-v3mh-27qj-w836",
+   "ecosystem": "PyPI",
+   "published": "2026-07-06",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "apache",
+   "repo": "airflow",
+   "fix": "0385bae70553223677753047b3e779d8b86b15c4",
+   "summary": "Apache Airflow Google provider allows path traversal through GCS object names",
+   "parent": "f3037c173f61ecc3fbcbe53b57131738760d8a38",
+   "files": [
+    "providers/google/src/airflow/providers/google/cloud/transfers/gcs_to_sftp.py"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-h4mw-j7qp-8mwm",
+   "ecosystem": "PyPI",
+   "published": "2026-10-16",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-20",
+    "CWE-78",
+    "CWE-88"
+   ],
+   "owner": "anthropics",
+   "repo": "claude-agent-sdk-python",
+   "fix": "347a1cb88d7652199399db1b7f914e0a459a6662",
+   "summary": "Claude Agent SDK: Argument Injection via resume Option Allows Arbitrary Command Execution",
+   "parent": "af69c0125eb48978631c671d877d0a3c246d210d",
+   "files": [
+    "src/claude_agent_sdk/_internal/transport/subprocess_cli.py"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-2hmp-5wqg-f24h",
+   "ecosystem": "PyPI",
+   "published": "2025-03-10",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-77",
+    "CWE-94"
+   ],
+   "owner": "mljar",
+   "repo": "plotai",
+   "fix": "bdcfb13484f0b85703a4c1ddfd71cb21840e7fde",
+   "summary": "PlotAI eval vulnerability",
+   "parent": "7a95b06812af120141c84f6bc28551ac5586f9b9",
+   "files": [
+    "plotai/code/executor.py"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-65mp-fq8v-56jr",
+   "ecosystem": "PyPI",
+   "published": "2026-02-25",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-1336",
+    "CWE-22"
+   ],
+   "owner": "jugmac00",
+   "repo": "flask-reuploaded",
+   "fix": "d64c6b2f71cb73734fc38baa0e3e156926361288",
+   "summary": "Flask-Reuploaded vulnerable to Remote Code Execution via Server-Side Template Injection",
+   "parent": "9e813e919c4f8d9ef17c7fe8ecc0c2efa8fee118",
+   "files": [
+    "src/flask_uploads/flask_uploads.py"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-9v7f-9g4p-ffgj",
+   "ecosystem": "PyPI",
+   "published": "2026-09-29",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-200",
+    "CWE-345",
+    "CWE-918"
+   ],
+   "owner": "jpadilla",
+   "repo": "pyjwt",
+   "fix": "0a795b8e1f6ef08f634aa7086fc41cc6d5ce3e56",
+   "summary": "PyJWT: PyJWKClient follows redirects when fetching JWKS",
+   "parent": "f91ed44dd65baaf457f4b3353ed35e98a753934c",
+   "files": [
+    "jwt/jwks_client.py"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-25g8-2mcf-fcx9",
+   "ecosystem": "PyPI",
+   "published": "2026-03-04",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "dgtlmoon",
+   "repo": "changedetection.io",
+   "fix": "1d7d812eb0faab37042246e2fbce04f29bb1b3aa",
+   "summary": "changedetection.io has Zip Slip vulnerability in the backup restore functionality",
+   "parent": "524393a1fbdd43dd02fe725eb4483c3e427f3705",
+   "files": [
+    "changedetectionio/blueprint/backups/__init__.py",
+    "changedetectionio/blueprint/backups/restore.py"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-hxp3-63hc-5366",
+   "ecosystem": "PyPI",
+   "published": "2025-12-09",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "zauberzeug",
+   "repo": "nicegui",
+   "fix": "a1b89e2a24e1911a40389ace2153a37f4eea92a9",
+   "summary": "NiceGUI has a path traversal in app.add_media_files() allows arbitrary file read",
+   "parent": "a8fd25b7d5e23afb1952d0f60a1940e18b5f1ca8",
+   "files": [
+    "nicegui/app/app.py"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-h47f-gmjp-m7rr",
+   "ecosystem": "PyPI",
+   "published": "2026-08-12",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-184",
+    "CWE-918"
+   ],
+   "owner": "oscal-compass",
+   "repo": "compliance-trestle",
+   "fix": "d107cd16efe8eb15d46be3c1d97f1ec73d32447c",
+   "summary": "compliance-trestle has an URLSecurityValidator SSRF allowlist bypass via IPv4-mapped IPv6 and 0.0.0.0",
+   "parent": "e92bde95d24ac9cec46618c031d7cb9c19b3e833",
+   "files": [
+    "trestle/core/remote/security.py"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-h7ww-273w-6cm8",
+   "ecosystem": "PyPI",
+   "published": "2026-10-23",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "lepture",
+   "repo": "mistune",
+   "fix": "1bef343ade163fc3bb95572b15be720084cdb993",
+   "summary": "Mistune: Path Traversal and XSS in Include directive",
+   "parent": "c7101fcbb6e8790e8e39157c5ca2238fc6dd6cbc",
+   "files": [
+    "src/mistune/directives/include.py"
+   ],
+   "license": "BSD",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-2pc9-4j83-qjmr",
+   "ecosystem": "PyPI",
+   "published": "2026-01-21",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-94"
+   ],
+   "owner": "vllm-project",
+   "repo": "vllm",
+   "fix": "78d13ea9de4b1ce5e4d8a5af9738fea71fb024e5",
+   "summary": "vLLM affected by RCE via auto_map dynamic module loading during model initialization",
+   "parent": "a307ac073432d3f224c58a54d363fa93f6a659f4",
+   "files": [
+    "vllm/model_executor/models/registry.py",
+    "vllm/transformers_utils/dynamic_module.py"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-7587-9684-52r6",
+   "ecosystem": "PyPI",
+   "published": "2026-10-22",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-89"
+   ],
+   "owner": "mem0ai",
+   "repo": "mem0",
+   "fix": "a2ffca32660537b7b304305f36774ae2a13452cb",
+   "summary": "mem0ai Databricks vector store vulnerable to SQL injection",
+   "parent": "3a9fcdbec25febac83cdad423cce619a10ca0e69",
+   "files": [
+    "mem0/vector_stores/databricks.py"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-5gfj-64gh-mgmw",
+   "ecosystem": "PyPI",
+   "published": "2026-04-08",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "Josh-XT",
+   "repo": "AGiXT",
+   "fix": "2079ea5a88fa671a921bf0b5eba887a5a1b73d5f",
+   "summary": "AGiXT Vulnerable to Path Traversal in safe_join()",
+   "parent": "872f519fcc75eb574d717ea10ca91fc089718ffe",
+   "files": [
+    "agixt/extensions/essential_abilities.py"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-hqjg-pww4-pcgq",
+   "ecosystem": "npm",
+   "published": "2026-03-13",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "google",
+   "repo": "clasp",
+   "fix": "ba6bd666fe74de54950122b5d92ecf1dcc02a9d3",
+   "summary": "@google/clasp vulnerable to unsafe path traversal cloning or pulling a malicious script",
+   "parent": "56f0e6274c2daa2c0928d44fe50c517b188c11f5",
+   "files": [
+    "src/core/files.ts"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-hpqf-m68j-2pfx",
+   "ecosystem": "npm",
+   "published": "2025-04-07",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-1321"
+   ],
+   "owner": "rrainn",
+   "repo": "js-object-utilities",
+   "fix": "05ca694207270b7de275767f3fc93a2a643692a7",
+   "summary": "js-object-utilities Vulnerable to Prototype Pollution",
+   "parent": "8408f3dec26026fe33c8b93e25c7034e9414033b",
+   "files": [
+    "lib/set.ts"
+   ],
+   "license": "Unlicense",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-rxjr-6c9q-h67x",
+   "ecosystem": "npm",
+   "published": "2026-08-19",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "logto-io",
+   "repo": "logto",
+   "fix": "5686815955534f803d3d50738259efd0f741e62c",
+   "summary": "logto-tunnel serves files outside `--experience-path` via path traversal",
+   "parent": "021381237511bc0d42f81d65df8b036b01f40547",
+   "files": [
+    "packages/tunnel/src/commands/tunnel/utils.ts"
+   ],
+   "license": "MPL-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-h895-cgqg-jf52",
+   "ecosystem": "npm",
+   "published": "2026-10-22",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-1321"
+   ],
+   "owner": "BinaryMuse",
+   "repo": "toml-node",
+   "fix": "609c873fffea0a27ebe5b4dd098eed2b3daf3606",
+   "summary": "toml-node: Prototype pollution: parsing a TOML document can write to Object.prototype",
+   "parent": "df2bd01946f67e96a7a2c4743e98dd48971fa5e1",
+   "files": [
+    "lib/compiler.js"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-3p2m-h2v6-g9mx",
+   "ecosystem": "npm",
+   "published": "2026-03-27",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22",
+    "CWE-73"
+   ],
+   "owner": "mobile-next",
+   "repo": "mobile-mcp",
+   "fix": "f5e32295903128c1e71cf915ae6c0b76c7b0153b",
+   "summary": "@mobilenext/mobile-mcp alllows arbitrary file write via Path Traversal in mobile screen capture tools",
+   "parent": "bf1a0bd0c7964cb775feefba730987786ceb61f7",
+   "files": [
+    "src/server.ts",
+    "src/utils.ts"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-65fc-cr5f-v7r2",
+   "ecosystem": "npm",
+   "published": "2025-08-04",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-1321"
+   ],
+   "owner": "sunnyadn",
+   "repo": "js-toml",
+   "fix": "b125910a3f094b744c9c3571360d4b9e3a472f66",
+   "summary": "js-toml Prototype Pollution Vulnerability",
+   "parent": "3c6e52b3bde07dde2202f98ac431aaa4cfffcb1e",
+   "files": [
+    "src/load/interpreter.ts"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-vcrf-j523-4mrf",
+   "ecosystem": "npm",
+   "published": "2026-07-21",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-78"
+   ],
+   "owner": "aws",
+   "repo": "aws-cdk",
+   "fix": "baa9e1dff469306cc23b8f4bd232d703f98bf68a",
+   "summary": "aws-cdk-lib: OS Command Injection in NodejsFunction Docker Bundling",
+   "parent": "e360dd9b44d2111e28cd16ac683a813f33ed5793",
+   "files": [
+    "packages/aws-cdk-lib/aws-lambda-nodejs/lib/bundling.ts"
+   ],
+   "license": "Apache-2.0",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-6fxm-h49m-4fg3",
+   "ecosystem": "npm",
+   "published": "2026-11-30",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "isomorphic-git",
+   "repo": "isomorphic-git",
+   "fix": "e5dbec689fab148fd5b518f3d4958c9d728886f9",
+   "summary": "isomorphic-git: NTFS .git::$INDEX_ALLOCATION alias bypass writes into the active gitdir",
+   "parent": "31c4b397e557daffc4227f72b6fa1f8c1533e307",
+   "files": [
+    "src/models/GitTree.js"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-vf9j-h32g-2764",
+   "ecosystem": "npm",
+   "published": "2025-08-05",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-77"
+   ],
+   "owner": "sammcj",
+   "repo": "mcp-package-docs",
+   "fix": "cb4ad49615275379fd6f2f1cf1ec4731eec56eb9",
+   "summary": "mcp-package-docs vulnerable to command injection in several tools",
+   "parent": "8e9bd31f77cf731a15383577326ae777f52bf425",
+   "files": [
+    "src/package-docs-server.ts"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-2mf3-mr2r-r4vf",
+   "ecosystem": "npm",
+   "published": "2026-08-18",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-22"
+   ],
+   "owner": "gina-io",
+   "repo": "swig",
+   "fix": "381bdc305e0b10e45368d56324328b9b4f7017fc",
+   "summary": "@rhinostone/swig: arbitrary local file read via include/extends path traversal",
+   "parent": "a617cbf5f8c3cd5883d51ee4ef72d9d0523a2407",
+   "files": [
+    "packages/swig-core/lib/loaders/filesystem.js"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-347q-26qq-h2p6",
+   "ecosystem": "npm",
+   "published": "2026-10-07",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-434",
+    "CWE-79"
+   ],
+   "owner": "TryGhost",
+   "repo": "Ghost",
+   "fix": "b41fe3f2c399cef058e6b487782a0b2263e86c03",
+   "summary": "Ghost: Stored XSS via Bookmark Card Images",
+   "parent": "58669d5c8b898f8b69c1287c2779b29ecc7eb918",
+   "files": [
+    "ghost/core/core/server/services/oembed/oembed-service.js"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-mj3g-7xcc-x4vh",
+   "ecosystem": "npm",
+   "published": "2026-07-31",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-1321"
+   ],
+   "owner": "phun-ky",
+   "repo": "defaults-deep",
+   "fix": "807dba930f8718f9126cad59d949b8fd3539b059",
+   "summary": "@phun-ky/defaults-deep Has a Prototype Pollution issue via Unsafe Recursive Property Merging",
+   "parent": "1141f9aedab989fa1470883b929104f99f80a840",
+   "files": [
+    "src/utils/merge-with.ts"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-4x45-gxvp-6283",
+   "ecosystem": "npm",
+   "published": "2026-09-10",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-78"
+   ],
+   "owner": "argos-ci",
+   "repo": "argos-javascript",
+   "fix": "8355f3af3be3f4fe361d58a688d21535cf672717",
+   "summary": "@argos-ci/core: CI Branch Name OS Command Injection",
+   "parent": "1787fe78cba46f408493e02114150f2d73f47fa4",
+   "files": [
+    "packages/core/src/ci-environment/git.ts"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-g956-2f74-rmv7",
+   "ecosystem": "npm",
+   "published": "2026-07-31",
+   "severity": "HIGH",
+   "cwes": [
+    "CWE-23",
+    "CWE-74"
+   ],
+   "owner": "kyndryl-open-source",
+   "repo": "hashi-vault-js",
+   "fix": "ea2f76052d366a08f35f62ef4c12b6a334c91ec2",
+   "summary": "hashi-vault-js has a path traversal and query parameter injection",
+   "parent": "236ee05c11bd36d7c4b54133792d36b9977b2d4d",
+   "files": [
+    "src/Vault.js"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  },
+  {
+   "ghsa": "GHSA-5gmw-xhrv-c9v3",
+   "ecosystem": "npm",
+   "published": "2026-10-05",
+   "severity": "CRITICAL",
+   "cwes": [
+    "CWE-1321"
+   ],
+   "owner": "tinylibs",
+   "repo": "tinypool",
+   "fix": "24df4e730e7d0857a6d226c9b58f8924227404fd",
+   "summary": "Tinypool: Prototype Pollution gadget in worker options leads to Remote Code Execution",
+   "parent": "abc247f85cba0309e3f1e5655db1837a2a1c2483",
+   "files": [
+    "src/index.ts"
+   ],
+   "license": "MIT",
+   "redistributable": true
+  }
+ ],
+ "rejected": [
+  {
+   "ghsa": "GHSA-xp75-r577-cvhp",
+   "ecosystem": "Go",
+   "why": "4 code files changed"
+  },
+  {
+   "ghsa": "GHSA-wp3j-xq48-xpjw",
+   "ecosystem": "Go",
+   "why": "4 code files changed"
+  },
+  {
+   "ghsa": "GHSA-w6x2-f5m4-xw82",
+   "ecosystem": "Go",
+   "why": "0 code files changed"
+  },
+  {
+   "ghsa": "GHSA-f46q-3v67-fmm4",
+   "ecosystem": "Go",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-3p65-76g6-3w7r",
+   "ecosystem": "Go",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-fh2f-xfxc-q9cc",
+   "ecosystem": "Go",
+   "why": "3 code files changed"
+  },
+  {
+   "ghsa": "GHSA-x4q4-7phh-42j9",
+   "ecosystem": "Go",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-6qcc-6q27-whp8",
+   "ecosystem": "Go",
+   "why": "3 code files changed"
+  },
+  {
+   "ghsa": "GHSA-3q2w-42mv-cph4",
+   "ecosystem": "Go",
+   "why": "4 code files changed"
+  },
+  {
+   "ghsa": "GHSA-8g8j-r87h-p36x",
+   "ecosystem": "Go",
+   "why": "3 code files changed"
+  },
+  {
+   "ghsa": "GHSA-9cp7-j3f8-p5jx",
+   "ecosystem": "Go",
+   "why": "8 code files changed"
+  },
+  {
+   "ghsa": "GHSA-j6v5-g24h-vg4j",
+   "ecosystem": "Go",
+   "why": "73 code files changed"
+  },
+  {
+   "ghsa": "GHSA-7j4w-x8x8-5mvg",
+   "ecosystem": "Go",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-6xj8-qv9j-xcjq",
+   "ecosystem": "Go",
+   "why": "16 code files changed"
+  },
+  {
+   "ghsa": "GHSA-8r8j-gfhg-fw38",
+   "ecosystem": "Maven",
+   "why": "3 code files changed"
+  },
+  {
+   "ghsa": "GHSA-8gqp-hr9g-pg62",
+   "ecosystem": "Maven",
+   "why": "3 code files changed"
+  },
+  {
+   "ghsa": "GHSA-3qwq-q9vm-5j42",
+   "ecosystem": "Maven",
+   "why": "3 code files changed"
+  },
+  {
+   "ghsa": "GHSA-x8pm-wrg2-mqmx",
+   "ecosystem": "Maven",
+   "why": "6 code files changed"
+  },
+  {
+   "ghsa": "GHSA-w48j-pp7j-fj55",
+   "ecosystem": "Maven",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-gwj6-xpfg-pxwr",
+   "ecosystem": "Maven",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-62gc-8jr5-x9pm",
+   "ecosystem": "Maven",
+   "why": "3 code files changed"
+  },
+  {
+   "ghsa": "GHSA-7jc7-g598-2p64",
+   "ecosystem": "Maven",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-8c3x-hq82-gjcm",
+   "ecosystem": "Maven",
+   "why": "3 code files changed"
+  },
+  {
+   "ghsa": "GHSA-f6m8-qm7j-fh65",
+   "ecosystem": "Maven",
+   "why": "11 code files changed"
+  },
+  {
+   "ghsa": "GHSA-4vjp-327p-w4qv",
+   "ecosystem": "Maven",
+   "why": "0 code files changed"
+  },
+  {
+   "ghsa": "GHSA-cjx3-73hr-rpw7",
+   "ecosystem": "Maven",
+   "why": "0 code files changed"
+  },
+  {
+   "ghsa": "GHSA-2cqq-rpvq-g5qj",
+   "ecosystem": "Maven",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-gpcc-36pq-8qxr",
+   "ecosystem": "Maven",
+   "why": "0 code files changed"
+  },
+  {
+   "ghsa": "GHSA-j8r2-47rx-qhw4",
+   "ecosystem": "Maven",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-27j2-h3m2-8237",
+   "ecosystem": "Maven",
+   "why": "29 code files changed"
+  },
+  {
+   "ghsa": "GHSA-mjf9-4pcv-vfg7",
+   "ecosystem": "Maven",
+   "why": "0 code files changed"
+  },
+  {
+   "ghsa": "GHSA-2g22-wg49-fgv5",
+   "ecosystem": "Maven",
+   "why": "0 code files changed"
+  },
+  {
+   "ghsa": "GHSA-px92-q6rc-6mwv",
+   "ecosystem": "Maven",
+   "why": "8 code files changed"
+  },
+  {
+   "ghsa": "GHSA-h7qf-qmf3-85qg",
+   "ecosystem": "Maven",
+   "why": "4 code files changed"
+  },
+  {
+   "ghsa": "GHSA-x7m9-mwc2-g6w2",
+   "ecosystem": "Packagist",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-7fgc-3h6c-698r",
+   "ecosystem": "Packagist",
+   "why": "5 code files changed"
+  },
+  {
+   "ghsa": "GHSA-c3cj-3p6p-j822",
+   "ecosystem": "Packagist",
+   "why": "6 code files changed"
+  },
+  {
+   "ghsa": "GHSA-xwqr-rcqg-22mr",
+   "ecosystem": "Packagist",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-gxxh-8vcj-w2mh",
+   "ecosystem": "Packagist",
+   "why": "3 code files changed"
+  },
+  {
+   "ghsa": "GHSA-73gx-x7r9-77x2",
+   "ecosystem": "Packagist",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-jrrg-99xh-5j2q",
+   "ecosystem": "Packagist",
+   "why": "3 code files changed"
+  },
+  {
+   "ghsa": "GHSA-rj59-9f77-mvg5",
+   "ecosystem": "Packagist",
+   "why": "8 code files changed"
+  },
+  {
+   "ghsa": "GHSA-33mp-8p67-xj7c",
+   "ecosystem": "Packagist",
+   "why": "3 code files changed"
+  },
+  {
+   "ghsa": "GHSA-v7m3-fpcr-h7m2",
+   "ecosystem": "Packagist",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-79q9-wc6p-cf92",
+   "ecosystem": "Packagist",
+   "why": "11 code files changed"
+  },
+  {
+   "ghsa": "GHSA-2mq9-hm29-8qch",
+   "ecosystem": "PyPI",
+   "why": "0 code files changed"
+  },
+  {
+   "ghsa": "GHSA-cq37-g2qp-3c2p",
+   "ecosystem": "PyPI",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-2rrx-pphc-qfv9",
+   "ecosystem": "PyPI",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-69qj-pvh9-c5wg",
+   "ecosystem": "PyPI",
+   "why": "5 code files changed"
+  },
+  {
+   "ghsa": "GHSA-v2mw-5mch-w8c5",
+   "ecosystem": "npm",
+   "why": "11 code files changed"
+  },
+  {
+   "ghsa": "GHSA-cj6r-rrr9-fg82",
+   "ecosystem": "npm",
+   "why": "0 code files changed"
+  },
+  {
+   "ghsa": "GHSA-w2cq-g8g3-gm83",
+   "ecosystem": "npm",
+   "why": "4 code files changed"
+  },
+  {
+   "ghsa": "GHSA-j4fx-xxwh-2485",
+   "ecosystem": "npm",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-2733-6c58-pf27",
+   "ecosystem": "npm",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-jc85-fpwf-qm7x",
+   "ecosystem": "npm",
+   "why": "7 code files changed"
+  },
+  {
+   "ghsa": "GHSA-gvf2-2rh5-mpgf",
+   "ecosystem": "npm",
+   "why": "3 code files changed"
+  },
+  {
+   "ghsa": "GHSA-2h44-8472-frjj",
+   "ecosystem": "npm",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-hc55-p739-j48w",
+   "ecosystem": "npm",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-hw8r-x6gr-5gjp",
+   "ecosystem": "npm",
+   "why": "7 code files changed"
+  },
+  {
+   "ghsa": "GHSA-g9hg-qhmf-q45m",
+   "ecosystem": "npm",
+   "why": "4 code files changed"
+  },
+  {
+   "ghsa": "GHSA-3mgh-93r5-r7jf",
+   "ecosystem": "npm",
+   "why": "0 code files changed"
+  },
+  {
+   "ghsa": "GHSA-2933-q333-qg83",
+   "ecosystem": "npm",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-gxw4-4fc5-9gr5",
+   "ecosystem": "npm",
+   "why": "4 code files changed"
+  },
+  {
+   "ghsa": "GHSA-673q-mjm6-r5xr",
+   "ecosystem": "npm",
+   "why": "50 code files changed"
+  },
+  {
+   "ghsa": "GHSA-rwc2-f344-q6w6",
+   "ecosystem": "npm",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-p6x5-p4xf-cc4r",
+   "ecosystem": "npm",
+   "why": "6 code files changed"
+  },
+  {
+   "ghsa": "GHSA-62f5-cp2p-vq95",
+   "ecosystem": "npm",
+   "why": "0 code files changed"
+  },
+  {
+   "ghsa": "GHSA-4xc5-wfwc-jw47",
+   "ecosystem": "npm",
+   "why": "23 code files changed"
+  },
+  {
+   "ghsa": "GHSA-2q42-4q24-7rgv",
+   "ecosystem": "npm",
+   "why": "6 code files changed"
+  },
+  {
+   "ghsa": "GHSA-49mq-fc6q-3h46",
+   "ecosystem": "npm",
+   "why": "26 code files changed"
+  },
+  {
+   "ghsa": "GHSA-4x48-cgf9-q33f",
+   "ecosystem": "npm",
+   "why": "4 code files changed"
+  },
+  {
+   "ghsa": "GHSA-gjx4-2c7g-fm94",
+   "ecosystem": "npm",
+   "why": "5 code files changed"
+  },
+  {
+   "ghsa": "GHSA-3ch2-jxxc-v4xf",
+   "ecosystem": "npm",
+   "why": "licence not recognised"
+  }
+ ]
+}

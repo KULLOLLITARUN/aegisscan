@@ -132,3 +132,50 @@ def test_compare_runs_lists_only_real_differences(tmp_path):
     out = compare_runs(now, raw)
     assert out["sources_compared"] == 2 and out["identical_sources"] == 1
     assert out["differences"][0]["source"] == "s2" and out["differences"][0]["by_tool"] == {"semgrep": 2}
+
+
+def test_pairs_carry_a_language_and_detection_is_summarised_per_language(tmp_path):
+    cache = tmp_path / "cache"
+    for p, ext in (("a", "py"), ("b", "go")):
+        _write(cache, f"{p}-vuln", f"x.{ext}", "a\nb\nc\nd\n")
+        _write(cache, f"{p}-fix", f"x.{ext}", "a\nSAFE\nc\nd\n")
+    sources = [_src(f"{p}-{side}", (f"x.{ext}",)) for p, ext in (("a", "py"), ("b", "go")) for side in ("vuln", "fix")]
+    recs = {"a-vuln": _rec([_row("semgrep", "x.py", 2)]), "a-fix": _rec([]), "b-vuln": _rec([]), "b-fix": _rec([])}
+    pairs = pair_analysis(cache, sources, recs)
+    assert {p["pair"]: p["language"] for p in pairs["pairs"]} == {"a": "python", "b": "go"}
+    by = summarise(sources, recs, pairs)["by_language"]
+    assert (by["python"]["combined"]["pairs"], by["python"]["combined"]["region_hit"]) == (1, 1)
+    assert (by["go"]["combined"]["pairs"], by["go"]["combined"]["region_hit"]) == (1, 0)
+    assert by["go"]["combined_vuln"]["hit_rate"] == 0
+
+
+def test_heldout_scoring_is_logged_once_per_run(tmp_path):
+    from scanner.evaluation.v2_baseline import log_heldout_pairs
+    log = tmp_path / "LOG.md"
+    env = {"aegisscan_branch": "b", "aegisscan_commit": "abcdef1234567890"}
+    det = {"pairs": 4, "region_hit": 1, "hit_rate": 0.25, "hit_ci95": [0.05, 0.7]}
+    summ = {"pair_detection": {"combined": det, "combined_vuln": det | {"region_hit": 0, "hit_rate": 0.0, "hit_ci95": [0.0, 0.49]}}}
+    log_heldout_pairs(env, summ, log)
+    log_heldout_pairs(env, summ, log)
+    rows = [ln for ln in log.read_text(encoding="utf-8").splitlines() if ln.startswith("| 20")]
+    assert len(rows) == 2 and "`abcdef1234`" in rows[0] and "25% (5%-70%)" in rows[0] and "0% (0%-49%)" in rows[0]
+
+
+def test_baseline_scans_only_the_requested_split(tmp_path, monkeypatch):
+    import scanner.evaluation.v2_baseline as vb
+    manifest = tmp_path / "M.toml"
+    manifest.write_text(
+        '[[sources]]\nid = "d1"\nurl = "https://example.invalid/d"\ncommit = "' + "0" * 40 + '"\nlicense = "MIT"\nsplit = "dev"\n\n'
+        '[[sources]]\nid = "h1"\nurl = "https://example.invalid/h"\ncommit = "' + "1" * 40 + '"\nlicense = "MIT"\nsplit = "heldout"\n',
+        encoding="utf-8")
+    scanned: list[str] = []
+    monkeypatch.setattr(vb, "environment", lambda *a: {"aegisscan_branch": "b", "aegisscan_commit": "c" * 40})
+    monkeypatch.setattr(vb, "scan_source", lambda cache, s: scanned.append(s.id) or _rec([]))
+    monkeypatch.setattr(vb, "render_markdown", lambda *a, **k: "")
+    log = tmp_path / "LOG.md"
+    monkeypatch.setattr(vb, "HELDOUT_PAIRS_LOG", log)
+    common = ["--manifest", str(manifest), "--cache", str(tmp_path), "--out-md", str(tmp_path / "o.md")]
+    vb.main_baseline([*common, "--run-dir", str(tmp_path / "r1")])
+    assert scanned == ["d1"] and not log.exists()          # dev by default: held-out never scanned, nothing logged
+    vb.main_baseline([*common, "--run-dir", str(tmp_path / "r2"), "--split", "heldout"])
+    assert scanned == ["d1", "h1"] and log.exists()

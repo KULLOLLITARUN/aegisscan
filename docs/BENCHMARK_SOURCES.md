@@ -1,6 +1,6 @@
 # Benchmark v2: draft source list
 
-Status: draft for your review. Nothing here is in `benchmarks/v2/MANIFEST.toml` yet.
+Status: sections 1-4 were the first draft; the dev sources and the 28 dev pairs from it are in `benchmarks/v2/MANIFEST.toml`. Human labelling was dropped (2026-12-05: no independent labeller), so the real-code held-out set is now the 75 fix pairs of section 5, not the labelled apps of section 3.
 
 Licences and default-branch commits below were read from GitHub on 2026-12-01 (licence from the repository API, commit from `git ls-remote HEAD`). Re-check both before pinning: a repository can change its licence, and `HEAD` moves. A licence of `NOASSERTION` or `NONE` means GitHub could not detect one, not that none exists.
 
@@ -30,6 +30,8 @@ A source the scanner was tuned on or inspected cannot be held-out. The README an
 
 ## 3. Proposed held-out set (choose and label before any scan)
 
+> Superseded (2026-12-05): these need human labels, which this project cannot provide. The held-out set in use is the 75 fix pairs in section 5. Kept for the record; if a labeller becomes available, the rules below still apply.
+
 Pick these, pin them, label them, and only then run the scanner. Do not scan them to "see what's there".
 
 | Source | Language | Licence | Notes | Commit to pin |
@@ -54,16 +56,22 @@ Positives from deliberate-vulnerability apps are easier than real bugs, and clea
 
 Choose a release tag, resolve it to its full commit sha with `git ls-remote`, and pin that sha (the manifest rejects tags and branches).
 
-## 5. Real vulnerabilities with fixes (the missing piece)
+## 5. Real vulnerabilities with fixes
 
-Fix-commit pairs give realistic positives and a matched clean negative (the same file after the fix). I could not obtain a verified list in this pass: the advisory lookup returned nothing usable, and I would rather leave this empty than invent commit hashes.
+Fix-commit pairs give realistic positives and a matched clean negative (the same file after the fix). They are scored with the label-free fix-region check (`scanner/evaluation/v2_baseline.py`), so they need no human labels.
 
-Selection procedure, to run before labelling:
-1. From the GitHub Advisory Database, filter reviewed advisories by ecosystem (pip, npm, Maven, Go, Packagist), CWE (89, 78, 22, 79, 502, 918) and severity high or critical.
-2. Keep an advisory only if its references include a single fix commit, the change is confined to one or two files, and the repository's licence allows reading it.
-3. Pin two commits per case: the parent of the fix (vulnerable) and the fix (clean). Record the advisory id in the `note` of each label.
-4. Prefer advisories published **after** the scanner's rules and benchmark were last changed, so they cannot have been tuned on.
-5. Aim for 20 to 40 pairs across languages.
+**Dev pairs (28).** Chosen by hand from GitHub advisories in an earlier pass and listed in `MANIFEST.toml` with `split = "dev"`. AegisScan's numbers on them have been looked at while changing rules, so they are tuned-on.
+
+**Held-out pairs (75, added 2026-12-05).** Chosen by fixed rules, written down before any scan, and never used to choose a rule change. The scripts and the full selection record are committed in `benchmarks/v2/heldout_pairs/`:
+
+1. `find_candidates.py` reads the OSV bulk exports for PyPI, npm, Go, Packagist and Maven (data only, nothing executed). It keeps an advisory when all of these hold: it is a GitHub-reviewed GHSA, not withdrawn; severity HIGH or CRITICAL; published on or after 2025-01-01; at least one CWE in {22, 23, 73, 77, 78, 79, 89, 94, 95, 502, 601, 611, 918, 1321}; exactly one GitHub fix-commit reference; one advisory per repository; repository not already in the manifest. Result: 639 candidates (`candidates.json`).
+2. `verify_candidates.py` shuffles each ecosystem's candidates with a fixed seed (20261205) and checks them in that order until 15 per ecosystem are kept. It fetches the fix commit and its parent with git (no repository code is run) and keeps a candidate only if the fix has exactly one parent, changes 1 or 2 code files in a scanned language (tests, docs, examples and fixtures not counted), and has a licence file it recognises. 148 candidates were checked: 75 kept, 73 rejected (licence not recognised 13, 9 with two parents, 51 changing 0 or more than 2 code files). Every decision and reason is in `selection.json`.
+3. Each kept advisory becomes two sources: `<repo>-<first 4 of the GHSA id>-vuln` at the fix's parent and `-fix` at the fix, with the code files the fix changed as `files` (sparse checkout of their folders).
+
+Notes on the held-out pairs:
+- The licence is a pattern match on the repository's LICENSE file, a best guess and not a legal review. 12 pairs are copyleft (AGPL, GPL, LGPL) and marked `redistributable = false`. Their code is fetched for scanning only and never committed.
+- The CWE filter needs only one listed CWE in the set, so some advisories also carry others (e.g. CWE-20). A few fixes are not a change at a classic sink (a trust check in pyjwt, argument checks in an SDK); the fix-region check will likely miss those. They stay in: dropping pairs that look hard to catch would bias the sample.
+- Score them with `python benchmarks/v2/tools/baseline.py --split heldout --cache <folder>`. Every held-out scoring is appended to `benchmarks/v2/HELDOUT_PAIRS_LOG.md`. Judge rule changes on the dev pairs and the OWASP tune half; score the held-out pairs rarely.
 
 ## 6. Gaps and decisions for you
 

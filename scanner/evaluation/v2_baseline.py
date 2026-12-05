@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scanner.evaluation.v2 import wilson
+from scanner.evaluation.v2 import language_of, wilson
 from scanner.evaluation.v2_tools import V2_DIR, Source, load_manifest, tool_versions
 
 SECURITY_TOOLS = ("bandit", "semgrep", "gitleaks")      # tools whose findings are code weaknesses
@@ -57,6 +57,9 @@ _TOOL_ISSUE_KEYS = {"bandit": ("bandit",), "semgrep": ("semgrep",), "gitleaks": 
 # Detection scopes: each tool alone, the merged output, and the merged output without audit notes
 # (rules that flag a dangerous API by its presence, scanner/static_analysis/audit.py).
 DETECTION_SCOPES = (*SECURITY_TOOLS, "combined", "combined_vuln")
+LANGUAGE_SCOPES = ("combined", "combined_vuln")
+SPLITS = ("dev", "heldout")
+HELDOUT_PAIRS_LOG = V2_DIR / "HELDOUT_PAIRS_LOG.md"
 
 
 def _scope_rows(rec: dict, scope: str) -> list[dict]:
@@ -259,7 +262,8 @@ def pair_analysis(cache: Path, sources: Sequence[Source], recs: dict[str, dict])
         if not regions:
             skipped.append({"pair": s.id, "reason": "no changed lines found in the listed files"})
             continue
-        entry: dict = {"pair": s.id[: -len("-vuln")], "regions": len(regions), "region_line_share": round(in_region_lines / max(1, file_lines), 3),
+        entry: dict = {"pair": s.id[: -len("-vuln")], "language": language_of(s.files[0]) if s.files else "other",
+                       "regions": len(regions), "region_line_share": round(in_region_lines / max(1, file_lines), 3),
                        "tools": {}}
         for scope in DETECTION_SCOPES:
             vrows, frows = _scope_rows(vrec, scope), _scope_rows(frec, scope)
@@ -308,6 +312,14 @@ def summarise(sources: Sequence[Source], recs: dict[str, dict], pairs: dict) -> 
                             "tool_incomplete": sum(p["tools"][scope]["state"] == "tool_incomplete" for p in pl), "region_hit": hits, "region_hit_strict": strict, "silenced": sil,
                             "hit_rate": round(hits / n, 3) if n else None,
                             "hit_ci95": ci}
+    by_language: dict[str, dict] = {}
+    for lang in sorted({p.get("language", "other") for p in pl}):
+        by_language[lang] = {}
+        for scope in LANGUAGE_SCOPES:
+            sc = [p["tools"][scope] for p in pl if p.get("language", "other") == lang and p["tools"][scope]["state"] == "scored"]
+            n, hits = len(sc), sum(t["hit"] for t in sc)
+            by_language[lang][scope] = {"pairs": n, "region_hit": hits, "hit_rate": round(hits / n, 3) if n else None,
+                                        "hit_ci95": [round(x, 3) for x in wilson(hits, n)] if n else None}
     concentration: dict[str, list[dict]] = {}
     for tool in ALL_TOOLS:
         c: Counter = Counter()
@@ -317,7 +329,7 @@ def summarise(sources: Sequence[Source], recs: dict[str, dict], pairs: dict) -> 
                     c[(sid, r["file"])] += 1
         total = sum(c.values())
         concentration[tool] = [{"source": k[0], "file": k[1], "findings": v, "share": round(v / total, 3)} for k, v in c.most_common(3)] if total else []
-    return {"per_tool": per_tool, "pair_detection": detection, "concentration": concentration,
+    return {"per_tool": per_tool, "pair_detection": detection, "by_language": by_language, "concentration": concentration,
             "scan_status": dict(Counter(r["status"] for r in recs.values())),
             "total_seconds": round(sum(r["seconds"] for r in recs.values()), 1)}
 
@@ -353,7 +365,14 @@ def compare_runs(recs: dict[str, dict], other_raw: Path) -> dict:
 def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict], pairs: dict, summ: dict, repro: dict | None = None) -> str:
     L: list[str] = []
     a = L.append
-    a("# AegisScan v2 baseline (static mode)\n")
+    split = env.get("split", "dev")
+    n_src = len(sources)
+    n_pairs = sum(s.id.endswith("-vuln") for s in sources)
+    n_apps = sum(not s.id.endswith(("-vuln", "-fix")) for s in sources)
+    a("# AegisScan v2 baseline (static mode)" + (" - held-out pairs" if split == "heldout" else "") + "\n")
+    if split == "heldout":
+        a("> **Held-out set.** These pairs were chosen by fixed rules before any scan and are never used to choose a rule change. "
+          "Every scoring is logged in `benchmarks/v2/HELDOUT_PAIRS_LOG.md`.\n")
     a(f"Recorded {env['date_utc']} on `{env['aegisscan_branch']}` at commit `{env['aegisscan_commit'][:10]}`. "
       f"Mode: {env['mode']}. No detection rule was changed to produce these numbers.\n")
     if env.get("cache_inside_gitignored_folder"):
@@ -363,9 +382,9 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
     a("- **Precision, recall and false-positive rate against human labels are NOT reported.** No label file is frozen: "
       "`benchmarks/v2/labels/` holds only the schema and guide, and the annotation database has 360 pooled locations with 0 reviews. "
       "The spec requires a person to decide every label, so nothing was labelled for this run (an AI-written label set was the weakness of the earlier held-out check).")
-    a("- What *is* measured: (a) raw output of every tool on all 64 pinned checkouts, (b) a label-free **fix-region detection rate** from the 28 advisory patches, (c) tool failures and timing.")
+    a(f"- What *is* measured: (a) raw output of every tool on all {n_src} pinned checkouts, (b) a label-free **fix-region detection rate** from the {n_pairs} advisory patches, (c) tool failures and timing.")
     a("- A **fix-region hit** means a tool reported a security finding on, or within "
-      f"{pairs['tolerance_lines']} lines of, a line the fix commit changed. It is a detection rate on 28 known, since-fixed bugs. It is not recall over all bugs, "
+      f"{pairs['tolerance_lines']} lines of, a line the fix commit changed. It is a detection rate on {n_pairs} known, since-fixed bugs. It is not recall over all bugs, "
       "it does not check that the finding names the right weakness, and a fix may also change lines unrelated to the vulnerability.")
     a("- Findings on code the fix did not touch are **unlabelled**, not false positives. Without labels they cannot be called either.\n")
     a("## 2. How changed lines are mapped to findings\n")
@@ -382,7 +401,7 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
     a("- **Unsupported language:** a pair whose listed files a tool cannot analyse (Bandit reads Python only; Semgrep is limited to the languages its packs and local rules cover) is `n/a` for that tool and left out of its denominator. It is not a false negative.")
     a("- **Failed or incomplete scan:** if a tool timed out, was missing, or produced an unreadable report on either side of a pair, the pair is `incomplete` for that tool and left out. A failed source scan removes the pair from every row and is listed in section 6.")
     a("- **Unreviewed findings:** a finding in code the fix did not touch is neither a false positive nor a true positive. It stays unlabelled until a person reviews it.\n")
-    a("## 3. Fix-region detection on the 28 vulnerability/fix pairs\n")
+    a(f"## 3. Fix-region detection on the {n_pairs} vulnerability/fix pairs\n")
     d = summ["pair_detection"]
     a("| Scope | Pairs scored | Not applicable | Tool incomplete | Region hit (+/-3 lines) | Hit rate (95% Wilson) | Hit, exact lines only | Hit and gone in fixed code |")
     a("|---|---:|---:|---:|---:|---:|---:|---:|")
@@ -394,6 +413,17 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
       "That is the strongest label-free evidence that a finding was about the fixed bug. Gitleaks and OSV are not expected to find these bugs (secrets and known-CVE dependencies). "
       "`combined_vuln` is `combined` without audit notes (a dangerous API flagged by its presence, `scanner/static_analysis/audit.py`): "
       "the gap between the two rows is how many real bugs were caught only by audit rules.\n")
+    a("### By language\n")
+    a("Language of the pair's first listed file. Small groups: read the interval, not the rate.\n")
+    a("| Language | Pairs | combined hit | combined (95% Wilson) | combined_vuln hit | combined_vuln (95% Wilson) |")
+    a("|---|---:|---:|---:|---:|---:|")
+    for lang, x in summ.get("by_language", {}).items():
+        c, v = x["combined"], x["combined_vuln"]
+
+        def rate(y: dict) -> str:
+            return f"{y['hit_rate']:.0%} ({y['hit_ci95'][0]:.0%}-{y['hit_ci95'][1]:.0%})" if y["hit_rate"] is not None else "n/a"
+        a(f"| {lang} | {c['pairs']} | {c['region_hit']} | {rate(c)} | {v['region_hit']} | {rate(v)} |")
+    a("")
     a("### Per pair\n")
     a("| Pair | Changed hunks | Share of listed-file lines inside a hunk | bandit | semgrep | gitleaks | combined | combined_vuln |")
     a("|---|---:|---:|:--:|:--:|:--:|:--:|:--:|")
@@ -408,7 +438,7 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
         t = p["tools"]
         a(f"| {p['pair']} | {p['regions']} | {p['region_line_share']:.0%} | {mark(t['bandit'])} | {mark(t['semgrep'])} | {mark(t['gitleaks'])} | {mark(t['combined'])} | {mark(t['combined_vuln'])} |")
     a("\nA high share means the fix rewrote much of the listed files, so a hit there is weaker evidence.\n")
-    a("## 4. Findings per tool (all 64 checkouts)\n")
+    a(f"## 4. Findings per tool (all {n_src} checkouts)\n")
     a("| Tool | Findings | Critical | High | Medium | Low | Info |")
     a("|---|---:|---:|---:|---:|---:|---:|")
     for tool, x in summ["per_tool"].items():
@@ -472,18 +502,36 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
     for t in (
         "No human labels, so no precision, recall or false-positive rate. The fix-region rate above is a different quantity and must not be quoted as either.",
         "Pair checkouts are sparse: only the directories of each advisory's listed files were fetched. Cross-file flows that leave those directories cannot be seen, so these pairs under-test cross-file analysis.",
-        "28 pairs is a small sample: the Wilson interval on a hit rate is wide, and 28 advisories skew to the languages that have GitHub advisories with a clean fix commit.",
+        f"{n_pairs} pairs is a small sample: the Wilson interval on a hit rate is wide, and the advisories skew to the languages that have GitHub advisories with a clean fix commit.",
         "Region hits count any security finding near a changed line. They do not check the CWE, and a nearby but unrelated finding would count.",
         "Semgrep is not deterministic. Three consecutive Semgrep runs on the same folder (calibre-web-h65g-vuln, rules and versions unchanged) returned 85, 89 and 93 findings, "
         "with individual findings appearing and disappearing between runs. Differences between two baseline runs in section 8 other than OSV are of this kind. "
         "Treat small Semgrep differences (a few findings in a file) as noise, and repeat a run several times before claiming that a rule change moved a number.",
         "Section 8 shows OSV differing between run 1 and run 2 because run 1 scanned inside a gitignored folder (OSV skipped every manifest). Run 1 is kept only as evidence of that and is not the baseline.",
         "Semgrep registry packs are downloaded at scan time and OSV is queried live. Both drift; the pack hashes above show whether a rerun used the same rules.",
-        "The 8 application sources (dvna, nodegoat, pygoat, ...) deliberately contain many bugs but have no labels yet, so only finding counts are given for them.",
+        *([f"The {n_apps} application sources (dvna, nodegoat, pygoat, ...) deliberately contain many bugs but have no labels yet, so only finding counts are given for them."] if n_apps else []),
         "Scores in `ScanResult` are not part of this baseline.",
     ):
         a(f"- {t}")
     return "\n".join(L) + "\n"
+
+
+def log_heldout_pairs(env: dict, summ: dict, path: Path = HELDOUT_PAIRS_LOG) -> None:
+    """Append one line per held-out scoring, so how often the held-out pairs were looked at is on record."""
+    if not path.exists():
+        path.write_text("# Held-out real-code pairs: scorings\n\n"
+                        "Every baseline run with `--split heldout` is appended here automatically. The held-out pairs are scored "
+                        "rarely and never used to choose a rule change.\n\n"
+                        "| Scored at | Branch | Commit | Pairs scored | combined hit | combined (95% Wilson) | combined_vuln hit | combined_vuln (95% Wilson) |\n"
+                        "|---|---|---|---:|---:|---:|---:|---:|\n", encoding="utf-8")
+    d = summ["pair_detection"]
+
+    def cell(x: dict) -> str:
+        return f"{x['hit_rate']:.0%} ({x['hit_ci95'][0]:.0%}-{x['hit_ci95'][1]:.0%})" if x["hit_rate"] is not None else "n/a"
+    c, v = d["combined"], d["combined_vuln"]
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(f"| {datetime.now(timezone.utc).isoformat(timespec='seconds')} | `{env['aegisscan_branch']}` | `{env['aegisscan_commit'][:10]}` | "
+                 f"{c['pairs']} | {c['region_hit']} | {cell(c)} | {v['region_hit']} | {cell(v)} |\n")
 
 
 # --------------------------------------------------------------------------- main
@@ -496,10 +544,13 @@ def main_baseline(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--resume", action="store_true", help="reuse per-source results already in --run-dir")
     p.add_argument("--compare-run", type=Path, default=None, help="an earlier run folder, to list findings that differ")
     p.add_argument("--out-json", type=Path, default=None)
-    p.add_argument("--out-md", type=Path, default=V2_DIR / "BASELINE.md")
+    p.add_argument("--out-md", type=Path, default=None, help="default: BASELINE.md (dev) or BASELINE_HELDOUT.md (heldout)")
+    p.add_argument("--split", choices=SPLITS, default="dev",
+                   help="which manifest split to scan (default dev). heldout is scored rarely and every run is logged")
     a = p.parse_args(argv)
+    out_md = a.out_md or V2_DIR / ("BASELINE_HELDOUT.md" if a.split == "heldout" else "BASELINE.md")
 
-    sources = load_manifest(a.manifest)
+    sources = [s for s in load_manifest(a.manifest) if s.split == a.split]
     run_dir = a.run_dir or V2_DIR / "runs" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     (run_dir / "raw").mkdir(parents=True, exist_ok=True)
     out_json = a.out_json or run_dir / "results.json"
@@ -508,9 +559,11 @@ def main_baseline(argv: Sequence[str] | None = None) -> int:
     if a.resume and env_path.is_file():
         env = json.loads(env_path.read_text(encoding="utf-8"))
     else:
-        env = environment(a.manifest, run_dir, a.cache.resolve())
+        env = environment(a.manifest, run_dir, a.cache.resolve()) | {"split": a.split}
         env_path.write_text(json.dumps(env, indent=1), encoding="utf-8")
 
+    if env.get("split", "dev") != a.split:
+        raise SystemExit(f"{run_dir} was a {env.get('split', 'dev')} run; --resume it with that --split")
     todo = [s for s in sources if not a.only or s.id in a.only]
     recs: dict[str, dict] = {}
     for i, s in enumerate(todo, 1):
@@ -533,8 +586,11 @@ def main_baseline(argv: Sequence[str] | None = None) -> int:
     out_json.write_text(json.dumps({"environment": env, "pairs": pairs, "summary": summ, "reproducibility": repro,
                                     "sources": {k: {x: v for x, v in r.items() if x not in ("raw", "combined")} | {"raw_findings": len(r["raw"]), "combined_findings": len(r["combined"])}
                                                 for k, r in recs.items()}}, indent=1), encoding="utf-8")
-    a.out_md.write_text(render_markdown(env, todo, recs, pairs, summ, repro), encoding="utf-8")
-    print(f"Wrote {out_json} and {a.out_md}")
+    out_md.write_text(render_markdown(env, todo, recs, pairs, summ, repro), encoding="utf-8")
+    if a.split == "heldout" and not a.only:
+        log_heldout_pairs(env, summ, HELDOUT_PAIRS_LOG)
+        print(f"Logged this held-out scoring in {HELDOUT_PAIRS_LOG}")
+    print(f"Wrote {out_json} and {out_md}")
     return 0
 
 

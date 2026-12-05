@@ -103,3 +103,84 @@ def test_report_states_limits_and_lists_every_category():
     assert "not** detection quality on real projects" in md
     assert "| hash | CWE-328 |" in md and "| sqli | CWE-89 |" in md
     assert "GPL-3.0" in md
+
+
+# --------------------------------------------------------------------------- tune / held-out split
+from scanner.evaluation.owasp_python import (  # noqa: E402
+    load_split,
+    log_heldout,
+    make_split,
+    select,
+    write_split,
+)
+
+
+def _many():
+    out = []
+    for cat, real_n, safe_n in (("hash", 7, 8), ("sqli", 3, 2), ("xss", 1, 0)):
+        out += [Case(f"{cat}R{i}", cat, True, "CWE-79") for i in range(real_n)]
+        out += [Case(f"{cat}S{i}", cat, False, "CWE-79") for i in range(safe_n)]
+    return out
+
+
+def test_split_is_stratified_disjoint_complete_and_deterministic():
+    cases = _many()
+    s = make_split(cases)
+    assert set(s["tune"]).isdisjoint(s["heldout"])
+    assert set(s["tune"]) | set(s["heldout"]) == {c.name for c in cases}
+    for cat, real in {(c.category, c.real) for c in cases}:
+        group = [c.name for c in cases if (c.category, c.real) == (cat, real)]
+        in_tune = sum(n in s["tune"] for n in group)
+        assert in_tune == (len(group) + 1) // 2          # each stratum split in half, odd extra to tune
+    assert make_split(list(reversed(cases))) == s       # input order does not matter
+    assert make_split(cases, seed=1) != s                # the seed does
+
+
+def test_split_file_is_made_once_and_tied_to_the_answer_key(tmp_path):
+    key = _key(tmp_path, "T1,sqli,true,89\nT2,sqli,false,89\nT3,sqli,true,89\n")
+    cases = load_answer_key(key)
+    split_path = tmp_path / "split.json"
+    write_split(key, cases, split_path)
+    with pytest.raises(FileExistsError):
+        write_split(key, cases, split_path)
+    loaded = load_split(key, split_path)
+    assert loaded["tune"] | loaded["heldout"] == {"T1", "T2", "T3"}
+    key.write_text("T1,sqli,false,89\nT2,sqli,false,89\nT3,sqli,true,89\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="answer key changed"):
+        load_split(key, split_path)
+
+
+def test_missing_split_file_says_how_to_create_it(tmp_path):
+    with pytest.raises(FileNotFoundError, match="--make-split"):
+        load_split(_key(tmp_path, "T1,sqli,true,89\n"), tmp_path / "none.json")
+
+
+def test_select_returns_one_half_and_all_needs_no_split():
+    cases = _many()
+    s = {k: frozenset(v) for k, v in make_split(cases).items()}
+    assert {c.name for c in select(cases, s, "tune")} == s["tune"]
+    assert {c.name for c in select(cases, s, "heldout")} == s["heldout"]
+    assert select(cases, None, "all") == cases
+    with pytest.raises(ValueError):
+        select(cases, None, "tune")
+    with pytest.raises(ValueError, match="not in the answer key"):
+        select(cases[:-1], {"tune": s["tune"] | {cases[-1].name}, "heldout": s["heldout"]}, "tune")
+
+
+def test_every_heldout_scoring_is_appended_to_the_log(tmp_path):
+    log = tmp_path / "log.md"
+    env = {"recorded": "2026-12-05T00:00:00+00:00", "branch": "b", "commit": "c", "tools": {}}
+    card = scorecard(CASES, {"raw": [], "combined": []})
+    log_heldout(card, env, len(CASES), log)
+    log_heldout(card, env, len(CASES), log)
+    rows = [line for line in log.read_text(encoding="utf-8").splitlines() if line.startswith("| 20") and "| 2026-12-05T00:00:00+00:00 |" in line]
+    assert len(rows) == 2
+    assert "never used to choose a rule change" in log.read_text(encoding="utf-8")
+
+
+def test_report_names_the_half_it_scored():
+    rec = {"status": "ok", "seconds": 1.0, "raw": [], "combined": [], "tool_issues": {}}
+    env = {"recorded": "r", "branch": "b", "commit": "c", "tools": {}}
+    md = render_markdown(CASES, rec, scorecard(CASES, rec), env, "tune")
+    assert md.startswith("# OWASP BenchmarkPython scorecard (static mode) - tune half")
+    assert "judged on this half only" in md

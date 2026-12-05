@@ -23,12 +23,21 @@ Two matching rules, fixed before the first scan so they cannot be tuned to the r
   family  the expected CWE or a close relative from ``CWE_FAMILY`` (MITRE child/variant ids, e.g.
           CWE-327 "broken or risky crypto algorithm" for the expected CWE-328 "weak hash").
 
+Tuning discipline: the cases are split once, stratified by (category, real/safe) with a fixed seed,
+into a *tune* half and a *held-out* half (``SPLIT_FILE``, committed, tied to the answer key's sha256).
+Rule changes are judged on the tune half only. The held-out half is scored rarely, never to choose a
+change, and every held-out score is appended to ``HELDOUT_LOG`` so how often it was looked at is on
+record. The first run (2026-12-05, before the split) was scored on all cases; no rule had been tuned
+on it, so the held-out half was still unused for tuning when the split was made.
+
 The code is fetched into benchmarks/v2/.cache (git-ignored) and never committed or executed.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import random
 import subprocess
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -48,6 +57,10 @@ ANSWER_KEY = "expectedresults-0.1.csv"
 TEST_DIR = "testcode"
 RUNS_DIR = V2_DIR / "runs" / "owasp-python"
 TOOLS = ("bandit", "semgrep", "combined")
+SPLIT_FILE = V2_DIR / "owasp_python_split.json"
+HELDOUT_LOG = V2_DIR / "OWASP_PYTHON_HELDOUT_LOG.md"
+SPLIT_SEED = 20261205
+SPLITS = ("tune", "heldout", "all")
 
 # Related CWE ids accepted under the "family" rule. Written before any scan; change it only with a
 # reason that does not come from a score.
@@ -162,6 +175,82 @@ def score(cases: Sequence[Case], rows: Iterable[Mapping], rule: str) -> dict:
     return {"rule": rule, "categories": per, "overall": overall}
 
 
+# --------------------------------------------------------------------------- tune / held-out split
+def make_split(cases: Sequence[Case], seed: int = SPLIT_SEED) -> dict[str, list[str]]:
+    """Stratified half split: within each (category, real) group, a seeded shuffle of the sorted names,
+    the first ceil(n/2) to *tune*, the rest to *heldout*. Depends only on the answer key and the seed."""
+    groups: dict[tuple[str, bool], list[str]] = {}
+    for c in cases:
+        groups.setdefault((c.category, c.real), []).append(c.name)
+    rng = random.Random(seed)
+    tune: list[str] = []
+    held: list[str] = []
+    for key in sorted(groups):
+        names = sorted(groups[key])
+        rng.shuffle(names)
+        half = (len(names) + 1) // 2
+        tune += names[:half]
+        held += names[half:]
+    return {"tune": sorted(tune), "heldout": sorted(held)}
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def write_split(answer_key: Path, cases: Sequence[Case], path: Path = SPLIT_FILE) -> dict:
+    """Create the split file. Refuses to overwrite: a split is made once, before any tuning."""
+    if path.exists():
+        raise FileExistsError(f"{path} already exists; the split is fixed once made (delete it only with a reason "
+                              "that is not a score)")
+    split = make_split(cases)
+    data = {"suite": URL, "commit": COMMIT, "answer_key": ANSWER_KEY, "answer_key_sha256": _sha256(answer_key),
+            "seed": SPLIT_SEED, "method": "stratified by (category, real); seeded shuffle; ceil(n/2) to tune",
+            "tune": split["tune"], "heldout": split["heldout"]}
+    path.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    return data
+
+
+def load_split(answer_key: Path, path: Path = SPLIT_FILE) -> dict[str, frozenset[str]]:
+    """Read the split and check it belongs to this answer key."""
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found: create it once with --make-split")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("answer_key_sha256") != _sha256(answer_key):
+        raise ValueError("the answer key changed since the split was made: the split no longer applies")
+    tune, held = frozenset(data["tune"]), frozenset(data["heldout"])
+    if tune & held:
+        raise ValueError("split file is corrupt: a case is in both halves")
+    return {"tune": tune, "heldout": held}
+
+
+def select(cases: Sequence[Case], split: Mapping[str, frozenset[str]] | None, which: str) -> list[Case]:
+    if which == "all":
+        return list(cases)
+    if split is None:
+        raise ValueError(f"--split {which} needs the split file")
+    chosen = [c for c in cases if c.name in split[which]]
+    if len(chosen) != len(split[which]):
+        raise ValueError(f"the {which} half names cases that are not in the answer key")
+    return chosen
+
+
+def log_heldout(card: Mapping, env: Mapping, n_cases: int, path: Path = HELDOUT_LOG) -> None:
+    """Append one line per held-out scoring, so how often the held-out half was looked at is on record."""
+    if not path.exists():
+        path.write_text("# OWASP BenchmarkPython held-out scorings\n\n"
+                        "Every score of the held-out half is appended here automatically. It is scored rarely and "
+                        "never used to choose a rule change.\n\n"
+                        "| Scored at | Scan recorded | Branch | Commit | Cases | Combined TPR | Combined FPR | "
+                        "Score (family) | Score (strict) |\n|---|---|---|---|---:|---:|---:|---:|---:|\n",
+                        encoding="utf-8")
+    fam, strict = card["combined"]["family"]["overall"], card["combined"]["strict"]["overall"]
+    with path.open("a", encoding="utf-8") as fh:
+        scored = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        fh.write(f"| {scored} | {env['recorded']} | `{env['branch']}` | `{env['commit']}` | {n_cases} | {_pct(fam['tpr'])} | "
+                 f"{_pct(fam['fpr'])} | {_signed(fam['score'])} | {_signed(strict['score'])} |\n")
+
+
 # --------------------------------------------------------------------------- fetch and scan
 def fetch(cache: Path) -> Path:
     """Fetch exactly COMMIT into cache/SOURCE_ID. Idempotent. Never runs repository code."""
@@ -206,10 +295,20 @@ def _signed(x: float | None) -> str:
     return "-" if x is None else f"{x * 100:+.0f}"
 
 
-def render_markdown(cases: Sequence[Case], rec: Mapping, card: Mapping, env: Mapping) -> str:
+_SPLIT_NOTE = {
+    "tune": "the **tune half** (rule changes are judged on this half only; the held-out half is scored rarely and "
+            "logged in `benchmarks/v2/OWASP_PYTHON_HELDOUT_LOG.md`)",
+    "heldout": "the **held-out half** (scored rarely, never used to choose a rule change; this scoring is logged "
+               "in `benchmarks/v2/OWASP_PYTHON_HELDOUT_LOG.md`)",
+    "all": "**all cases** (both halves; do not use this to choose a rule change)",
+}
+
+
+def render_markdown(cases: Sequence[Case], rec: Mapping, card: Mapping, env: Mapping, which: str = "all") -> str:
     real = sum(c.real for c in cases)
+    title = {"tune": " - tune half", "heldout": " - held-out half", "all": ""}[which]
     out = [
-        "# OWASP BenchmarkPython scorecard (static mode)",
+        f"# OWASP BenchmarkPython scorecard (static mode){title}",
         "",
         f"Recorded {env['recorded']} on `{env['branch']}` at commit `{env['commit']}`. Suite: "
         f"[BenchmarkPython]({URL}) v0.1 at `{COMMIT[:10]}` ({LICENSE}, fetched, not committed). "
@@ -217,9 +316,9 @@ def render_markdown(cases: Sequence[Case], rec: Mapping, card: Mapping, env: Map
         "",
         "## What this is, and is not",
         "",
-        f"- {len(cases)} synthetic test cases with a published answer key: {real} real vulnerabilities and "
-        f"{len(cases) - real} safe look-alikes, in {len({c.category for c in cases})} categories. "
-        "No labelling by us.",
+        f"- Scored on {_SPLIT_NOTE[which]}: {len(cases)} synthetic test cases with a published answer key, "
+        f"{real} real vulnerabilities and {len(cases) - real} safe look-alikes, in "
+        f"{len({c.category for c in cases})} categories. No labelling by us.",
         "- A case is flagged when the tool reports the expected CWE in that test file. Score = TPR - FPR "
         "(0 = no better than guessing, 100 = perfect). Overall = unweighted mean over categories, as OWASP does.",
         "- *strict*: exact CWE. *family*: the expected CWE or a close relative fixed in "
@@ -256,7 +355,7 @@ def render_markdown(cases: Sequence[Case], rec: Mapping, card: Mapping, env: Map
     issues = rec.get("tool_issues") or {}
     out += ["", "## Reproduce", "",
             "```",
-            "python benchmarks/v2/tools/owasp_python.py --scan --out benchmarks/v2/OWASP_PYTHON.md",
+            "python benchmarks/v2/tools/owasp_python.py --scan --split tune --out benchmarks/v2/OWASP_PYTHON.md",
             "```",
             "",
             "Tools: " + ", ".join(v if str(v).lower().startswith(k.lower()) else f"{k} {v}"
@@ -279,9 +378,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--scan", action="store_true", help="fetch the pinned suite, scan it and save the run")
     g.add_argument("--from-run", type=Path, metavar="RUN.json", help="re-score a saved run without scanning")
+    g.add_argument("--make-split", action="store_true",
+                   help="create the tune/held-out split once (refuses if it exists); no scan")
+    p.add_argument("--split", choices=SPLITS, default="tune",
+                   help="which cases to score (default tune; heldout is logged; all is for reference only)")
     p.add_argument("--out", type=Path, help="write the Markdown scorecard here")
     args = p.parse_args(argv)
 
+    if args.make_split:
+        base = fetch(args.cache)
+        data = write_split(base / ANSWER_KEY, load_answer_key(base / ANSWER_KEY))
+        print(f"split written: {SPLIT_FILE} (tune {len(data['tune'])}, heldout {len(data['heldout'])})")
+        return 0
     if args.scan:
         base = fetch(args.cache)
         rec = scan(args.cache)
@@ -296,9 +404,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         data = json.loads(args.from_run.read_text(encoding="utf-8"))
         env, rec = data["env"], data["rec"]
         base = args.cache / SOURCE_ID
-    cases = load_answer_key(base / ANSWER_KEY)
+    all_cases = load_answer_key(base / ANSWER_KEY)
+    split = load_split(base / ANSWER_KEY) if args.split != "all" else None
+    cases = select(all_cases, split, args.split)
     card = scorecard(cases, rec)
-    md = render_markdown(cases, rec, card, env)
+    if args.split == "heldout":
+        log_heldout(card, env, len(cases))
+        print(f"held-out scoring logged: {HELDOUT_LOG}")
+    md = render_markdown(cases, rec, card, env, args.split)
     if args.out:
         args.out.write_text(md, encoding="utf-8")
         print(f"scorecard written: {args.out}")

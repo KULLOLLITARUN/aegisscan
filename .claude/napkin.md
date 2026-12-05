@@ -24,7 +24,7 @@
 3. **[2026-12-05] Detection numbers: the self-authored corpus is tuned-on; human labelling of the v2 pool was dropped (user can't do it).**
    Do instead: measure with label-free fix-region rates (BASELINE.md) and OWASP BenchmarkPython (OWASP_PYTHON.md); never use AI labels as ground truth.
 4. **[2026-12-05] OWASP BenchmarkPython scan takes ~80 s; re-scoring needs no rescan.**
-   Do instead: `python benchmarks/v2/tools/owasp_python.py --from-run benchmarks/v2/runs/owasp-python/<run>.json --out benchmarks/v2/OWASP_PYTHON.md`; never edit CWE_FAMILY because of a score.
+   Do instead: `python benchmarks/v2/tools/owasp_python.py --from-run benchmarks/v2/runs/owasp-python/<run>.json --split tune --out benchmarks/v2/OWASP_PYTHON.md`; judge rule changes on the tune half only, score `--split heldout` rarely (it is auto-logged), never edit CWE_FAMILY or the split because of a score.
 5. **[2026-12-05] `Plans/` (HANDOFF.md, REMAINING_ISSUES_AND_TESTING.md) is git-ignored and local only.**
    Do instead: read Plans/HANDOFF.md for session context, but don't expect it in git or on other clones.
 6. **[2026-11-27] `scanner/server/dist` is not committed.**

@@ -69,7 +69,7 @@ def scan(tmp_path_factory) -> dict[str, set[str]]:
         (root / f"{marker}.js").write_text(body + "\n", encoding="utf8")
     proc = subprocess.run(
         [_SEMGREP, "--config", str(_RULES / "php_security.yml"), "--config", str(_RULES / "js_security.yml"),
-         "--json", "--quiet", "--metrics=off", str(root)],
+         "--json", "--quiet", "--metrics=off", "--project-root", str(root), str(root)],  # as the runner does
         capture_output=True, text=True, timeout=600,
     )
     data = json.loads(proc.stdout)
@@ -97,7 +97,8 @@ def test_benchmark_fixtures_hit_the_labelled_lines_and_twins_stay_clean():
     def taint_hits(path: Path) -> set[int]:
         proc = subprocess.run(
             [_SEMGREP, "--config", str(_RULES / "php_security.yml"), "--config", str(_RULES / "js_security.yml"),
-             "--json", "--quiet", "--metrics=off", str(path)],
+             "--json", "--quiet", "--metrics=off",
+             "--project-root", str(path if path.is_dir() else path.parent), str(path)],
             capture_output=True, text=True, timeout=300,
         )
         return {r["start"]["line"] for r in json.loads(proc.stdout)["results"] if "-taint-" in r["check_id"]}

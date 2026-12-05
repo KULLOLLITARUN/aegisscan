@@ -96,7 +96,10 @@ def scan(tmp_path_factory) -> dict[str, set[str]]:
     for marker, src, _ in CASES:
         (root / f"{marker}.py").write_text(src, encoding="utf-8")
     proc = subprocess.run(
-        [_SEMGREP, "--config", str(_RULES), "--json", "--quiet", "--metrics=off", str(root)],
+        # --project-root as the runner does: else Semgrep finds an enclosing git repo (a home folder
+        # under %TEMP%) and walks all of it, minutes per run.
+        [_SEMGREP, "--config", str(_RULES), "--json", "--quiet", "--metrics=off",
+         "--project-root", str(root), str(root)],
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
     )
     data = json.loads(proc.stdout)

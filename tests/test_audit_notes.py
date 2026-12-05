@@ -1,5 +1,5 @@
-"""Audit notes: rules that flag a dangerous API by its presence are reported low, never hidden,
-never win over a finding that claims a vulnerability, and never count in the OWASP scorecard."""
+"""Audit notes: rules that flag a dangerous API by its presence keep their severity and confidence,
+are never hidden, never win over a finding that claims a vulnerability, and never count in the OWASP scorecard."""
 from pathlib import Path
 
 import pytest
@@ -47,12 +47,12 @@ def _f(**kw) -> Finding:
     return Finding(**base)
 
 
-def test_as_audit_lowers_to_low_adds_the_note_once_and_never_raises():
+def test_as_audit_keeps_severity_and_confidence_and_adds_the_note_once():
     a = as_audit(_f())
-    assert (a.audit, a.severity) == (True, Severity.LOW)
+    assert (a.audit, a.severity) == (True, Severity.HIGH)      # a real bug flagged only by an audit rule still fails CI
+    assert a.confidence == pytest.approx(0.8)                  # lowering it broke the calibration gate
     assert a.explanation == AUDIT_NOTE + "why"
-    assert as_audit(a).explanation == a.explanation
-    assert as_audit(_f(severity=Severity.INFO)).severity == Severity.INFO
+    assert as_audit(a) == a                                      # idempotent: the note is added once
 
 
 def test_bandit_runner_marks_audit_checks_only():
@@ -60,7 +60,7 @@ def test_bandit_runner_marks_audit_checks_only():
             "issue_severity": "HIGH", "issue_confidence": "HIGH", "line_number": 3, "line_range": [3],
             "code": "3 subprocess.run(cmd, shell=True)", "issue_text": "shell=True", "issue_cwe": {"id": 78}}
     f = bandit_runner._normalize(item, Path("."))
-    assert f.audit and f.severity == Severity.LOW and f.cwe == ["CWE-78"]
+    assert f.audit and f.severity == Severity.HIGH and f.cwe == ["CWE-78"]
     item.update(test_id="B324", test_name="hashlib", issue_cwe={"id": 327})
     g = bandit_runner._normalize(item, Path("."))
     assert not g.audit and g.severity == Severity.HIGH
@@ -91,6 +91,13 @@ def test_dedup_of_audit_notes_only_stays_an_audit_note():
     b = as_audit(_f(rule_source="semgrep", cwe=["CWE-77"]))
     kept, _ = deduplicate([a, b])
     assert len(kept) == 1 and kept[0].audit and set(kept[0].cwe) == {"CWE-78", "CWE-77"}
+
+
+def test_same_spot_collapse_prefers_the_finding_even_over_a_more_severe_audit_note():
+    note = as_audit(_f(rule_source="semgrep", issue_type="audit", confidence=0.9, severity=Severity.HIGH))
+    vuln = _f(rule_source="semgrep", issue_type="vuln", confidence=0.5, severity=Severity.MEDIUM)
+    kept, _ = deduplicate([note, vuln])
+    assert [k.issue_type for k in kept] == ["vuln"]
 
 
 def test_same_spot_collapse_prefers_the_finding_at_equal_severity():

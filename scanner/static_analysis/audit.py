@@ -3,9 +3,18 @@ Audit notes: which static rules flag a dangerous API by its presence, not a vuln
 
 A rule like "eval() used", "pickle imported" or "subprocess with shell=True" fires whether or not
 attacker input can reach the call. On OWASP BenchmarkPython such rules flagged every safe look-alike
-as often as the real cases. They stay in the report, as **audit notes** at low severity with a
-bracketed note, so a reviewer can still look; they do not count as "vulnerability found" in the
-benchmarks, and at low severity they do not trip ``--fail-on security:high``.
+as often as the real cases. They are reported as **audit notes**: the tool's own severity and
+confidence are kept, the ``audit`` flag is set and a bracketed note says why. The OWASP scorecard
+does not count them as "vulnerability found"; the real-code fix-pair baseline reports detection with
+and without them.
+
+Severity is kept on purpose. On the 28 real vulnerability/fix pairs (benchmarks/v2), two of the four
+bugs AegisScan flagged were flagged only by audit rules (``yaml.load`` in suricata-update, a function
+argument reaching ``child_process`` in logkitty): in CLI and library code the input comes from an
+argument or a file, so no taint rule sees a source. Lowering audit notes to low severity would have
+let ``--fail-on security:high`` pass those real bugs. Confidence is kept too: lowering it made real
+true positives in the project corpus under-confident and broke the calibration gate (ECE 0.218 > 0.20);
+the ``audit`` flag and the UI badge carry the "weak evidence" signal instead.
 
 The classification is fixed here, by what each rule checks, and was written before it was scored:
 
@@ -19,7 +28,7 @@ The classification is fixed here, by what each rule checks, and was written befo
 """
 from __future__ import annotations
 
-from scanner.models.finding import Finding, Severity
+from scanner.models.finding import Finding
 
 AUDIT_NOTE = "[audit note: dangerous API used; no evidence that attacker input reaches it] "
 
@@ -53,7 +62,10 @@ def is_semgrep_audit(metadata: object) -> bool:
 
 
 def as_audit(f: Finding) -> Finding:
-    """Mark a finding as an audit note: low severity (never raised), note on the explanation."""
-    severity = f.severity if f.severity in (Severity.LOW, Severity.INFO) else Severity.LOW
-    explanation = f.explanation if f.explanation.startswith(AUDIT_NOTE) else AUDIT_NOTE + f.explanation
-    return f.model_copy(update={"audit": True, "severity": severity, "explanation": explanation})
+    """Mark a finding as an audit note: severity and confidence kept, note added to the explanation once."""
+    if f.audit:
+        return f
+    return f.model_copy(update={
+        "audit": True,
+        "explanation": AUDIT_NOTE + f.explanation,
+    })

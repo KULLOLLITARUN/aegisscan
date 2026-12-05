@@ -333,7 +333,7 @@ def render_markdown(cases: Sequence[Case], rec: Mapping, card: Mapping, env: Map
         "report, so a correct warning with a wrong or missing CWE is a miss here.",
         "- Audit notes do not count: rules that flag a dangerous API by its presence (Semgrep rules labelled "
         "`audit` or `secure default`, and a fixed list of Bandit checks, see `scanner/static_analysis/audit.py`). "
-        "The scanner still reports them, at low severity.",
+        "The scanner still reports them, at the tool's severity and confidence.",
         "",
         "## Overall",
         "",

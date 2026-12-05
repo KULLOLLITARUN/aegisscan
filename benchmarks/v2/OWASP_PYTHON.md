@@ -1,6 +1,6 @@
 # OWASP BenchmarkPython scorecard (static mode) - tune half
 
-Recorded 2026-12-05T10:17:01+00:00 on `benchmark-credibility` at commit `5b01ed6dcb`. Suite: [BenchmarkPython](https://github.com/OWASP-Benchmark/BenchmarkPython) v0.1 at `f129148580` (GPL-3.0, fetched, not committed). Mode: static-only, no LLM. Scan status: ok, 38.9 s.
+Recorded 2026-12-05T10:55:17+00:00 on `benchmark-credibility` at commit `f8dd78bd6b`. Suite: [BenchmarkPython](https://github.com/OWASP-Benchmark/BenchmarkPython) v0.1 at `f129148580` (GPL-3.0, fetched, not committed). Mode: static-only, no LLM. Scan status: ok, 60.8 s.
 
 ## What this is, and is not
 
@@ -9,7 +9,7 @@ Recorded 2026-12-05T10:17:01+00:00 on `benchmark-credibility` at commit `5b01ed6
 - *strict*: exact CWE. *family*: the expected CWE or a close relative fixed in `scanner/evaluation/owasp_python.py` before the first scan (e.g. CWE-327 for weak hash CWE-328).
 - Synthetic, single-file code. This is **not** detection quality on real projects; read it next to the fix-pair baseline in `benchmarks/v2/BASELINE.md`, never merged with it.
 - A finding that names no CWE, or a different one, does not count. Tools are scored on what they report, so a correct warning with a wrong or missing CWE is a miss here.
-- Audit notes do not count: rules that flag a dangerous API by its presence (Semgrep rules labelled `audit` or `secure default`, and a fixed list of Bandit checks, see `scanner/static_analysis/audit.py`). The scanner still reports them, at low severity.
+- Audit notes do not count: rules that flag a dangerous API by its presence (Semgrep rules labelled `audit` or `secure default`, and a fixed list of Bandit checks, see `scanner/static_analysis/audit.py`). The scanner still reports them, at the tool's severity and confidence.
 
 ## Overall
 
@@ -66,5 +66,5 @@ Recorded 2026-12-05T10:17:01+00:00 on `benchmark-credibility` at commit `5b01ed6
 python benchmarks/v2/tools/owasp_python.py --scan --split tune --out benchmarks/v2/OWASP_PYTHON.md
 ```
 
-Tools: python 3.12.6, semgrep 1.187.0, bandit 1.9.4, gitleaks 8.30.1, osv-scanner version: 2.7.1, aegisscan 5b01ed6.
+Tools: python 3.12.6, semgrep 1.187.0, bandit 1.9.4, gitleaks 8.30.1, osv-scanner version: 2.7.1, aegisscan f8dd78b.
 Tool issues: none.

@@ -88,8 +88,8 @@ class Finding(BaseModel):
     triage_reason: Optional[str] = None
 
     # An audit note: a rule that flags a dangerous API by its presence (eval, pickle, shell=True, an
-    # XML parser, an import) without evidence that attacker input reaches it. Still reported, at low
-    # severity, so a reviewer can look; benchmarks do not count it as "vulnerability found".
+    # XML parser, an import) without evidence that attacker input reaches it. Reported at the tool's
+    # severity and confidence; the OWASP benchmark does not count it as "vulnerability found".
     # Which rules are audit rules is fixed in scanner/static_analysis/audit.py.
     audit: bool = False
 

@@ -31,14 +31,16 @@
    Do instead: build the UI before running the server on a fresh clone.
 
 ## Shell & Command Reliability
-1. **[2026-11-27] `npm run` fails because of the `&` in the folder name.**
+1. **[2026-12-05] Semgrep without `--project-root` finds the `C:\Users\Kullo` .git and walks the whole home folder (~3 min per call; GIT_CEILING_DIRECTORIES does not help). This, not load, caused the test timeouts.**
+   Do instead: every direct semgrep call on a temp folder passes `--project-root <dir>` (the runner already does); still run the full suite alone.
+2. **[2026-11-27] `npm run` fails because of the `&` in the folder name.**
    Do instead: from `ui/` run `node node_modules/vite/bin/vite.js build`, `node node_modules/oxlint/bin/oxlint`, and `node --import ./tests/register.mjs --test tests/lib.test.mjs`.
-2. **[2026-12-05] Heredocs break mixed quotes and turn backslash escapes into real newlines.**
+3. **[2026-12-05] Heredocs break mixed quotes and turn backslash escapes into real newlines.**
    Do instead: write edit scripts with the Write tool (raw strings) and run them; never put 
  inside a heredoc.
-3. **[2026-11-27] Working-copy files use CRLF.**
+4. **[2026-11-27] Working-copy files use CRLF.**
    Do instead: preserve line endings when scripting edits.
-4. **[2026-12-05] `C:\Users\Kullo` is itself a git repo, so temp copies under %TEMP% sit inside it.**
+5. **[2026-12-05] `C:\Users\Kullo` is itself a git repo, so temp copies under %TEMP% sit inside it.**
    Do instead: set `GIT_CEILING_DIRECTORIES` when running git on temp copies.
 
 ## Domain Behavior Guardrails

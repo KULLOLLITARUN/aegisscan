@@ -189,10 +189,11 @@ def _collapse_same_spot(findings: list[Finding]) -> list[Finding]:
             groups.append(g)
             index.setdefault(key, []).append(g)
 
-    def rank(f: Finding) -> tuple[int, bool, float, bool]:
-        # A specific category beats the catch-all when severity and confidence tie; a finding beats an
-        # audit note of the same severity.
-        return (_SEVERITY_RANK.get(f.severity.value, 0), not f.audit, f.confidence, f.category != "best_practices")
+    def rank(f: Finding) -> tuple[bool, int, float, bool]:
+        # A finding that claims a vulnerability beats an audit note on the same lines, even a more severe
+        # one (audit notes keep the tool's severity); then severity, confidence, and a specific category
+        # over the catch-all.
+        return (not f.audit, _SEVERITY_RANK.get(f.severity.value, 0), f.confidence, f.category != "best_practices")
 
     return [max(g, key=rank) if len(g) > 1 else g[0] for g in groups]
 

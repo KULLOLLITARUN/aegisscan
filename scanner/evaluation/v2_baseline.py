@@ -50,9 +50,21 @@ _TOOL_EXTS: dict[str, set[str] | None] = {
     "semgrep": _CODE_EXTS,
     "gitleaks": None,          # any text file
     "combined": None,
+    "combined_vuln": None,
 }
 _TOOL_ISSUE_KEYS = {"bandit": ("bandit",), "semgrep": ("semgrep",), "gitleaks": ("gitleaks",),
-                    "combined": ("bandit", "semgrep", "gitleaks")}
+                    "combined": ("bandit", "semgrep", "gitleaks"), "combined_vuln": ("bandit", "semgrep", "gitleaks")}
+# Detection scopes: each tool alone, the merged output, and the merged output without audit notes
+# (rules that flag a dangerous API by its presence, scanner/static_analysis/audit.py).
+DETECTION_SCOPES = (*SECURITY_TOOLS, "combined", "combined_vuln")
+
+
+def _scope_rows(rec: dict, scope: str) -> list[dict]:
+    if scope == "combined":
+        return rec["combined"]
+    if scope == "combined_vuln":
+        return [r for r in rec["combined"] if not r.get("audit")]
+    return rec["raw"]
 
 
 def _applies(tool: str, files: Sequence[str]) -> bool:
@@ -249,10 +261,9 @@ def pair_analysis(cache: Path, sources: Sequence[Source], recs: dict[str, dict])
             continue
         entry: dict = {"pair": s.id[: -len("-vuln")], "regions": len(regions), "region_line_share": round(in_region_lines / max(1, file_lines), 3),
                        "tools": {}}
-        for scope in (*SECURITY_TOOLS, "combined"):
-            vrows = vrec["combined"] if scope == "combined" else vrec["raw"]
-            frows = frec["combined"] if scope == "combined" else frec["raw"]
-            tool = None if scope == "combined" else scope
+        for scope in DETECTION_SCOPES:
+            vrows, frows = _scope_rows(vrec, scope), _scope_rows(frec, scope)
+            tool = None if scope in ("combined", "combined_vuln") else scope
             if not _applies(scope, s.files):
                 entry["tools"][scope] = {"state": "not_applicable"}
                 continue
@@ -285,7 +296,7 @@ def summarise(sources: Sequence[Source], recs: dict[str, dict], pairs: dict) -> 
         per_tool[tool] = {"findings": n, "by_severity": dict(by_sev)}
     detection: dict[str, dict] = {}
     pl = pairs["pairs"]
-    for scope in (*SECURITY_TOOLS, "combined"):
+    for scope in DETECTION_SCOPES:
         sc = [p["tools"][scope] for p in pl if p["tools"][scope]["state"] == "scored"]
         n = len(sc)
         hits = sum(t["hit"] for t in sc)
@@ -375,15 +386,17 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
     d = summ["pair_detection"]
     a("| Scope | Pairs scored | Not applicable | Tool incomplete | Region hit (+/-3 lines) | Hit rate (95% Wilson) | Hit, exact lines only | Hit and gone in fixed code |")
     a("|---|---:|---:|---:|---:|---:|---:|---:|")
-    for scope in (*SECURITY_TOOLS, "combined"):
+    for scope in DETECTION_SCOPES:
         x = d[scope]
         ci = f"{x['hit_rate']:.0%} ({x['hit_ci95'][0]:.0%}-{x['hit_ci95'][1]:.0%})" if x["hit_rate"] is not None else "n/a"
         a(f"| {scope} | {x['pairs']} | {x['not_applicable']} | {x['tool_incomplete']} | {x['region_hit']} | {ci} | {x['region_hit_strict']} | {x['silenced']} |")
     a("\n`Hit and gone in fixed code` counts pairs where the tool flagged the vulnerable lines and no same-tool finding remains at the matching fixed lines. "
-      "That is the strongest label-free evidence that a finding was about the fixed bug. Gitleaks and OSV are not expected to find these bugs (secrets and known-CVE dependencies).\n")
+      "That is the strongest label-free evidence that a finding was about the fixed bug. Gitleaks and OSV are not expected to find these bugs (secrets and known-CVE dependencies). "
+      "`combined_vuln` is `combined` without audit notes (a dangerous API flagged by its presence, `scanner/static_analysis/audit.py`): "
+      "the gap between the two rows is how many real bugs were caught only by audit rules.\n")
     a("### Per pair\n")
-    a("| Pair | Changed hunks | Share of listed-file lines inside a hunk | bandit | semgrep | gitleaks | combined |")
-    a("|---|---:|---:|:--:|:--:|:--:|:--:|")
+    a("| Pair | Changed hunks | Share of listed-file lines inside a hunk | bandit | semgrep | gitleaks | combined | combined_vuln |")
+    a("|---|---:|---:|:--:|:--:|:--:|:--:|:--:|")
 
     def mark(t: dict) -> str:
         if t["state"] == "not_applicable":
@@ -393,7 +406,7 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
         return "hit, fixed" if t["silenced"] else ("hit" if t["hit"] else "-")
     for p in pairs["pairs"]:
         t = p["tools"]
-        a(f"| {p['pair']} | {p['regions']} | {p['region_line_share']:.0%} | {mark(t['bandit'])} | {mark(t['semgrep'])} | {mark(t['gitleaks'])} | {mark(t['combined'])} |")
+        a(f"| {p['pair']} | {p['regions']} | {p['region_line_share']:.0%} | {mark(t['bandit'])} | {mark(t['semgrep'])} | {mark(t['gitleaks'])} | {mark(t['combined'])} | {mark(t['combined_vuln'])} |")
     a("\nA high share means the fix rewrote much of the listed files, so a hit there is weaker evidence.\n")
     a("## 4. Findings per tool (all 64 checkouts)\n")
     a("| Tool | Findings | Critical | High | Medium | Low | Info |")

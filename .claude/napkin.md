@@ -40,7 +40,9 @@
  inside a heredoc.
 4. **[2026-11-27] Working-copy files use CRLF.**
    Do instead: preserve line endings when scripting edits.
-5. **[2026-12-05] `C:\Users\Kullo` is itself a git repo, so temp copies under %TEMP% sit inside it.**
+5. **[2026-12-05] Deep Java repos (apache/tika) hit Windows' 260-char path limit under %TEMP% ("Filename too long" on checkout).**
+   Do instead: keep v2 caches at a short path outside any git repo: held-out pairs are in `D:/v2h`.
+6. **[2026-12-05] `C:\Users\Kullo` is itself a git repo, so temp copies under %TEMP% sit inside it.**
    Do instead: set `GIT_CEILING_DIRECTORIES` when running git on temp copies.
 
 ## Domain Behavior Guardrails

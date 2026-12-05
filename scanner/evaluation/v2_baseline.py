@@ -240,11 +240,11 @@ def pair_analysis(cache: Path, sources: Sequence[Source], recs: dict[str, dict])
             continue
         fix = by_id.get(s.id[: -len("-vuln")] + "-fix")
         if fix is None:
-            skipped.append({"pair": s.id, "reason": "no matching -fix source in manifest"})
+            skipped.append({"pair": s.id, "reason": "skipped: no matching -fix source in manifest"})
             continue
         vrec, frec = recs.get(s.id), recs.get(fix.id)
         if not vrec or not frec or vrec["status"] == "failed" or frec["status"] == "failed":
-            skipped.append({"pair": s.id, "reason": "a side failed to scan"})
+            skipped.append({"pair": s.id, "reason": "skipped: a side failed to scan"})
             continue
         regions: list[tuple[str, Region]] = []
         file_lines = 0
@@ -252,7 +252,7 @@ def pair_analysis(cache: Path, sources: Sequence[Source], recs: dict[str, dict])
         for rel in s.files:
             vf, ff = cache / s.id / rel, cache / fix.id / rel
             if not (vf.is_file() and ff.is_file()):
-                skipped.append({"pair": s.id, "reason": f"{rel} missing on one side"})
+                skipped.append({"pair": s.id, "reason": f"file {rel} left out (missing on one side, e.g. added by the fix); the pair's other files are still scored"})
                 continue
             n = len(_read(vf))
             rs = diff_regions(vf, ff)
@@ -260,7 +260,7 @@ def pair_analysis(cache: Path, sources: Sequence[Source], recs: dict[str, dict])
             in_region_lines += len({ln for r in rs for ln in range(r.vuln[0], r.vuln[1] + 1)})
             regions += [(rel, r) for r in rs]
         if not regions:
-            skipped.append({"pair": s.id, "reason": "no changed lines found in the listed files"})
+            skipped.append({"pair": s.id, "reason": "skipped: no changed lines found in the listed files"})
             continue
         entry: dict = {"pair": s.id[: -len("-vuln")], "language": language_of(s.files[0]) if s.files else "other",
                        "regions": len(regions), "region_line_share": round(in_region_lines / max(1, file_lines), 3),
@@ -472,7 +472,7 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
     for sid, r in bad:
         a(f"- **{sid}**: {r['status']}. " + ("; ".join(f"{t}: {why}" for t, why in r["tool_issues"].items()) or r.get("error", "")))
     for sk in pairs["skipped"]:
-        a(f"- pair {sk['pair']} skipped: {sk['reason']}")
+        a(f"- pair {sk['pair']}: {sk['reason']}")
     a("")
     a("## 7. Environment and reproduction\n")
     a("| | |")

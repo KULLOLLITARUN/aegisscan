@@ -118,7 +118,7 @@ def test_a_failed_source_scan_skips_the_pair_instead_of_scoring_it(tmp_path):
     sources = [_src("p-vuln", ("app.py",)), _src("p-fix", ("app.py",))]
     recs = {"p-vuln": _rec([], status="failed"), "p-fix": _rec([])}
     pairs = pair_analysis(cache, sources, recs)
-    assert pairs["pairs"] == [] and pairs["skipped"][0]["reason"] == "a side failed to scan"
+    assert pairs["pairs"] == [] and pairs["skipped"][0]["reason"] == "skipped: a side failed to scan"
 
 
 def test_compare_runs_lists_only_real_differences(tmp_path):

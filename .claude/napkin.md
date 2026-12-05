@@ -19,9 +19,15 @@
 ## Execution & Validation
 1. **[2026-11-27] Python changes need a server restart; UI files are read from disk per request.**
    Do instead: restart the server after Python edits before testing.
-2. **[2026-11-27] The full Python suite takes about 5-12 minutes (1035 passed, 3 skipped at 0853902).**
+2. **[2026-12-05] The full Python suite is slow (1402 tests collected on benchmark-credibility; Semgrep tests can stall).**
    Do instead: run `python -m pytest tests -q` in the background and use targeted test files while iterating.
-3. **[2026-11-27] `scanner/server/dist` is not committed.**
+3. **[2026-12-05] Detection numbers: the self-authored corpus is tuned-on; human labelling of the v2 pool was dropped (user can't do it).**
+   Do instead: measure with label-free fix-region rates (BASELINE.md) and OWASP BenchmarkPython (OWASP_PYTHON.md); never use AI labels as ground truth.
+4. **[2026-12-05] OWASP BenchmarkPython scan takes ~80 s; re-scoring needs no rescan.**
+   Do instead: `python benchmarks/v2/tools/owasp_python.py --from-run benchmarks/v2/runs/owasp-python/<run>.json --out benchmarks/v2/OWASP_PYTHON.md`; never edit CWE_FAMILY because of a score.
+5. **[2026-12-05] `Plans/` (HANDOFF.md, REMAINING_ISSUES_AND_TESTING.md) is git-ignored and local only.**
+   Do instead: read Plans/HANDOFF.md for session context, but don't expect it in git or on other clones.
+6. **[2026-11-27] `scanner/server/dist` is not committed.**
    Do instead: build the UI before running the server on a fresh clone.
 
 ## Shell & Command Reliability
@@ -31,6 +37,8 @@
    Do instead: use the Write/Edit tools for file content.
 3. **[2026-11-27] Working-copy files use CRLF.**
    Do instead: preserve line endings when scripting edits.
+4. **[2026-12-05] `C:\Users\Kullo` is itself a git repo, so temp copies under %TEMP% sit inside it.**
+   Do instead: set `GIT_CEILING_DIRECTORIES` when running git on temp copies.
 
 ## Domain Behavior Guardrails
 1. **[2026-11-27] Status collector is a ContextVar (scanner/static_analysis/status.py).**

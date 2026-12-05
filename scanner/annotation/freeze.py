@@ -49,6 +49,7 @@ def _final(store: Store, c: sqlite3.Connection, loc: sqlite3.Row) -> tuple[dict,
     pair = (a, b)
     if store._resolved(c, loc, pair):
         adj = store._latest_adjudication(c, loc["uid"])
+        assert adj is not None   # _resolved() is only true when an adjudication exists
         return {"verdict": adj["verdict"], "cwe": adj["cwe"], "confidence": adj["confidence"], "reachable": True,
                 "note": "adjudicated: " + adj["rationale"]}, False
     return {"verdict": "unsure", "cwe": None, "confidence": "certain", "reachable": True,

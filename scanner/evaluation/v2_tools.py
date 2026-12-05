@@ -18,6 +18,7 @@ import tomllib
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from scanner.evaluation.v2 import (
     Hit,
@@ -33,7 +34,7 @@ from scanner.evaluation.v2 import (
 V2_DIR = Path(__file__).resolve().parents[2] / "benchmarks" / "v2"
 _ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
-_TEXT = {"text": True, "encoding": "utf-8", "errors": "replace"}   # every text-mode subprocess names its encoding
+_TEXT: dict[str, Any] = {"text": True, "encoding": "utf-8", "errors": "replace"}   # every text-mode subprocess names its encoding
 _PATH = re.compile(r"^[A-Za-z0-9_.@+/-]+$")
 _SPLITS = ("dev", "heldout")
 _CODE_EXTS = frozenset({".py", ".js", ".jsx", ".mjs", ".ts", ".tsx", ".java", ".go", ".php", ".cs"})

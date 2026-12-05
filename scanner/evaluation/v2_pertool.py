@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 from scanner.evaluation.v2 import Hit, V2Metrics, evaluate_v2, load_labels
@@ -21,6 +21,11 @@ from scanner.evaluation.v2_tools import V2_DIR
 def _applicable(tool: str, key: str) -> bool:
     exts = _TOOL_EXTS[tool]
     return exts is None or Path(key).suffix.lower() in exts
+
+
+def _in_scope(tool: str, reported: set[str]) -> Callable[[str], bool]:
+    """A file is in a tool's scope when the tool reported in it or can read its language."""
+    return lambda key: key in reported or _applicable(tool, key)
 
 
 def score_per_tool(
@@ -44,7 +49,7 @@ def score_per_tool(
         reported = {h.file for h in own}        # a tool that reported in a file evidently read it
         out[tool] = evaluate_v2(
             own, labels, include_probable=include_probable, scanned_sources=src,
-            file_filter=lambda key, t=tool, r=reported: key in r or _applicable(t, key))
+            file_filter=_in_scope(tool, reported))
     union = set().union(*(_TOOL_EXTS[t] or {""} for t in tools))
     any_ext = any(_TOOL_EXTS[t] is None for t in tools)
     reported_any = {h.file for h in hits if h.rule_source in tools}

@@ -27,7 +27,7 @@ import subprocess
 import sys
 import time
 import urllib.request
-from collections import Counter, defaultdict
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -291,12 +291,12 @@ def summarise(sources: Sequence[Source], recs: dict[str, dict], pairs: dict) -> 
         hits = sum(t["hit"] for t in sc)
         strict = sum(t["hit_strict"] for t in sc)
         sil = sum(t["silenced"] for t in sc)
-        lo, hi = wilson(hits, n) if n else (None, None)
+        ci = [round(x, 3) for x in wilson(hits, n)] if n else None
         detection[scope] = {"pairs": n,
                             "not_applicable": sum(p["tools"][scope]["state"] == "not_applicable" for p in pl),
                             "tool_incomplete": sum(p["tools"][scope]["state"] == "tool_incomplete" for p in pl), "region_hit": hits, "region_hit_strict": strict, "silenced": sil,
                             "hit_rate": round(hits / n, 3) if n else None,
-                            "hit_ci95": [round(lo, 3), round(hi, 3)] if n else None}
+                            "hit_ci95": ci}
     concentration: dict[str, list[dict]] = {}
     for tool in ALL_TOOLS:
         c: Counter = Counter()

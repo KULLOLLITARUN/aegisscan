@@ -2,7 +2,7 @@
 
 # AegisScan — AI-Driven Workspace Security & Optimization Scanner
 
-> **AegisScan** is a hybrid multi-layered security pipeline combining deterministic static analysis (Bandit, Semgrep, GitLeaks) with structured LLM AI reasoning (Groq) to analyze codebases for security vulnerabilities, secrets, and performance anti-patterns.
+> **AegisScan** is a hybrid multi-layered security pipeline combining deterministic static analysis (Bandit, Semgrep, Gitleaks, OSV-Scanner and its own performance checker) with optional structured LLM AI reasoning (Groq) to analyze codebases for security vulnerabilities, secrets, and performance anti-patterns.
 
 ---
 
@@ -11,15 +11,15 @@
 AegisScan operates through a 10-stage hybrid analysis pipeline:
 
 1. **Ingestion & Classification**: Fast workspace crawling with `.gitignore` compliance, file classifier for binary/generated/oversized files, and per-language Tree-sitter AST chunking.
-2. **Deterministic Static Analysis**: Concurrent multi-tool execution using `Bandit`, `Semgrep`, and `GitLeaks`.
+2. **Deterministic Static Analysis**: Concurrent multi-tool execution using `Bandit`, `Semgrep` (registry packs plus bundled rules), `Gitleaks` (with a built-in fallback), `OSV-Scanner` for dependency CVEs (when installed; skipped under `--privacy strict`) and the `aegis-opt` performance checker.
 3. **AI Triggering & Secret Redaction**: Selective triggering rules (risky patterns, static findings, or `--deep` pass) with regex-based multi-mode secret scrubbing (`--privacy standard|redact|strict`).
 4. **Resilient LLM Provider**: `Groq` cloud LLM with model-level failover, token-bucket rate limiting and exponential backoff, then a graceful static-only fallback.
-5. **AI Fix Patch Generator**: Automatic prompt engineering for high-confidence security findings to output production-ready unified `git diff` patches (`--generate-patches`).
+5. **AI Fix Patch Generator**: Unified `git diff` fix patches for Medium and above (`--generate-patches`). Each patch says whether the LLM wrote it or it is a generic template, and whether `git apply --check` accepts it against your file. Review every patch before applying it.
 6. **Intelligence Layer**: Location & category deduplication, multi-tool correlation confidence boosting, and baseline suppression (`--save-baseline FILE` / `--baseline FILE`).
-7. **Scoring & Reporting**: "Midnight Obsidian" dark-mode HTML reports with SVG score gauges, inline AI diff patches, JSON export, and rich CLI terminal summary.
+7. **Scoring & Reporting**: Self-contained HTML report (light and dark, print styles, no network calls) with a plain verdict, "Fix these first", filters and inline patches; SARIF, JSON export, and a rich CLI terminal summary. Every finding carries its CWE id and OWASP Top 10:2021 category.
 8. **CI/CD Integration**: Incremental Git diff scanning (`--changed-only`, or `--changed-since REF` for a clean CI checkout) and build gate enforcement (`--fail-on security:high`).
 9. **SQLite Scan History Persistence**: Automatic recording of scan results, security score trends, and score delta tracking (`aegisscan --history`).
-10. **Interactive Web Server**: Built-in zero-dependency local dashboard web server (`aegisscan --server --port 8000`).
+10. **Interactive Web Server**: Local dashboard served by a standard-library HTTP server (`aegisscan --server --port 8000`). The React UI must be built once first (see Web Dashboard).
 
 ---
 
@@ -90,7 +90,7 @@ aegisscan . --privacy standard   # Scrub secrets, API keys, passwords
 aegisscan . --privacy redact     # standard + scrub emails & IP addresses
 aegisscan . --privacy strict     # redact + mask all string literals
 
-# Generate Midnight Obsidian HTML Report with inline AI patch diffs
+# Generate a self-contained HTML report (light and dark) with inline patches
 aegisscan . --html report.html
 
 # Output raw JSON ScanResult
@@ -155,7 +155,7 @@ The server only scans inside the project folder plus any folders in `AEGISSCAN_A
 
 Every region has loading, empty and error states. All numbers come from the scan result or `/api/history`; nothing is estimated.
 
-**Known limits.** The API returns the findings but not the full file list, so the floor shows only files that have findings, sized by the highest line a finding reaches. Other analysed files appear as a count. The canvas draws at most the 48 most severe findings and notes how many more are in the queue. The server does not store full scan results or phase timings: after a page reload the canvas is empty until you run a scan, and the timeline is only recorded for scans run in the current browser session.
+**Known limits.** The API returns the findings but not the full file list, so the floor shows only files that have findings, sized by the highest line a finding reaches. Other analysed files appear as a count. The canvas draws at most the 48 most severe findings and notes how many more are in the queue. In local mode the server keeps the newest 30 scan results (hosted mode keeps none), so a page reload restores the last scan and History can reopen older ones. Phase timings are not stored: the timeline is only recorded for scans run in the current browser session.
 
 ### Hosting it (hosted mode)
 
@@ -193,7 +193,7 @@ The address changes each run. `-NoTunnel` starts only the local server, for test
 
 ## 🧪 Benchmark & Quality Calibration
 
-> **What these numbers are and are not.** The figures below come from a corpus the project wrote itself, partly alongside the rules it tests. They show that known rules still fire and that false positives have not crept back in (a regression suite). They are **not** a measure of how many real vulnerabilities AegisScan finds in real code. That measurement is the v2 benchmark described further down, and **no v2 baseline has been recorded yet**.
+> **What these numbers are and are not.** The figures below come from a corpus the project wrote itself, partly alongside the rules it tests. They show that known rules still fire and that false positives have not crept back in (a regression suite). They are **not** a measure of how many real vulnerabilities AegisScan finds in real code. That measurement is the v2 benchmark described further down. Its first baseline has no human labels yet, so **precision and recall on real code are still unmeasured**.
 
 ### Regression suite (self-authored corpus)
 
@@ -226,8 +226,8 @@ v2 is built to measure real detection without being flattered by tuning: indepen
 
 - Specification: `docs/BENCHMARK_SPEC.md`. Source list and licences: `docs/BENCHMARK_SOURCES.md`.
 - Tooling: `benchmarks/v2/tools/` (`fetch.py`, `sheet.py`, `score.py`) and a local review page, `python -m scanner.annotation` (`init`, `serve`, `summary`, `freeze`, `new-version`). Reviewers see code only; reviews and adjudications are append-only; a frozen label file is hash-checked before it is scored.
-- **Status:** the dev set is fetched and the review pool is built. Labelling is under way, by a single labeller who also wrote the scanner, so the first baseline will carry the notes "single-labeller: labels not independently verified" and "labeller also authored the scanner". It will not be described as independently verified ground truth. The held-out set is not chosen yet.
-- Until a baseline is recorded in `benchmarks/v2/BASELINE.md`, treat AegisScan's detection quality as unmeasured.
+- **Status:** the dev set (28 real vulnerability/fix pairs plus pinned third-party projects) is fetched and the review pool is built (360 locations), but labelling has barely started (2 of 360 reviewed as of 2026-12-05) and **no label file is frozen**. A 20-location practice set is described in `benchmarks/v2/annotation/SMALL_SET.md`. Labelling will be done by a single labeller who also wrote the scanner, so labelled results will carry the notes "single-labeller: labels not independently verified" and "labeller also authored the scanner". The held-out set is shortlisted (`docs/HELDOUT_SHORTLIST.md`) but not chosen.
+- **First baseline** (`benchmarks/v2/BASELINE.md`, static mode, no rule changes): a label-free *fix-region* check, which asks whether a tool flagged the lines a security fix changed (within 3 lines). In static mode AegisScan flagged the fixed lines in **4 of 28** real fixed bugs (14%, 95% interval 6-32%); Semgrep alone in 3 of 28, Bandit in 1 of the 5 Python pairs. This is not recall over all bugs and says nothing about false positives. Until labels are frozen, treat precision and recall on real code as unmeasured.
 
 **Held-out check (unverified).** AegisScan was also run on two apps it was never tuned on (vulpy and Vulnerable-Flask-App, 122 findings). Those labels were written by an AI model, not a person, so treat the figures from it (roughly 62-68% precision, 65 of the 67 real issues found) as a first pass. Method, labels and the blank sheet for a human re-label are in `docs/heldout_eval/`.
 
@@ -235,12 +235,14 @@ v2 is built to measure real detection without being flattered by tuning: indepen
 
 ## 🧪 Automated Testing
 
-AegisScan is protected by a 382-test automated suite (4 opt-in live-provider tests are skipped without credentials) covering crawler logic, tree-sitter chunking, static analysis runners, LLM failover, scoring engines, CI build gates, SQLite persistence, and web server endpoints.
+The Python suite has about 1,400 tests covering the crawler, chunking, the static analysis runners, LLM failover and triage, scoring, the CI gate, SQLite persistence, the web server (local and hosted), the annotation module and benchmark v2 tooling. A few opt-in live-provider tests skip without credentials. CI also runs ruff, mypy, a 75% coverage floor and the UI logic tests.
 
 ```bash
-pytest tests/ -v
-# Output: 382 passed, 4 skipped in ~90-120s
+python -m pytest tests -q
+# Takes several minutes; the Semgrep tests are the slowest. Run single files while iterating.
 ```
+
+UI logic tests (from `ui/`): `node --import ./tests/register.mjs --test tests/lib.test.mjs`.
 
 ---
 

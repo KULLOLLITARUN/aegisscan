@@ -1,13 +1,5 @@
 # How AegisScan Works
 
-.\.venv\Scripts\activate
->> aegisscan --server --port 8000
-
-
-(.venv) PS D:\AI_Projects\AI-Driven_Workspace_Security_&_Optimization_Scanner> .\.venv\Scripts\activate
->> aegisscan
-
-
 This document walks through what actually happens, module by module, when you run:
 
 ```bash
@@ -42,7 +34,7 @@ For every remaining file, `chunk_file()` picks a strategy:
 
 ### 4. Static analysis — `scanner/static_analysis/runner.py`
 
-`run_all_tools()` runs Bandit, Semgrep, Gitleaks and (when installed) OSV-Scanner for dependency CVEs — the last one is skipped under `--privacy strict` because it sends package names/versions to OSV — concurrently against the target directory and normalizes every tool's native output into the shared `Finding` model (file, line range, evidence, severity, `rule_source="bandit"/"semgrep"/"gitleaks"`). This stage never touches the network and needs no API key — it's what `--static-only` limits you to.
+`run_all_tools()` runs Bandit, Semgrep (registry packs plus the bundled rules in `scanner/static_analysis/rules/`), Gitleaks (or a built-in regex fallback), OSV-Scanner for dependency CVEs (when installed) and the `aegis-opt` performance checker concurrently against the target directory. It normalizes every tool's native output into the shared `Finding` model (file, line range, evidence, severity, CWE, `rule_source="bandit"/"semgrep"/"gitleaks"/"osv"/"aegis-opt"`). This stage needs no API key and sends no code anywhere — it's what `--static-only` limits you to. Two things do use the network: OSV-Scanner sends package names and versions to api.osv.dev (so it is skipped under `--privacy strict`), and Semgrep downloads its registry rule packs (with `--metrics=off`).
 
 ### 5. LLM reasoning — `scanner/llm/`
 
@@ -52,7 +44,8 @@ This stage is skipped entirely with `--static-only`. Otherwise:
 - **Redactor** ([`redactor.py`](scanner/llm/redactor.py)) scrubs the chunk before it ever leaves the machine, per `--privacy standard|redact|strict`: `standard` strips secrets/API keys/passwords, `redact` also strips emails and IPs, `strict` additionally masks string literals. This runs unconditionally — no code reaches an external provider unredacted.
 - **Provider manager** ([`providers/manager.py`](scanner/providers/manager.py)) sends the redacted chunk + prompt to **Groq (cloud)**, falling back to static-only results if it is unavailable, with token-bucket rate limiting and exponential backoff (`rate_limiter.py`). The LLM auditor (`auditor.py`) never talks to a provider SDK directly — everything goes through this manager, so swapping/adding providers doesn't touch the auditor.
 - Findings below `SUPPRESSION_THRESHOLD` confidence are dropped before they're even reported.
-- If `--generate-patches` is set, [`patcher.py`](scanner/llm/patcher.py) asks the LLM for a unified `git diff` fix for each high-confidence finding.
+- If `--generate-patches` is set, [`patcher.py`](scanner/llm/patcher.py) produces a unified `git diff` fix for each Medium-or-above finding. Each patch records its source (`patch_source`: `llm` or a generic `template`) and whether `git apply --check` accepts it against a copy of the real file (`patch_applies`).
+- If `--triage` is set, [`triage.py`](scanner/llm/triage.py) labels each static finding "likely real / likely false positive / unsure" with a reason. The label is advisory: it never hides a finding or changes the score.
 
 ### 6. Deduplicate — `scanner/intelligence/deduplicator.py`
 
@@ -76,7 +69,7 @@ Every run is written to a per-target SQLite file (`.aegisscan_history.db`) via `
 
 ### 11. Report
 
-The same `ScanResult` (a Pydantic model — file counts, scores, the full `findings` list, LLM telemetry) feeds four outputs: the Rich CLI summary (`_print_report` in `main.py`), a self-contained "Midnight Obsidian" dark-mode HTML report (`--html`, `reporting/html_report.py`), a SARIF v2.1.0 file for GitHub's Security tab (`--sarif`, `reporting/sarif_report.py`), or raw `--json`.
+The same `ScanResult` (a Pydantic model — file counts, scores, the full `findings` list, LLM telemetry) feeds four outputs: the Rich CLI summary (`_print_report` in `main.py`), a self-contained HTML report with light, dark and print styles and no network calls (`--html`, `reporting/html_report.py`), a SARIF v2.1.0 file for GitHub's Security tab (`--sarif`, `reporting/sarif_report.py`), or raw `--json`.
 
 ### 12. CI gate — `scanner/ci/ci_gate.py`
 
@@ -86,12 +79,14 @@ The same `ScanResult` (a Pydantic model — file counts, scores, the full `findi
 
 ## The core contract: everything is a `Finding`
 
-No matter whether it came from Bandit, Semgrep, Gitleaks, or the LLM, every result is normalized into the same Pydantic model (`scanner/models/finding.py`):
+No matter whether it came from Bandit, Semgrep, Gitleaks, OSV-Scanner, the optimizer or the LLM, every result is normalized into the same Pydantic model (`scanner/models/finding.py`):
 
 ```
 id, file_path, line_start/end, issue_type, category,
 severity, confidence, evidence, explanation,
-suggested_fix, fix_patch, rule_source, provider, model
+suggested_fix, fix_patch, patch_source, patch_applies,
+rule_source, provider, model, corroborated_by,
+cwe, owasp (computed from cwe), triage_verdict, triage_reason
 ```
 
 Two axes matter and are kept independent: **severity** (how bad *if true*) and **confidence** (how sure we are it's true). A `critical` finding at `confidence: 0.6` means "investigate this," not "ignore it" and not "page someone."

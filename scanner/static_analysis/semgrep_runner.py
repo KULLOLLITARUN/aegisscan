@@ -25,6 +25,7 @@ from pathlib import Path
 from scanner.models.cwe import parse_cwe
 from scanner.models.finding import Finding, Severity
 from scanner.static_analysis import status
+from scanner.static_analysis.audit import as_audit, is_semgrep_audit
 from scanner.static_analysis.scope import batches
 
 log = logging.getLogger(__name__)
@@ -363,7 +364,7 @@ def _normalize(item: dict) -> Finding:
     start = item.get("start", {})
     end   = item.get("end", {})
 
-    return Finding(
+    finding = Finding(
         file_path=Path(item["path"]),
         issue_type=meta.get("message", "Semgrep finding")[:120],
         category=meta.get("metadata", {}).get("aegis_category") or _infer_category(item.get("check_id", ""), meta.get("metadata")),
@@ -377,3 +378,4 @@ def _normalize(item: dict) -> Finding:
         rule_source="semgrep",
         cwe=parse_cwe((meta.get("metadata") or {}).get("cwe")),
     )
+    return as_audit(finding) if is_semgrep_audit(meta.get("metadata")) else finding

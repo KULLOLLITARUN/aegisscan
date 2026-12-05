@@ -148,3 +148,116 @@ rules:
       - patterns:
           - pattern: flask.redirect($U, ...)
           - focus-metavariable: $U
+
+  # The four rules below cover sinks whose generic Bandit and Semgrep checks are audit notes
+  # (scanner/static_analysis/audit.py): they fire only when a request value reaches the call.
+  - id: aegis-py-taint-flask-command-injection
+    languages: [python]
+    severity: WARNING
+    message: "A Flask request value reaches an OS command (command injection)"
+    metadata: {aegis_category: injection, aegis_confidence: "0.75", cwe: "CWE-78"}
+    mode: taint
+    pattern-sources:
+      - pattern: flask.request.$ATTR
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: shlex.quote(...)
+          - pattern: int(...)
+          - pattern: float(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: subprocess.run($C, ...)
+              - pattern: subprocess.call($C, ...)
+              - pattern: subprocess.check_call($C, ...)
+              - pattern: subprocess.check_output($C, ...)
+              - pattern: subprocess.Popen($C, ...)
+              - pattern: subprocess.getoutput($C)
+              - pattern: subprocess.getstatusoutput($C)
+              - pattern: os.system($C)
+              - pattern: os.popen($C, ...)
+              - patterns:
+                  - pattern: os.$FN(..., $C, ...)
+                  - metavariable-regex: {metavariable: $FN, regex: '^(exec[lv]p?e?|spawn[lv]p?e?)$'}
+          - focus-metavariable: $C
+
+  - id: aegis-py-taint-flask-code-injection
+    languages: [python]
+    severity: WARNING
+    message: "A Flask request value is executed as Python code (code injection)"
+    metadata: {aegis_category: injection, aegis_confidence: "0.75", cwe: "CWE-94"}
+    mode: taint
+    pattern-sources:
+      - pattern: flask.request.$ATTR
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($C, ...)
+              - pattern: exec($C, ...)
+              - pattern: compile($C, ...)
+          - focus-metavariable: $C
+
+  - id: aegis-py-taint-flask-sql-injection
+    languages: [python]
+    severity: WARNING
+    message: "A Flask request value is built into an SQL statement (SQL injection); pass it as a query parameter"
+    metadata: {aegis_category: injection, aegis_confidence: "0.75", cwe: "CWE-89"}
+    mode: taint
+    pattern-sources:
+      - pattern: flask.request.$ATTR
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $CUR.execute($Q, ...)       # the statement only: parameters (2nd argument) are safe
+              - pattern: $CUR.executemany($Q, ...)
+              - pattern: $CUR.executescript($Q)
+              - pattern: sqlalchemy.text($Q)
+          - focus-metavariable: $Q
+
+  - id: aegis-py-taint-flask-unsafe-deserialization
+    languages: [python]
+    severity: WARNING
+    message: "A Flask request value is deserialized with a loader that can run code (unsafe deserialization)"
+    metadata: {aegis_category: deserialization, aegis_confidence: "0.75", cwe: "CWE-502"}
+    mode: taint
+    pattern-sources:
+      - pattern: flask.request.$ATTR
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: pickle.loads($D, ...)
+              - pattern: pickle.load($D, ...)
+              - pattern: _pickle.loads($D, ...)
+              - pattern: marshal.loads($D, ...)
+              - pattern: dill.loads($D, ...)
+              - pattern: jsonpickle.decode($D, ...)
+              - pattern: yaml.unsafe_load($D, ...)
+              - pattern: yaml.full_load($D, ...)
+              - patterns:
+                  - pattern: yaml.load($D, ...)
+                  - pattern-not: yaml.load($D, Loader=yaml.SafeLoader, ...)
+                  - pattern-not: yaml.load($D, Loader=yaml.CSafeLoader, ...)
+                  - pattern-not: yaml.load($D, Loader=SafeLoader, ...)
+          - focus-metavariable: $D
+
+  # Configuration, not taint: the cookie is sent over plain HTTP when Secure is off.
+  - id: aegis-py-flask-cookie-without-secure
+    languages: [python]
+    severity: WARNING
+    message: "Cookie set without the Secure flag: it is also sent over plain HTTP (set secure=True)"
+    metadata: {aegis_category: best_practices, aegis_confidence: "0.80", cwe: "CWE-614"}
+    patterns:
+      - pattern-either:
+          - pattern: $RESP.set_cookie(..., secure=False, ...)
+          - patterns:
+              - pattern: $RESP.set_cookie(...)
+              - pattern-not: $RESP.set_cookie(..., secure=$S, ...)
+              - pattern-not: $RESP.set_cookie(..., **$KW)

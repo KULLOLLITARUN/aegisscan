@@ -87,6 +87,12 @@ class Finding(BaseModel):
     triage_verdict: Optional[str] = None
     triage_reason: Optional[str] = None
 
+    # An audit note: a rule that flags a dangerous API by its presence (eval, pickle, shell=True, an
+    # XML parser, an import) without evidence that attacker input reaches it. Still reported, at low
+    # severity, so a reviewer can look; benchmarks do not count it as "vulnerability found".
+    # Which rules are audit rules is fixed in scanner/static_analysis/audit.py.
+    audit: bool = False
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def owasp(self) -> list[str]:

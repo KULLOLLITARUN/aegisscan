@@ -128,7 +128,8 @@ def _pick_best(cluster: list[Finding]) -> Finding:
     a static finding is within STATIC_LOCATION_MARGIN of the best LLM finding we keep the static
     one: its file:line is exact, the LLM's may be a few lines off.
     """
-    ranked = sorted(cluster, key=lambda f: (-f.confidence, _source_priority(f)))
+    # A finding that claims a vulnerability beats an audit note on the same spot, whatever the confidence.
+    ranked = sorted(cluster, key=lambda f: (f.audit, -f.confidence, _source_priority(f)))
     best = ranked[0]
     if best.rule_source == "llm":
         for f in ranked[1:]:
@@ -188,9 +189,10 @@ def _collapse_same_spot(findings: list[Finding]) -> list[Finding]:
             groups.append(g)
             index.setdefault(key, []).append(g)
 
-    def rank(f: Finding) -> tuple[int, float, bool]:
-        # A specific category beats the catch-all when severity and confidence tie.
-        return (_SEVERITY_RANK.get(f.severity.value, 0), f.confidence, f.category != "best_practices")
+    def rank(f: Finding) -> tuple[int, bool, float, bool]:
+        # A specific category beats the catch-all when severity and confidence tie; a finding beats an
+        # audit note of the same severity.
+        return (_SEVERITY_RANK.get(f.severity.value, 0), not f.audit, f.confidence, f.category != "best_practices")
 
     return [max(g, key=rank) if len(g) > 1 else g[0] for g in groups]
 
@@ -281,7 +283,8 @@ def deduplicate(findings: list[Finding]) -> tuple[list[Finding], int]:
         if others:
             best = best.model_copy(update={"corroborated_by": sorted({*best.corroborated_by, *others})})
         # A tool that names a weakness id must not lose it because another tool's finding was kept.
-        merged_cwe = parse_cwe(*(m.cwe for m in [best, *cluster]))
+        # An audit note's weakness id is not carried onto a finding that claims a vulnerability.
+        merged_cwe = parse_cwe(*(m.cwe for m in [best, *cluster] if best.audit or not m.audit))
         if merged_cwe != best.cwe:
             best = best.model_copy(update={"cwe": merged_cwe})
         kept.append(best)

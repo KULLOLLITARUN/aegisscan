@@ -140,7 +140,7 @@ def _row(f, base: Path) -> dict | None:
         return None
     return {"file": rel, "line_start": f.line_start, "line_end": f.line_end, "tool": f.rule_source,
             "category": str(f.category), "severity": f.severity.value, "confidence": f.confidence,
-            "cwe": list(f.cwe), "issue": f.issue_type}
+            "cwe": list(f.cwe), "issue": f.issue_type, "audit": f.audit}
 
 
 def scan_source(cache: Path, src: Source) -> dict:

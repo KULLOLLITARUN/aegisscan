@@ -5,6 +5,7 @@ const KINDS = [
   { key: 'nonprod', test: /^non-production path/i, label: 'Test or example code', title: 'Found in tests, examples or docs: severity lowered one level and confidence halved.' },
   { key: 'ci', test: /^CI configuration hygiene/i, label: 'CI hygiene', title: 'A note about a .github/ file: severity capped at low.' },
   { key: 'benign', test: /^likely benign/i, label: 'Likely benign', title: 'A pattern that is rarely a real vulnerability here: severity capped at low.' },
+  { key: 'audit', test: /^audit note/i, label: 'Audit note', title: 'A dangerous API is used here, but nothing shows attacker input reaches it: reported at low severity for review.' },
   { key: 'llm', test: /^model remark/i, label: 'AI remark', title: 'An AI code-quality remark or a finding in developer tooling: severity and confidence capped.' },
 ]
 

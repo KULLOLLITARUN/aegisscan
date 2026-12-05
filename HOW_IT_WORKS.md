@@ -86,8 +86,10 @@ id, file_path, line_start/end, issue_type, category,
 severity, confidence, evidence, explanation,
 suggested_fix, fix_patch, patch_source, patch_applies,
 rule_source, provider, model, corroborated_by,
-cwe, owasp (computed from cwe), triage_verdict, triage_reason
+cwe, owasp (computed from cwe), triage_verdict, triage_reason, audit
 ```
+
+`audit` marks an audit note: a rule that flags a dangerous API by its presence (eval, pickle, shell=True, an XML parser) without evidence that attacker input reaches it. Those are set to Low in the Bandit and Semgrep runners, and the deduplicator always keeps a finding that claims a vulnerability over an audit note on the same spot (`scanner/static_analysis/audit.py`).
 
 Two axes matter and are kept independent: **severity** (how bad *if true*) and **confidence** (how sure we are it's true). A `critical` finding at `confidence: 0.6` means "investigate this," not "ignore it" and not "page someone."
 

@@ -23,6 +23,13 @@ test('parseNotes turns known prefixes into badges and keeps the rest of the text
   assert.equal(r.text, 'Real text.')
 })
 
+test('parseNotes recognises the audit note the scanner adds', () => {
+  const r = parseNotes('[audit note: dangerous API used; no evidence that attacker input reaches it] Use of eval.')
+  assert.deepEqual(r.notes.map((n) => n.key), ['audit'])
+  assert.equal(r.text, 'Use of eval.')
+  assert.equal(isDownweighted({ explanation: '[audit note: x] y' }), true)
+})
+
 test('parseNotes leaves unknown brackets and plain text alone', () => {
   assert.deepEqual(parseNotes('[TODO] fix this'), { notes: [], text: '[TODO] fix this' })
   assert.deepEqual(parseNotes(undefined), { notes: [], text: '' })

@@ -18,6 +18,9 @@ test file, a finding whose CWE matches the expected CWE. Per category: TPR = fla
 cases, FPR = flagged safe cases / safe cases, score = TPR - FPR (Youden index; 0 = no better than
 guessing). The overall figure is the unweighted mean of the per-category TPR and FPR, as OWASP does.
 
+Audit notes (``Finding.audit``: a rule that flags a dangerous API by its presence, classified in
+scanner/static_analysis/audit.py) are reported by the scanner but never flag a case.
+
 Two matching rules, fixed before the first scan so they cannot be tuned to the result:
   strict  the finding names exactly the expected CWE.
   family  the expected CWE or a close relative from ``CWE_FAMILY`` (MITRE child/variant ids, e.g.
@@ -275,9 +278,11 @@ def scan(cache: Path) -> dict:
 
 
 def rows_for(rec: Mapping, tool: str) -> list[dict]:
-    if tool == "combined":
-        return list(rec.get("combined", []))
-    return [r for r in rec.get("raw", []) if r.get("tool") == tool]
+    """A tool's findings that claim a vulnerability. Audit notes (``audit``: a dangerous API flagged by its
+    presence, see scanner/static_analysis/audit.py) are reported by the scanner but never flag a case.
+    Runs recorded before the audit flag existed have no ``audit`` key and count in full."""
+    rows = rec.get("combined", []) if tool == "combined" else [r for r in rec.get("raw", []) if r.get("tool") == tool]
+    return [r for r in rows if not r.get("audit")]
 
 
 def scorecard(cases: Sequence[Case], rec: Mapping) -> dict:
@@ -326,6 +331,9 @@ def render_markdown(cases: Sequence[Case], rec: Mapping, card: Mapping, env: Map
         "the fix-pair baseline in `benchmarks/v2/BASELINE.md`, never merged with it.",
         "- A finding that names no CWE, or a different one, does not count. Tools are scored on what they "
         "report, so a correct warning with a wrong or missing CWE is a miss here.",
+        "- Audit notes do not count: rules that flag a dangerous API by its presence (Semgrep rules labelled "
+        "`audit` or `secure default`, and a fixed list of Bandit checks, see `scanner/static_analysis/audit.py`). "
+        "The scanner still reports them, at low severity.",
         "",
         "## Overall",
         "",

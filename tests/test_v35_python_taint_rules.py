@@ -58,6 +58,32 @@ CASES = [
                                     "return 'yes' if m else 'no'"), None),
     ("redirect_var", _view("nxt = request.args.get('next')\nreturn redirect(nxt)"), "py-taint-flask-open-redirect"),
     ("redirect_url_for", _view("return redirect(flask.url_for('index'))"), None),
+    ("cmd_shell", _view("import subprocess\nh = request.args.get('host')\nsubprocess.run('ping ' + h, shell=True)\n"
+                        "return 'ok'"), "py-taint-flask-command-injection"),
+    ("cmd_os_system", _view("import os\nh = request.form['h']\nos.system(f'ping {h}')\nreturn 'ok'"),
+     "py-taint-flask-command-injection"),
+    ("cmd_quoted", _view("import os, shlex\nh = shlex.quote(request.form['h'])\nos.system('ping ' + h)\n"
+                         "return 'ok'"), None),
+    ("cmd_constant", _view("import subprocess\nsubprocess.run('uptime', shell=True)\nreturn 'ok'"), None),
+    ("code_eval", _view("x = request.args.get('x')\nr = eval(x)\nreturn 'ok'"), "py-taint-flask-code-injection"),
+    ("code_eval_constant", _view("r = eval('1 + 1')\nreturn 'ok'"), None),
+    ("sql_fstring", _view("u = request.args.get('u')\ncur = db.cursor()\n"
+                          "cur.execute(f\"SELECT * FROM t WHERE u = '{u}'\")\nreturn 'ok'"),
+     "py-taint-flask-sql-injection"),
+    ("sql_parameter", _view("u = request.args.get('u')\ncur = db.cursor()\n"
+                            "cur.execute('SELECT * FROM t WHERE u = ?', (u,))\nreturn 'ok'"), None),
+    ("deser_pickle", _view("import pickle\nd = pickle.loads(request.get_data())\nreturn 'ok'"),
+     "py-taint-flask-unsafe-deserialization"),
+    ("deser_yaml_loader", _view("import yaml\nd = yaml.load(request.form['y'], Loader=yaml.Loader)\nreturn 'ok'"),
+     "py-taint-flask-unsafe-deserialization"),
+    ("deser_yaml_safe", _view("import yaml\nd = yaml.load(request.form['y'], Loader=yaml.SafeLoader)\n"
+                              "e = yaml.safe_load(request.form['z'])\nreturn 'ok'"), None),
+    ("cookie_insecure", _view("r = make_response('x')\nr.set_cookie('k', 'v', secure=False, httponly=True)\n"
+                              "return r"), "py-flask-cookie-without-secure"),
+    ("cookie_missing_secure", _view("r = make_response('x')\nr.set_cookie('k', 'v')\nreturn r"),
+     "py-flask-cookie-without-secure"),
+    ("cookie_secure", _view("r = make_response('x')\nr.set_cookie('k', 'v', secure=True, httponly=True)\nreturn r"),
+     None),
 ]
 
 
@@ -91,13 +117,17 @@ def test_standard_fixes_and_non_request_values_are_not_flagged(scan, marker):
     assert scan.get(marker, set()) == set()
 
 
-def test_every_rule_carries_a_cwe_and_confidence():
+def test_every_rule_carries_a_cwe_confidence_and_no_audit_label():
     import yaml
 
     rules = yaml.safe_load(_RULES.read_text(encoding="utf-8"))["rules"]
-    assert {r["id"] for r in rules} == {
+    taint = {r["id"] for r in rules if r.get("mode") == "taint"}
+    assert taint == {
         "aegis-py-taint-flask-reflected-xss", "aegis-py-taint-flask-path-traversal", "aegis-py-taint-xpath-injection",
-        "aegis-py-taint-ldap-injection", "aegis-py-taint-flask-open-redirect"}
+        "aegis-py-taint-ldap-injection", "aegis-py-taint-flask-open-redirect", "aegis-py-taint-flask-command-injection",
+        "aegis-py-taint-flask-code-injection", "aegis-py-taint-flask-sql-injection",
+        "aegis-py-taint-flask-unsafe-deserialization"}
     for r in rules:
         assert r["metadata"]["cwe"].startswith("CWE-")
-        assert r["metadata"]["aegis_confidence"] == "0.75"
+        assert r["metadata"]["aegis_confidence"] == ("0.75" if r["id"] in taint else "0.80")
+        assert "subcategory" not in r["metadata"]      # bundled rules claim a vulnerability, never an audit note

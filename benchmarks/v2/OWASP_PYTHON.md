@@ -1,6 +1,6 @@
 # OWASP BenchmarkPython scorecard (static mode) - tune half
 
-Recorded 2026-12-05T09:41:56+00:00 on `benchmark-credibility` at commit `4591290938`. Suite: [BenchmarkPython](https://github.com/OWASP-Benchmark/BenchmarkPython) v0.1 at `f129148580` (GPL-3.0, fetched, not committed). Mode: static-only, no LLM. Scan status: ok, 78.4 s.
+Recorded 2026-12-05T10:07:32+00:00 on `benchmark-credibility` at commit `03579eaba8`. Suite: [BenchmarkPython](https://github.com/OWASP-Benchmark/BenchmarkPython) v0.1 at `f129148580` (GPL-3.0, fetched, not committed). Mode: static-only, no LLM. Scan status: ok, 39.6 s.
 
 ## What this is, and is not
 
@@ -16,10 +16,10 @@ Recorded 2026-12-05T09:41:56+00:00 on `benchmark-credibility` at commit `4591290
 |---|---|---:|---:|---:|
 | bandit | strict | 24% | 16% | +8 |
 | bandit | family | 32% | 16% | +15 |
-| semgrep | strict | 26% | 26% | +0 |
-| semgrep | family | 39% | 33% | +7 |
-| combined | strict | 43% | 33% | +10 |
-| combined | family | 57% | 40% | +17 |
+| semgrep | strict | 43% | 39% | +4 |
+| semgrep | family | 56% | 46% | +10 |
+| combined | strict | 60% | 46% | +13 |
+| combined | family | 74% | 53% | +21 |
 
 ## Per category (combined, family rule)
 
@@ -29,15 +29,15 @@ Recorded 2026-12-05T09:41:56+00:00 on `benchmark-credibility` at commit `4591290
 | codeinj | CWE-94 | 10 | 17 | 10 | 17 | 100% (72%-100%) | 100% (82%-100%) | +0 |
 | deserialization | CWE-502 | 9 | 18 | 9 | 9 | 100% (70%-100%) | 50% (29%-71%) | +50 |
 | hash | CWE-328 | 36 | 40 | 36 | 0 | 100% (90%-100%) | 0% (0%-9%) | +100 |
-| ldapi | CWE-90 | 8 | 7 | 0 | 0 | 0% (0%-32%) | 0% (0%-35%) | +0 |
-| pathtraver | CWE-22 | 33 | 52 | 2 | 1 | 6% (2%-20%) | 2% (0%-10%) | +4 |
-| redirect | CWE-601 | 7 | 11 | 1 | 1 | 14% (3%-51%) | 9% (2%-38%) | +5 |
+| ldapi | CWE-90 | 8 | 7 | 4 | 3 | 50% (22%-78%) | 43% (16%-75%) | +7 |
+| pathtraver | CWE-22 | 33 | 52 | 16 | 19 | 48% (33%-65%) | 37% (25%-50%) | +12 |
+| redirect | CWE-601 | 7 | 11 | 4 | 6 | 57% (25%-84%) | 55% (28%-79%) | +3 |
 | securecookie | CWE-614 | 12 | 8 | 12 | 8 | 100% (76%-100%) | 100% (68%-100%) | +0 |
 | sqli | CWE-89 | 3 | 6 | 3 | 6 | 100% (44%-100%) | 100% (61%-100%) | +0 |
 | trustbound | CWE-501 | 9 | 10 | 0 | 0 | 0% (0%-30%) | 0% (0%-28%) | +0 |
 | weakrand | CWE-330 | 50 | 114 | 38 | 0 | 76% (63%-86%) | 0% (0%-3%) | +76 |
-| xpathi | CWE-643 | 26 | 68 | 0 | 0 | 0% (0%-13%) | 0% (0%-5%) | +0 |
-| xss | CWE-79 | 16 | 29 | 0 | 0 | 0% (0%-19%) | 0% (0%-12%) | +0 |
+| xpathi | CWE-643 | 26 | 68 | 15 | 23 | 58% (39%-74%) | 34% (24%-46%) | +24 |
+| xss | CWE-79 | 16 | 29 | 7 | 8 | 44% (23%-67%) | 28% (15%-46%) | +16 |
 | xxe | CWE-611 | 4 | 10 | 4 | 10 | 100% (51%-100%) | 100% (72%-100%) | +0 |
 
 ## Per category and tool (family rule, score)
@@ -48,15 +48,15 @@ Recorded 2026-12-05T09:41:56+00:00 on `benchmark-credibility` at commit `4591290
 | codeinj | +0 | +0 | +0 |
 | deserialization | +39 | +50 | +50 |
 | hash | +100 | +89 | +100 |
-| ldapi | +0 | +0 | +0 |
-| pathtraver | +0 | +4 | +4 |
-| redirect | +0 | +5 | +5 |
+| ldapi | +0 | +7 | +7 |
+| pathtraver | +0 | +12 | +12 |
+| redirect | +0 | +3 | +3 |
 | securecookie | +0 | +0 | +0 |
 | sqli | +0 | +0 | +0 |
 | trustbound | +0 | +0 | +0 |
 | weakrand | +76 | +0 | +76 |
-| xpathi | +0 | +0 | +0 |
-| xss | +0 | +0 | +0 |
+| xpathi | +0 | +24 | +24 |
+| xss | +0 | +16 | +16 |
 | xxe | +0 | +0 | +0 |
 
 ## Reproduce
@@ -65,5 +65,5 @@ Recorded 2026-12-05T09:41:56+00:00 on `benchmark-credibility` at commit `4591290
 python benchmarks/v2/tools/owasp_python.py --scan --split tune --out benchmarks/v2/OWASP_PYTHON.md
 ```
 
-Tools: python 3.12.6, semgrep 1.187.0, bandit 1.9.4, gitleaks 8.30.1, osv-scanner version: 2.7.1, aegisscan 4591290.
+Tools: python 3.12.6, semgrep 1.187.0, bandit 1.9.4, gitleaks 8.30.1, osv-scanner version: 2.7.1, aegisscan 03579ea.
 Tool issues: none.

@@ -46,7 +46,7 @@ from pathlib import Path
 from typing import Any
 
 from scanner.evaluation.v2 import wilson
-from scanner.evaluation.v2_tools import V2_DIR, Source, _fetch_into, tool_versions
+from scanner.evaluation.v2_tools import _TEXT, V2_DIR, Source, _fetch_into, tool_versions
 from scanner.models.cwe import parse_cwe
 
 SOURCE_ID = "owasp-benchmark-python"
@@ -258,8 +258,7 @@ def fetch(cache: Path) -> Path:
 
     dest = cache / SOURCE_ID
     if (dest / ".git").exists():
-        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=dest, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace").stdout.strip()
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=dest, capture_output=True, **_TEXT).stdout.strip()
         if head == COMMIT:
             return dest
         shutil.rmtree(dest)
@@ -366,8 +365,7 @@ def render_markdown(cases: Sequence[Case], rec: Mapping, card: Mapping, env: Map
 
 def _git_out(*args: str) -> str:
     try:
-        return subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=30).stdout.strip()
+        return subprocess.run(["git", *args], capture_output=True, timeout=30, **_TEXT).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return "unknown"
 

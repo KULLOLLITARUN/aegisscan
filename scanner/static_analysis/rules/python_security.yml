@@ -1,0 +1,150 @@
+# AegisScan bundled Python rules: Flask request-to-sink taint rules.
+#
+# Each rule follows a value from the Flask request object (form, args, cookies, headers, path, data, JSON ...)
+# through assignments and string building, within one file, to a sink. A sanitizer on the way stops it.
+# Not followed: across files or into other functions' bodies, through containers with field precision
+# (a dict with one tainted key is tainted as a whole), or past a validation `if` (allow-lists, startswith checks).
+#
+# Sources, sinks and sanitizers are Flask, stdlib and well-known library APIs, written from their documentation,
+# not from any benchmark's helper functions. Confidence 0.75 matches the other bundled taint rules
+# (see _rule_confidence in semgrep_runner.py).
+#
+# Known engine limit (Semgrep OSS): writing a constant to another key of a dict after a tainted key
+# (d['b'] = request_value; d['c'] = 'x') drops the taint, so such flows are missed. A pattern-propagator
+# did not restore it. A request-to-session (CWE-501) rule was tried and dropped: on the OWASP
+# BenchmarkPython tune half it flagged safe cases as often as real ones.
+rules:
+  - id: aegis-py-taint-flask-reflected-xss
+    languages: [python]
+    severity: WARNING
+    message: "A Flask request value is returned in the response without HTML escaping (reflected XSS)"
+    metadata: {aegis_category: xss, aegis_confidence: "0.75", cwe: "CWE-79"}
+    mode: taint
+    pattern-sources:
+      - pattern: flask.request.$ATTR
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: $F(...)
+              - pattern: $M.$F(...)
+          - metavariable-regex: {metavariable: $F, regex: '(?i)^(.*escape.*|.*sanitize.*|clean|quote|int|float|bool|len|urlencode|quote_plus)$'}
+      # Results that are not the request's text: file and document contents, query results, a JSON or redirect
+      # response. A request value used to *choose* them is a different weakness (path traversal, XPath, ...).
+      - pattern-either:
+          - pattern: open(...)
+          - pattern: $P.read_text(...)
+          - pattern: $P.read_bytes(...)
+          - pattern: $ROOT.xpath(...)
+          - pattern: elementpath.select(...)
+          - pattern: $CONN.search(...)
+          - pattern: flask.redirect(...)
+          - pattern: flask.jsonify(...)
+          - pattern: flask.send_file(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      @$APP.route(...)
+                      def $VIEW(...):
+                        ...
+                  - pattern: return $X
+                  - focus-metavariable: $X
+              - pattern: flask.make_response($X, ...)
+              - pattern: flask.render_template_string($X, ...)
+              - pattern: markupsafe.Markup($X)
+
+  - id: aegis-py-taint-flask-path-traversal
+    languages: [python]
+    severity: WARNING
+    message: "A Flask request value reaches a file path (path traversal)"
+    metadata: {aegis_category: path_traversal, aegis_confidence: "0.75", cwe: "CWE-22"}
+    mode: taint
+    pattern-sources:
+      - pattern: flask.request.$ATTR
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: os.path.basename(...)
+          - pattern: werkzeug.utils.secure_filename(...)
+          - pattern: int(...)
+          - pattern: float(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open($P, ...)
+              - pattern: io.open($P, ...)
+              - pattern: codecs.open($P, ...)
+              - pattern: os.open($P, ...)
+              - pattern: os.remove($P)
+              - pattern: os.unlink($P)
+              - pattern: os.listdir($P)
+              - pattern: shutil.copy($P, ...)
+              - pattern: shutil.rmtree($P, ...)
+              - pattern: flask.send_file($P, ...)
+              - pattern: pathlib.Path($P, ...)
+              - pattern: pathlib.Path(...) / $P
+              - pattern: $BASE / $P
+          - focus-metavariable: $P
+
+  - id: aegis-py-taint-xpath-injection
+    languages: [python]
+    severity: WARNING
+    message: "A Flask request value is used in an XPath query (XPath injection)"
+    metadata: {aegis_category: injection, aegis_confidence: "0.75", cwe: "CWE-643"}
+    mode: taint
+    pattern-sources:
+      - pattern: flask.request.$ATTR
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $ROOT.xpath($Q, ...)
+              - pattern: lxml.etree.XPath($Q, ...)
+              - pattern: elementpath.select($ROOT, $Q, ...)
+              - pattern: elementpath.iter_select($ROOT, $Q, ...)
+              - pattern: $ROOT.findall($Q, ...)
+              - pattern: $ROOT.find($Q, ...)
+              - pattern: $ROOT.iterfind($Q, ...)
+          - focus-metavariable: $Q
+
+  - id: aegis-py-taint-ldap-injection
+    languages: [python]
+    severity: WARNING
+    message: "A Flask request value is used in an LDAP search filter (LDAP injection)"
+    metadata: {aegis_category: injection, aegis_confidence: "0.75", cwe: "CWE-90"}
+    mode: taint
+    pattern-sources:
+      - pattern: flask.request.$ATTR
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: ldap3.utils.conv.escape_filter_chars(...)
+          - pattern: ldap.filter.escape_filter_chars(...)
+          - pattern: escape_filter_chars(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $CONN.search($BASE, $F, ...)       # ldap3 Connection.search(search_base, search_filter)
+              - pattern: $CONN.search(..., search_filter=$F, ...)
+              - pattern: $CONN.search_s($BASE, $SCOPE, $F, ...)    # python-ldap
+              - pattern: $CONN.search_ext_s($BASE, $SCOPE, $F, ...)
+          - pattern-not: re.search(...)
+          - pattern-not: regex.search(...)
+          - focus-metavariable: $F
+
+  - id: aegis-py-taint-flask-open-redirect
+    languages: [python]
+    severity: WARNING
+    message: "A Flask request value is used as a redirect target (open redirect)"
+    metadata: {aegis_category: open_redirect, aegis_confidence: "0.75", cwe: "CWE-601"}
+    mode: taint
+    pattern-sources:
+      - pattern: flask.request.$ATTR
+    pattern-sanitizers:
+      - pattern: flask.url_for(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: flask.redirect($U, ...)
+          - focus-metavariable: $U

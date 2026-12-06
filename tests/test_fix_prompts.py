@@ -42,7 +42,11 @@ def repo(tmp_path: Path) -> Path:
 def test_style_table(tmp_path: Path) -> None:
     p = tmp_path / "a.py"
     flow = [FlowStep(file="a.py", line=1, role="source"), FlowStep(file="a.py", line=2, role="sink")]
-    assert fp.choose_style(_finding(p, category="secrets", flow=flow)) == fp.SECRET
+    assert fp.choose_style(_finding(p, category="secrets", cwe=[], flow=flow)) == fp.SECRET
+    assert fp.choose_style(_finding(p, category="secrets", cwe=["CWE-798"])) == fp.SECRET
+    assert fp.choose_style(_finding(p, rule_source="gitleaks", category="other", cwe=[])) == fp.SECRET
+    # Filed under "secrets" for another weakness (a password written to a log): about code, not a value.
+    assert fp.choose_style(_finding(p, category="secrets", cwe=["CWE-532"])) == fp.UNSAFE_CALL
     assert fp.choose_style(_finding(p, category="dependencies")) == fp.DEPENDENCY
     assert fp.choose_style(_finding(p, category="performance")) == fp.PERFORMANCE
     assert fp.choose_style(_finding(p, flow=flow, audit=True)) == fp.DATA_FLOW
@@ -180,6 +184,20 @@ def test_dependency_prompt(tmp_path: Path) -> None:
     assert "lockfile" in outside and "Do not add other packages" in outside
 
 
+def test_dependency_title_and_indirect_packages(tmp_path: Path) -> None:
+    f = _finding(tmp_path / "package-lock.json", category="dependencies", cwe=["CWE-22"], rule_source="osv",
+                 issue_type="Vulnerable dependency: js-yaml 4.1.1",
+                 explanation="js-yaml 4.1.1 is affected by GHSA-x.", suggested_fix="Upgrade js-yaml.")
+    prompt = fp.build_fix_prompt(f, tmp_path, marker=MARK)
+    outside, data = _split(prompt)
+    assert "- What: Vulnerable dependency: Path traversal (CWE-22)" in outside
+    assert "pulled in by another package" in outside and "npm overrides" in outside
+    assert "does not ship to users" in outside
+    assert "4.1.1 js-yaml 4.1.1" not in data   # the title is not repeated before the explanation
+    md = fp.fix_prompts_markdown([f], tmp_path)
+    assert "## 1. Vulnerable dependency: Path traversal (CWE-22)" in md
+
+
 # ---- helpers and output ------------------------------------------------------------------------
 
 def test_enclosing_function(repo: Path) -> None:
@@ -211,6 +229,17 @@ def test_hardcoded_password_cwe_uses_the_secret_style(tmp_path: Path) -> None:
                  issue_type="Possible hardcoded password: 'abc'", evidence="PASSWORD = 'abc'")
     assert fp.choose_style(f) == fp.SECRET
     assert "'abc'" not in fp.build_fix_prompt(f, tmp_path, marker=MARK)
+    named = f.model_copy(update={"issue_type": "Hardcoded Password String"})
+    assert "[kind of secret]\nHardcoded Password String" in fp.build_fix_prompt(named, tmp_path, marker=MARK)
+
+
+def test_audit_marker_is_not_repeated_in_the_tool_message(tmp_path: Path) -> None:
+    from scanner.static_analysis.audit import AUDIT_NOTE
+    f = _finding(tmp_path / "a.py", audit=True, issue_type="Use of eval", explanation=AUDIT_NOTE + "Use of eval detected.")
+    _, data = _split(fp.build_fix_prompt(f, tmp_path, marker=MARK))
+    assert "audit note" not in data
+    assert "[tool message]\nUse of eval detected." in data   # once, not "Use of eval Use of eval ..."
+    assert "Use of eval Use of eval" not in data
 
 
 def test_markdown_lists_most_severe_first(tmp_path: Path) -> None:

@@ -24,6 +24,7 @@ from scanner.config import ScanConfig, load_config
 from scanner.llm.redactor import PrivacyMode, redact
 from scanner.models.finding import Finding, Severity
 from scanner.project_libs import Libraries, libraries_for
+from scanner.static_analysis.audit import AUDIT_NOTE
 
 # ---- styles -------------------------------------------------------------------------------------
 
@@ -52,6 +53,7 @@ _MAX_NOTES = 3
 _INVISIBLE = re.compile(
     "[\x00-\x08\x0b-\x1f\x7f-\x9f​-‏ -‮⁠-⁤⁦-⁩﻿]"
 )
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9 ]{1,80}")
 _URL = re.compile(r"https?://[^\s<>\"'`]+")
 _OSV_URL = re.compile(r"https://osv\.dev/[A-Za-z0-9._-]+")
 
@@ -59,6 +61,8 @@ _LANGUAGE = {
     ".py": "Python", ".js": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript", ".jsx": "JavaScript (JSX)",
     ".ts": "TypeScript", ".tsx": "TypeScript (TSX)", ".go": "Go", ".java": "Java", ".php": "PHP",
     ".cs": "C#", ".rb": "Ruby", ".kt": "Kotlin", ".rs": "Rust",
+    ".html": "HTML template", ".htm": "HTML template", ".jinja": "Jinja template", ".j2": "Jinja template",
+    ".vue": "Vue", ".svelte": "Svelte",
 }
 
 # Short weakness names (MITRE CWE titles, shortened) for the CWEs our tools report most.
@@ -72,6 +76,14 @@ _CWE_NAME = {
     "CWE-601": "Open redirect", "CWE-611": "XML external entity (XXE)", "CWE-798": "Hardcoded credentials",
     "CWE-916": "Weak password hash", "CWE-918": "Server-side request forgery",
     "CWE-1333": "Regular expression denial of service",
+    "CWE-117": "Log injection", "CWE-185": "Incorrect regular expression",
+    "CWE-200": "Exposure of sensitive information", "CWE-209": "Sensitive information in an error message",
+    "CWE-319": "Cleartext transmission", "CWE-400": "Uncontrolled resource consumption",
+    "CWE-434": "Unrestricted file upload", "CWE-532": "Sensitive information in a log",
+    "CWE-614": "Cookie without the Secure flag", "CWE-703": "Improper handling of exceptional conditions",
+    "CWE-1004": "Cookie without the HttpOnly flag", "CWE-1321": "Prototype pollution",
+    "CWE-605": "Multiple binds to the same port", "CWE-673": "External influence of sphere definition",
+    "CWE-732": "Incorrect permission assignment",
 }
 
 # Our own one-line fix direction per CWE (design item 4 adds MITRE mitigation lines later).
@@ -97,6 +109,13 @@ _CWE_HINT = {
     "CWE-916": "use a password hashing function such as scrypt, bcrypt or Argon2",
     "CWE-918": "check the destination host against an allow-list before making the request",
     "CWE-1333": "rewrite the pattern without nested or overlapping repetition, or limit the input length",
+    "CWE-117": "strip or encode line breaks in values before writing them to a log",
+    "CWE-209": "show a generic error to the user and log the details on the server only",
+    "CWE-319": "use HTTPS (TLS) for this connection",
+    "CWE-532": "do not write passwords, tokens or keys to the log; log a fixed message or a masked value",
+    "CWE-614": "set the cookie's Secure flag",
+    "CWE-1004": "set the cookie's HttpOnly flag",
+    "CWE-1321": "reject keys such as __proto__, constructor and prototype, or use objects without a prototype",
 }
 
 # Hardcoded password, hardcoded crypto key, hardcoded credentials: the secret style, whatever the category.
@@ -130,10 +149,19 @@ _CATEGORY_LABEL = {
 
 # ---- choosing a style ---------------------------------------------------------------------------
 
+def _is_hardcoded_secret(finding: Finding) -> bool:
+    """A secret written in the code: Gitleaks, a hardcoded-secret CWE, or the secrets category with no
+    other weakness named. A finding filed under "secrets" for another CWE (a password written to a
+    log, CWE-532) is about code, not a value to rotate, so it gets a code style."""
+    if finding.rule_source == "gitleaks" or _SECRET_CWES.intersection(finding.cwe):
+        return True
+    return (finding.category or "").lower() == "secrets" and not finding.cwe
+
+
 def choose_style(finding: Finding) -> str:
     """The prompt style for *finding*, from a fixed table (design s. 2). Unknown kinds get UNSAFE_CALL."""
     category = (finding.category or "").lower()
-    if category == "secrets" or _SECRET_CWES.intersection(finding.cwe):
+    if _is_hardcoded_secret(finding):
         return SECRET
     if category == "dependencies":
         return DEPENDENCY
@@ -256,6 +284,10 @@ def _references(finding: Finding, style: str) -> list[str]:
 
 def _what(finding: Finding) -> str:
     names = [f"{_CWE_NAME[c]} ({c})" for c in finding.cwe if c in _CWE_NAME]
+    if choose_style(finding) == DEPENDENCY:
+        # The CWE describes the bug inside the package, not in this project's code: say so first.
+        weak = "; ".join(names[:2]) or ", ".join(finding.cwe[:2])
+        return f"Vulnerable dependency: {weak}" if weak else "Vulnerable dependency"
     if names:
         return "; ".join(names[:2])
     label = _CATEGORY_LABEL.get((finding.category or "").lower(), "Finding")
@@ -312,9 +344,15 @@ def _steps(style: str, finding: Finding, where: str) -> list[str]:
         ]
     if style == DEPENDENCY:
         return [
-            "The DATA block names the package, its version and the advisory. Upgrade that package in the "
-            "project's manifest to a version that fixes the advisory (see the links); prefer the lowest fixed "
-            "version in the same major version when one exists.",
+            "The DATA block names the package, its version and the advisory. Find out how the project gets "
+            "this package: listed directly in a manifest, or pulled in by another package.",
+            "If only development tools use it (a dev dependency, or a package that only a dev dependency pulls "
+            "in), say so in your reply: it does not ship to users. Still upgrade it if that is simple.",
+            "Listed directly: upgrade it in the manifest to a version that fixes the advisory (see the links); "
+            "prefer the lowest fixed version in the same major version when one exists. Pulled in by another "
+            "package: upgrade that parent package to a version that brings a fixed one, or, only if none "
+            "exists, pin the fixed version with the package manager's override mechanism (npm overrides, "
+            "yarn resolutions, a pip constraints file).",
             "Update the lockfile with the project's package manager; do not edit lockfiles by hand.",
             "Read the release notes between the two versions for breaking changes and adjust the calling code if needed.",
             "Do not add packages or upgrade unrelated ones.",
@@ -357,14 +395,22 @@ def _data_sections(finding: Finding, style: str, rel: str, root: Path | None, mo
     sections: list[str] = []
     if style == SECRET:
         # Never the matched code or a tool message: Bandit's message quotes the password itself.
-        if finding.rule_source == "gitleaks":   # the Description comes from Gitleaks' rule set, not the code
+        # Gitleaks' Description comes from its rule set and Bandit's issue_type is its test name; neither
+        # quotes the code. Bandit's is still checked to be a plain name, so the rule never rests on that.
+        if finding.rule_source == "gitleaks" or (
+                finding.rule_source == "bandit" and _PLAIN_NAME.fullmatch(finding.issue_type or "")):
             sections.append("[kind of secret]\n" + _cap(_clean(finding.issue_type, mode), _MAX_MESSAGE_CHARS))
+        else:
+            sections.append("[flagged code left out: it contains the secret]")
         return sections + _notes_section(notes, mode)
     if finding.evidence and finding.evidence.strip():
         sections.append(f"[flagged code: {rel}, {_lines(finding)}]\n"
                         + _cap_lines(_clean(finding.evidence.strip(), mode), _MAX_EVIDENCE_LINES))
-    issue, why = (finding.issue_type or "").strip(), (finding.explanation or "").strip()
-    message = why if issue and why.startswith(issue.rstrip(".…")) else " ".join(x for x in (issue, why) if x)
+    issue = (finding.issue_type or "").strip()
+    why = (finding.explanation or "").strip().removeprefix(AUDIT_NOTE.strip()).strip()   # the facts say it
+    # Drop the title when the explanation repeats it, or (dependency findings) already names the package.
+    repeated = issue and (why.startswith(issue.rstrip(".…")) or (style == DEPENDENCY and why))
+    message = why if repeated else " ".join(x for x in (issue, why) if x)
     if message:
         sections.append("[tool message]\n" + _cap(" ".join(_clean(message, mode).split()), _MAX_MESSAGE_CHARS))
     if style == DATA_FLOW:

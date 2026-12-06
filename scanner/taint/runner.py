@@ -16,7 +16,7 @@ import os
 from collections.abc import Iterable
 from pathlib import Path
 
-from scanner.models.finding import Finding, Severity
+from scanner.models.finding import Finding, FlowStep, Severity
 from scanner.static_analysis import status
 from scanner.taint.python_tracker import CMD, PATH, SQL, SSRF, BudgetExceeded, TaintFinding, analyse_repo
 
@@ -68,7 +68,10 @@ def _to_finding(target: Path, f: TaintFinding) -> Finding:
     sink = target / f.sink_file
     return Finding(file_path=sink, issue_type=_LABEL[f.cls], category="injection", severity=_SEVERITY[f.cls],
                    confidence=CONFIDENCE, line_start=f.sink_line, line_end=f.sink_line,
-                   evidence=_line(sink, f.sink_line), explanation=explanation, rule_source=TOOL, cwe=[f.cwe])
+                   evidence=_line(sink, f.sink_line), explanation=explanation, rule_source=TOOL, cwe=[f.cwe],
+                   flow=[FlowStep(file=f.source_file, line=f.source_line, role="source"),
+                         *(FlowStep(file=s.file, line=s.line, role="call") for s in f.path),
+                         FlowStep(file=f.sink_file, line=f.sink_line, role="sink")])
 
 
 def run_aegis_taint(target: Path, files: list[Path] | None = None, exclude_dirs: Iterable[str] = ()) -> list[Finding]:

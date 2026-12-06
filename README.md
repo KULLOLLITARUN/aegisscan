@@ -15,6 +15,7 @@ AegisScan operates through a 10-stage hybrid analysis pipeline:
 3. **AI Triggering & Secret Redaction**: Selective triggering rules (risky patterns, static findings, or `--deep` pass) with regex-based multi-mode secret scrubbing (`--privacy standard|redact|strict`).
 4. **Resilient LLM Provider**: `Groq` cloud LLM with model-level failover, token-bucket rate limiting and exponential backoff, then a graceful static-only fallback.
 5. **AI Fix Patch Generator**: Unified `git diff` fix patches for Medium and above (`--generate-patches`). Each patch says whether the LLM wrote it or it is a generic template, and whether `git apply --check` accepts it against your file. Review every patch before applying it.
+   **Fix prompts** (`--fix-prompts FILE`): one copy-ready prompt per finding for your own coding agent (Claude Code, Copilot, Cursor). Built offline, no model is called. Each prompt carries the flagged code, the tool, CWE, the traced input path when there is one, a "false alarm: change nothing" way out, and a re-scan step. See [docs/FIX_PROMPTS_DESIGN.md](docs/FIX_PROMPTS_DESIGN.md).
 6. **Intelligence Layer**: Location & category deduplication, multi-tool correlation confidence boosting, and baseline suppression (`--save-baseline FILE` / `--baseline FILE`).
 7. **Scoring & Reporting**: Self-contained HTML report (light and dark, print styles, no network calls) with a plain verdict, "Fix these first", filters and inline patches; SARIF, JSON export, and a rich CLI terminal summary. Every finding carries its CWE id and OWASP Top 10:2021 category.
 8. **CI/CD Integration**: Incremental Git diff scanning (`--changed-only`, or `--changed-since REF` for a clean CI checkout) and build gate enforcement (`--fail-on security:high`).
@@ -62,6 +63,10 @@ aegisscan . --deep
 # Generate AI Unified Git Diff Fix Patches for Medium and above (each says who wrote it and whether
 # `git apply --check` accepts it against your file)
 aegisscan . --generate-patches
+
+# Write one fix prompt per finding (most severe first) to paste into your own coding agent.
+# Offline: no model is called.
+aegisscan . --static-only --fix-prompts fix-prompts.md
 
 # Advisory AI triage: label each static finding "likely real / likely false positive / unsure"
 # with a reason. A label only: nothing is hidden and the score does not change.

@@ -38,6 +38,15 @@ class Category(str, Enum):
     OTHER = "other"
 
 
+class FlowStep(BaseModel):
+    """One step of a data flow: where outside input enters (source), a call it passes through, or the
+    dangerous call it reaches (sink). ``file`` is relative to the scanned folder."""
+
+    file: str
+    line: int
+    role: str   # "source" | "call" | "sink"
+
+
 class Finding(BaseModel):
     """
     A single security or optimization finding, normalized from any source.
@@ -66,6 +75,10 @@ class Finding(BaseModel):
     # Documentation links (http/https only) taken from the tool's own rule metadata, e.g. Semgrep's
     # ``references``. Never written by the LLM and never taken from the scanned code.
     references: list[str] = Field(default_factory=list)
+
+    # The path from outside input to the flagged call, when a tool traced one (aegis-taint today).
+    # Empty when no tool traced a path: never inferred.
+    flow: list[FlowStep] = Field(default_factory=list)
 
     # Source tracking
     rule_source: str         # "semgrep" | "bandit" | "gosec" | "aegis-taint" | "gitleaks" | "llm" | "correlated"

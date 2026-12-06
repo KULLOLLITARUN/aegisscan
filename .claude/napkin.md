@@ -19,6 +19,8 @@
 ## Execution & Validation
 0. **[2026-12-06] Cross-file taint phase 3 is DONE: benchmarks/v2/CROSSFILE_PHASE3.md (stop condition 6.9 does not fire: calibre-web is a new dev hit; OWASP tune unchanged because the tracker finds 0 there: OWASP handlers are nested inside init(app), which the tracker skips).**
    Do instead: waiting on the owner: tracker default on/off is their call. Next only when asked: phase 4 (JS/TS tracker), one held-out scoring (design s. 6.7), nested-function support as a separate rule change judged on dev + OWASP tune. Depth ablation: `python -m scanner.evaluation.taint_ablation --cache sparse=<dev cache> --cache full=D:/v2f --out <file>` (tests: test_v46). Full checkouts of the 14 pairs live in `D:\v2f`.
+0b. **[2026-12-06] Fix prompts (docs/FIX_PROMPTS_DESIGN.md): builder + `--fix-prompts FILE` built, not committed; owner wants prompts for their own agent, not model-written fixes.**
+   Do instead: next is the server endpoint + dashboard "Copy fix prompt" button (only after the owner has read real prompts), then items 4-6. Try it: `aegisscan <dir> --static-only --fix-prompts out.md`.
 1. **[2026-11-27] Python changes need a server restart; UI files are read from disk per request.**
    Do instead: restart the server after Python edits before testing.
 2. **[2026-12-05] The full Python suite is slow (1402 tests collected on benchmark-credibility; Semgrep tests can stall).**

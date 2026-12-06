@@ -123,6 +123,14 @@ def _can_join(finding: Finding, cluster: list[Finding]) -> bool:
     return all(m.rule_source != finding.rule_source or _same_issue(m, finding) for m in cluster)
 
 
+def _keep_flow(best: Finding, cluster: list[Finding]) -> Finding:
+    """A traced input path (aegis-taint) is not lost when another tool's finding of the same kind is kept."""
+    if best.flow:
+        return best
+    traced = next((m.flow for m in cluster if m.flow and m.category == best.category), None)
+    return best.model_copy(update={"flow": list(traced)}) if traced else best
+
+
 def _pick_best(cluster: list[Finding]) -> Finding:
     """Highest confidence wins, then source priority; but a static tool's location beats an LLM's.
 
@@ -290,7 +298,7 @@ def deduplicate(findings: list[Finding]) -> tuple[list[Finding], int]:
         merged_cwe = parse_cwe(*(m.cwe for m in [best, *cluster] if best.audit or not m.audit))
         if merged_cwe != best.cwe:
             best = best.model_copy(update={"cwe": merged_cwe})
-        kept.append(best)
+        kept.append(_keep_flow(best, cluster))
 
     n_suppressed = total - len(kept)
     if n_suppressed:

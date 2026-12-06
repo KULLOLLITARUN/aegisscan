@@ -136,6 +136,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Generate a SARIF v2.1.0 report for GitHub Security tab / PR annotations",
     )
     p.add_argument(
+        "--fix-prompts",
+        metavar="FILE",
+        type=Path,
+        help="Write a Markdown file with one fix prompt per finding, to paste into your own coding agent "
+             "(built offline; no model is called)",
+    )
+    p.add_argument(
         "--history",
         action="store_true",
         help="Display historical scan runs and score trends from SQLite DB",
@@ -656,6 +663,13 @@ def main() -> None:
     if args.html:
         generate_html(result, args.html)
         print(f"  HTML report generated: {args.html}")
+
+    if args.fix_prompts:
+        from scanner.fix_prompts import fix_prompts_markdown
+        args.fix_prompts.write_text(
+            fix_prompts_markdown(result.findings, args.path, args.privacy), encoding="utf-8"
+        )
+        print(f"  Fix prompts written: {args.fix_prompts} ({len(result.findings)} findings)")
 
     if args.sarif:
         from scanner.reporting.sarif_report import generate_sarif

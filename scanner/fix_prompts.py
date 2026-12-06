@@ -381,12 +381,13 @@ def build_fix_prompt(
     *,
     marker: str | None = None,
 ) -> str:
-    """The fix prompt for *finding*. *root* is the scanned folder (for relative paths and reading code);
+    """The fix prompt for *finding*. *root* is the scanned folder (for relative paths and reading code;
+    None = read no file at all);
     *marker* fixes the DATA marker for tests (a new random one is drawn if it occurs in the data)."""
     style = choose_style(finding)
     rel = _rel(finding.file_path, root)
-    source = _source_path(finding.file_path, root)
-    func = enclosing_function(source, finding.line_start)
+    # Without the scanned folder no file is read: the finding may come from a client (the web UI).
+    func = enclosing_function(_source_path(finding.file_path, root), finding.line_start) if root is not None else None
     where = f"{rel}, {_lines(finding)}"
 
     if style == DATA_FLOW:

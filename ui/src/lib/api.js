@@ -49,6 +49,23 @@ export async function exportResult(format, result, token) {
   return name
 }
 
+/**
+ * The fix prompt for one finding, built by the server from the finding's facts (no model is called).
+ * The server prefers its own kept copy of the scan (it can then read the scanned code); the finding is
+ * sent as well for when it has none (hosted mode).
+ */
+export async function fetchFixPrompt({ scanId, finding, privacy }, token) {
+  const res = await fetch('/api/fix-prompt', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify({ scan_id: scanId, finding_id: finding.id, finding, privacy }),
+  })
+  if (!res.ok) throw await toApiError(res)
+  const data = await res.json()
+  if (typeof data?.prompt !== 'string' || !data.prompt) throw new ApiError(500, 'The server sent no prompt.')
+  return data.prompt
+}
+
 /** An HTTP error from the server with the message it sent. */
 export class ApiError extends Error {
   constructor(status, message) {

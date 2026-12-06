@@ -50,6 +50,7 @@ _MAX_EXPORT_BODY = 32 * 1024 * 1024  # an export carries a whole scan result (Dj
 _MAX_HISTORY_LIMIT = 500  # rows one /api/history request may ask for
 _JSON_TYPE = "application/json"
 _TRIAGE_PATH = "/api/triage"
+_FIX_PROMPT_PATH = "/api/fix-prompt"
 
 # Sent with every response. The page and the API are same-origin only, are never framed, and
 # findings quote scanned code, so nothing here should leak through a Referer or be sniffed.
@@ -246,6 +247,23 @@ def _apply_privacy(p: dict) -> None:
         p["deep"] = False
         p["generate_patches"] = False
         p["triage"] = False
+
+
+def _kept_finding(scan_id: Any, finding_id: Any) -> tuple[Any, Path] | None:
+    """(finding, scanned folder) from a scan this server kept, or None when it is not there."""
+    if not isinstance(scan_id, str) or not isinstance(finding_id, str):
+        return None
+    from scanner.models.scan import ScanResult
+    from scanner.storage.results import load_result
+    text = load_result(scan_id)
+    if text is None:
+        return None
+    try:
+        kept = ScanResult.model_validate_json(text)
+    except Exception:  # noqa: BLE001 - a damaged copy falls back to the browser's finding
+        return None
+    match = next((f for f in kept.findings if f.id == finding_id), None)
+    return (match, Path(kept.target_path)) if match is not None else None
 
 
 class _SSELogHandler(logging.Handler):
@@ -467,24 +485,19 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
     # ------------------------------------------------------------------ POST
     def do_POST(self) -> None:
         path = urlparse(self.path).path
-        if path in ("/api/scan", "/api/scan/stream"):
-            if not self._api_gate():
-                return
-            self._handle_scan(self._read_json_body(), stream=path.endswith("/stream"))
-        elif path == "/api/upload":
-            if not self._api_gate():
-                return
-            self._handle_upload()
-        elif path == "/api/export":
-            if not self._api_gate():
-                return
-            self._handle_export(parse_qs(urlparse(self.path).query).get("format", [""])[0])
-        elif path == _TRIAGE_PATH:
-            if not self._api_gate():
-                return
-            self._handle_triage_post(self._read_json_body())
-        else:
+        routes = {
+            "/api/scan": lambda: self._handle_scan(self._read_json_body(), stream=False),
+            "/api/scan/stream": lambda: self._handle_scan(self._read_json_body(), stream=True),
+            "/api/upload": self._handle_upload,
+            "/api/export": lambda: self._handle_export(parse_qs(urlparse(self.path).query).get("format", [""])[0]),
+            _TRIAGE_PATH: lambda: self._handle_triage_post(self._read_json_body()),
+            _FIX_PROMPT_PATH: lambda: self._handle_fix_prompt(self._read_json_body()),
+        }
+        handler = routes.get(path)
+        if handler is None:
             self.send_error(HTTPStatus.NOT_FOUND, "Endpoint not found")
+        elif self._api_gate():
+            handler()
 
     # ------------------------------------------------------------------ kept results and triage
     def _handle_history_get(self, query: str) -> None:
@@ -543,6 +556,30 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
             self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
             return
         self._send_json(get_triage(target))
+
+    # ------------------------------------------------------------------ fix prompt
+    def _handle_fix_prompt(self, body: dict) -> None:
+        """Build the fix prompt for one finding (docs/FIX_PROMPTS_DESIGN.md). Offline: no model is called.
+
+        Local mode looks the finding up in the scan the server kept, so the prompt can read the scanned
+        code (enclosing function, the lines on a traced path). Otherwise (hosted mode, a scan that was
+        not kept) it is built from the finding the browser sends, and no file is read: data from the
+        request never decides which file the server opens.
+        """
+        from scanner.fix_prompts import build_fix_prompt
+        from scanner.models.finding import Finding
+
+        privacy = body.get("privacy") if body.get("privacy") in ("standard", "redact", "strict") else "standard"
+        kept = None if hosted.is_hosted() else _kept_finding(body.get("scan_id"), body.get("finding_id"))
+        if kept is not None:
+            self._send_json({"prompt": build_fix_prompt(kept[0], kept[1], privacy)})
+            return
+        try:
+            finding = Finding.model_validate(body.get("finding"))
+        except Exception:  # noqa: BLE001 - any malformed body gets the same plain answer
+            self._send_json({"error": "Send the finding to build a prompt for."}, status=HTTPStatus.BAD_REQUEST)
+            return
+        self._send_json({"prompt": build_fix_prompt(finding, None, privacy)})
 
     # ------------------------------------------------------------------ export
     def _handle_export(self, fmt: str) -> None:

@@ -257,6 +257,9 @@ select.ag-input { padding-right: var(--space-md); }
 .ag-code .del { background: color-mix(in oklab, var(--sev-critical) 12%, transparent); margin-inline: calc(var(--space-md) * -1); padding-inline: var(--space-md); box-shadow: inset 2px 0 0 var(--sev-critical); }
 .ag-code .sign { display: inline-block; width: 14px; user-select: none; color: var(--muted); }
 .ag-actions { display: flex; gap: var(--space-xs); flex-wrap: wrap; align-items: center; }
+.ag-blocked-prompt { display: grid; gap: var(--space-2xs); margin-top: var(--space-sm); font-size: var(--text-xs); color: var(--muted); }
+.ag-blocked-prompt textarea { width: 100%; min-height: 12rem; padding: var(--space-xs); resize: vertical; background: var(--paper-2); border: var(--rule-hair) solid var(--line); border-radius: 0; color: var(--ink); font-family: var(--font-outlier); font-size: var(--text-xs); line-height: 1.5; }
+.ag-actions-note { margin: var(--space-xs) 0 0; max-width: 60ch; font-size: var(--text-xs); color: var(--muted); }
 .ag-confirm { font-size: var(--text-xs); color: var(--good); }
 .ag-confirm.bad { color: var(--bad); }
 .ag-log { padding: var(--space-sm) 0; font-family: var(--font-outlier); font-size: var(--text-xs); line-height: 1.8; }

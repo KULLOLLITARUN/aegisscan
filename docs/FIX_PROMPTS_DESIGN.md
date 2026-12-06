@@ -118,7 +118,14 @@ without changing this structure.
 
 4. Mitigation lines per CWE: a small extract of MITRE CWE "Potential Mitigations" for the CWEs we
    report (with MITRE's copyright notice), plus our own short lines; OWASP cheat sheets linked, not copied.
-5. The project's libraries and versions (from the manifests already read for OSV) in the facts block.
+5. **Done.** The libraries the flagged file imports, with the versions the project declares
+   (`scanner/project_libs.py`, tests in `tests/test_project_libs.py`). Only imported libraries are listed
+   (at most 8), from the manifest nearest to the file inside the scanned folder: Python
+   `requirements*.txt` / `pyproject.toml` (exact versions from `poetry.lock` / `uv.lock`), JS/TS
+   `package.json` (+ `package-lock.json`), Go `go.mod`. OSV-Scanner was not reused: it reports only
+   vulnerable packages. Manifest text is shown in the DATA block, with one step: "use APIs that exist in
+   these versions; do not upgrade to make the fix work". Skipped for dependency and secret prompts and
+   when the scanned folder is not available.
 6. **Done.** `[[fix_notes]]` in `.aegisscan.toml` (`scanner/config.py`, tests in `tests/test_fix_notes.py`),
    scoped by `cwe`, `tool` and `paths` (findings carry no rule id, so "per rule" is tool + CWE). The file
    may come from a folder someone else wrote, so notes are shown inside the DATA block under

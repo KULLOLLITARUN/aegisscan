@@ -262,6 +262,26 @@ def test_fetch_without_files_checks_out_everything(tmp_path):
     assert (dest / "other" / "lib.py").exists() and (dest / "docs" / "big.md").exists()
 
 
+def test_full_fetch_ignores_listed_files_and_only_picks_named_sources(tmp_path, monkeypatch):
+    # cross-file taint step 0: whole repos for chosen pairs; the listed files still drive scoring
+    from scanner.evaluation import v2_tools
+
+    calls = []
+    monkeypatch.setattr(v2_tools, "_fetch_into", lambda dest, url, commit, files: calls.append((dest.name, tuple(files))))
+    body = "".join(
+        f'[[sources]]\nid = "{i}"\nurl = "https://github.com/a/{i}"\ncommit = "{SHA}"\nlicense = "MIT"\n'
+        f'split = "dev"\nfiles = ["app/views.py"]\n\n' for i in ("a-vuln", "b-vuln"))
+    manifest = _manifest(tmp_path, body)
+    cache = tmp_path / "cache"
+    assert v2_tools.main_fetch(["--manifest", str(manifest), "--cache", str(cache), "--full", "--only", "a-vuln"]) == 0
+    assert calls == [("a-vuln", ())]                     # only the named source, and not sparse
+    calls.clear()
+    v2_tools.main_fetch(["--manifest", str(manifest), "--cache", str(cache), "--only", "b-vuln"])
+    assert calls == [("b-vuln", ("app/views.py",))]      # without --full the listed folders stay sparse
+    with pytest.raises(SystemExit):
+        v2_tools.main_fetch(["--manifest", str(manifest), "--cache", str(cache), "--only", "nope"])
+
+
 def test_manifest_files_are_parsed_and_validated(tmp_path):
     body = GOOD + 'files = ["src/a.py", "src/sub/b.py"]\n'
     (s,) = load_manifest(_manifest(tmp_path, body))

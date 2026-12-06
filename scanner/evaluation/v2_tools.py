@@ -121,8 +121,11 @@ def _fetch_into(dest: Path, url: str, commit: str, files: Sequence[str]) -> None
     _git(dest, "-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD")
 
 
-def fetch_source(src: Source, cache: Path) -> Path:
-    """Fetch exactly ``src.commit`` into ``cache/<id>``. Idempotent. Never runs repository code."""
+def fetch_source(src: Source, cache: Path, *, full: bool = False) -> Path:
+    """Fetch exactly ``src.commit`` into ``cache/<id>``. Idempotent. Never runs repository code.
+
+    ``full`` checks out the whole repository even when the source lists files (the listed files still
+    drive scoring). Keep full checkouts in their own cache: a sparse one at the same commit is reused."""
     _validate(src)
     dest = cache / src.id
     if dest.exists() and (dest / ".git").exists():
@@ -130,7 +133,7 @@ def fetch_source(src: Source, cache: Path) -> Path:
         if head == src.commit:
             return dest
         shutil.rmtree(dest)
-    _fetch_into(dest, src.url, src.commit, src.files)
+    _fetch_into(dest, src.url, src.commit, () if full else src.files)
     return dest
 
 
@@ -139,14 +142,22 @@ def main_fetch(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--manifest", type=Path, default=V2_DIR / "MANIFEST.toml")
     p.add_argument("--cache", type=Path, default=V2_DIR / ".cache")
     p.add_argument("--split", choices=_SPLITS, help="Only this split")
+    p.add_argument("--only", nargs="+", metavar="ID", help="Only these source ids")
+    p.add_argument("--full", action="store_true",
+                   help="Check out whole repositories, not only the listed files' folders (use a separate cache)")
     a = p.parse_args(argv)
     sources = [s for s in load_manifest(a.manifest) if not a.split or s.split == a.split]
+    if a.only:
+        unknown = sorted(set(a.only) - {s.id for s in sources})
+        if unknown:
+            p.error(f"unknown source id(s): {', '.join(unknown)}")
+        sources = [s for s in sources if s.id in set(a.only)]
     if not sources:
         print("No sources in the manifest yet; add [[sources]] entries to MANIFEST.toml.")
         return 0
     for s in sources:
-        print(f"fetching {s.id} @ {s.commit[:10]} ({s.license})")
-        fetch_source(s, a.cache)
+        print(f"fetching {s.id} @ {s.commit[:10]} ({s.license}){' in full' if a.full else ''}")
+        fetch_source(s, a.cache, full=a.full)
     return 0
 
 

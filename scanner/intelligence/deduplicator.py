@@ -48,9 +48,10 @@ _SOURCE_PRIORITY: dict[str, int] = {
     "bandit":   1,
     "semgrep":  2,
     "gosec":    3,
-    "gitleaks": 4,
-    "aegis-opt": 5,
-    "osv":      6,
+    "aegis-taint": 4,   # cross-file path; on the same spot a single-file rule wins
+    "gitleaks": 5,
+    "aegis-opt": 6,
+    "osv":      7,
 }
 
 

@@ -24,6 +24,8 @@ other than ``self``, values passed through containers built elsewhere, framework
 from __future__ import annotations
 
 import posixpath
+import time
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -99,6 +101,10 @@ PROPAGATORS = frozenset({
 _STRING_BUILDERS = frozenset({"join", "format", "format_map"})   # "".join(parts), "{}".format(x)
 _BOOLEAN_NODES = frozenset({"comparison_operator", "not_operator", "lambda", "integer", "float", "true", "false",
                             "none"})
+
+class BudgetExceeded(RuntimeError):
+    """The wall-clock budget ran out: the result would be partial, so none is returned."""
+
 
 Taint = dict  # origin -> frozenset of classes the value is already sanitized for
 # origins: ("P", parameter index) inside a summary, ("SRC", file, line) for a request value
@@ -241,13 +247,14 @@ def _params(fn, src: bytes) -> list[str | None]:
     return out
 
 
-def _production_files(root: Path) -> list[Path]:
+def _production_files(root: Path, exclude_dirs: Iterable[str] = ()) -> list[Path]:
+    skip = _SKIP_DIRS | {d.lower() for d in exclude_dirs}
     out = []
     for p in sorted(root.rglob("*.py")):
         if not p.is_file():
             continue
         parts = {x.lower() for x in p.relative_to(root).parts[:-1]}
-        if parts & _SKIP_DIRS or is_non_production(p, root):
+        if parts & skip or is_non_production(p, root):
             continue
         try:
             if p.stat().st_size > MAX_FILE_BYTES:
@@ -260,7 +267,7 @@ def _production_files(root: Path) -> list[Path]:
 
 # --------------------------------------------------------------------------- the analysis
 class _Repo:
-    def __init__(self, root: Path, max_depth: int):
+    def __init__(self, root: Path, max_depth: int, exclude_dirs: Iterable[str] = (), deadline: float | None = None):
         from tree_sitter import Parser  # noqa: PLC0415
 
         grammar = _load_grammar("Python")
@@ -268,8 +275,10 @@ class _Repo:
             raise RuntimeError("tree-sitter grammar for Python is not available")
         parser = Parser(grammar)
         self.max_depth = max_depth
+        self.deadline = deadline
         self.modules: dict[str, _Module] = {}
-        for p in _production_files(root):
+        for p in _production_files(root, exclude_dirs):
+            self.check_budget()
             text = p.read_text(encoding="utf-8", errors="replace")
             if looks_minified(text):
                 continue
@@ -294,12 +303,17 @@ class _Repo:
                 for cand in (tail + ".py", tail + "/__init__.py") if rel == cand or rel.endswith("/" + cand)]
         return hits[0] if len(hits) == 1 else None
 
+    def check_budget(self) -> None:
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            raise BudgetExceeded("cross-file taint analysis ran out of time")
+
     def summary(self, mod: _Module, key: str) -> _Summary | None:
         k = (mod.rel, key)
         if k in self._summaries:
             return self._summaries[k]
         if k in self._in_progress:
             return None
+        self.check_budget()
         self._in_progress.add(k)
         if key == "<module>":
             a = _Analyser(self, mod, None, [])
@@ -618,9 +632,14 @@ class _Analyser:
         return out
 
 
-def analyse_repo(root: Path, *, max_depth: int = DEFAULT_MAX_DEPTH) -> list[TaintFinding]:
-    """Every request-to-sink path in the repository's production Python code, deterministic order."""
-    repo = _Repo(Path(root), max_depth)
+def analyse_repo(root: Path, *, max_depth: int = DEFAULT_MAX_DEPTH, exclude_dirs: Iterable[str] = (),
+                 budget_s: float | None = None) -> list[TaintFinding]:
+    """Every request-to-sink path in the repository's production Python code, deterministic order.
+
+    Raises BudgetExceeded when *budget_s* seconds pass first: a partial result is never returned as if complete.
+    """
+    deadline = time.monotonic() + budget_s if budget_s is not None else None
+    repo = _Repo(Path(root), max_depth, exclude_dirs, deadline)
     best: dict[tuple, TaintFinding] = {}
     for rel in sorted(repo.modules):
         mod = repo.modules[rel]

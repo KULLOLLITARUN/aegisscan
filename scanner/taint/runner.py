@@ -1,0 +1,94 @@
+"""
+aegis-taint: the cross-file taint tracker as a scanner tool (docs/CROSS_FILE_TAINT_DESIGN.md, s. 5).
+
+Off by default. It is switched on with ``AEGISSCAN_CROSS_FILE_TAINT=1`` and stays opt-in unless the
+pre-registered evaluation (design s. 6.9) shows it adds dev fix-region hits without making the OWASP tune
+half worse. Static only: no LLM, no network, nothing from the scanned repository is executed.
+
+A finding sits at the sink; its explanation lists the request source and every call hop (file:line) so a
+reviewer can check the path. A run that exceeds its wall-clock budget is reported as incomplete, never as
+clean.
+"""
+from __future__ import annotations
+
+import logging
+import os
+from collections.abc import Iterable
+from pathlib import Path
+
+from scanner.models.finding import Finding, Severity
+from scanner.static_analysis import status
+from scanner.taint.python_tracker import CMD, PATH, SQL, SSRF, BudgetExceeded, TaintFinding, analyse_repo
+
+log = logging.getLogger(__name__)
+
+TOOL = "aegis-taint"
+ENV_SWITCH = "AEGISSCAN_CROSS_FILE_TAINT"
+ENV_BUDGET = "AEGISSCAN_TAINT_TIMEOUT_S"
+DEFAULT_BUDGET_S = 300
+# Not calibrated: one level below the single-file Semgrep taint rules, because the tracker cannot see
+# custom validation (allow-lists, prefix checks) on the way.
+CONFIDENCE = 0.70
+_LABEL = {SQL: "SQL injection", CMD: "OS command injection", PATH: "Path traversal", SSRF: "Server-side request forgery"}
+_SEVERITY = {SQL: Severity.HIGH, CMD: Severity.HIGH, PATH: Severity.MEDIUM, SSRF: Severity.MEDIUM}
+
+
+def enabled() -> bool:
+    return os.environ.get(ENV_SWITCH, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def budget_s() -> float:
+    try:
+        return max(1.0, float(os.environ[ENV_BUDGET]))
+    except (KeyError, ValueError):
+        return float(DEFAULT_BUDGET_S)
+
+
+def _has_python(target: Path, files: list[Path] | None) -> bool:
+    if files is not None:
+        return any(f.suffix.lower() == ".py" for f in files)
+    return next(target.rglob("*.py"), None) is not None
+
+
+def _line(path: Path, line: int) -> str:
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    return lines[line - 1].strip()[:2000] if 0 < line <= len(lines) else ""
+
+
+def _to_finding(target: Path, f: TaintFinding) -> Finding:
+    hops = "".join(f" -> call at {s.file}:{s.line}" for s in f.path)
+    where = "in the same function" if not f.path else f"through {len(f.path)} call(s)"
+    explanation = (f"{_LABEL[f.cls]}: a request value read at {f.source_file}:{f.source_line} reaches this call "
+                   f"{where} with no sanitizer for this weakness on the way. Path: {f.source_file}:{f.source_line}"
+                   f"{hops} -> sink at {f.sink_file}:{f.sink_line}. Custom checks (allow-lists, prefix or host "
+                   f"checks) are not recognised; check whether one stands on this path.")
+    sink = target / f.sink_file
+    return Finding(file_path=sink, issue_type=_LABEL[f.cls], category="injection", severity=_SEVERITY[f.cls],
+                   confidence=CONFIDENCE, line_start=f.sink_line, line_end=f.sink_line,
+                   evidence=_line(sink, f.sink_line), explanation=explanation, rule_source=TOOL, cwe=[f.cwe])
+
+
+def run_aegis_taint(target: Path, files: list[Path] | None = None, exclude_dirs: Iterable[str] = ()) -> list[Finding]:
+    """Run the Python cross-file tracker on *target*. With *files*, keep findings whose sink is one of them
+    (the analysis itself always reads the whole repository: a flow can start anywhere)."""
+    target = target.resolve()
+    if not _has_python(target, files):
+        return []
+    try:
+        found = analyse_repo(target, exclude_dirs=exclude_dirs, budget_s=budget_s())
+    except BudgetExceeded:
+        log.warning("aegis-taint stopped after %.0f s", budget_s())
+        status.problem(TOOL, f"ran out of time after {budget_s():.0f} s")
+        return []
+    except RuntimeError as exc:   # grammar unavailable
+        status.problem(TOOL, str(exc))
+        return []
+    out = [_to_finding(target, f) for f in found]
+    if files is not None:
+        wanted = {Path(f).resolve() for f in files}
+        out = [f for f in out if f.file_path.resolve() in wanted]
+    log.info("aegis-taint: %d findings in %s", len(out), target)
+    return out

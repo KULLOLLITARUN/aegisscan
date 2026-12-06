@@ -78,6 +78,7 @@ export const SOURCE_LABEL = {
   bandit: 'Bandit',
   semgrep: 'Semgrep',
   gosec: 'gosec',
+  'aegis-taint': 'Cross-file taint',
   gitleaks: 'Secret scan',
   osv: 'OSV-Scanner',
   'aegis-opt': 'Optimizer',

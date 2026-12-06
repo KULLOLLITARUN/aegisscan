@@ -19,6 +19,7 @@ Nothing here changes a detection rule. The scan is the same ``run_all_tools`` +
 from __future__ import annotations
 
 import argparse
+import os
 import difflib
 import hashlib
 import json
@@ -36,8 +37,11 @@ from pathlib import Path
 from scanner.evaluation.v2 import language_of, wilson
 from scanner.evaluation.v2_tools import V2_DIR, Source, load_manifest, tool_versions
 
-SECURITY_TOOLS = ("bandit", "semgrep", "gosec", "gitleaks")      # tools whose findings are code weaknesses
-ALL_TOOLS = ("bandit", "semgrep", "gosec", "gitleaks", "osv", "aegis-opt")
+SECURITY_TOOLS = ("bandit", "semgrep", "gosec", "aegis-taint", "gitleaks")   # tools whose findings are code weaknesses
+ALL_TOOLS = ("bandit", "semgrep", "gosec", "aegis-taint", "gitleaks", "osv", "aegis-opt")
+# Tools that run only when switched on. A record that lists the tools it ran but not this one marks the tool
+# "not_run" for that pair (shown as "off"), never as a miss. Records without a tools_run list are scored as before.
+OPTIONAL_TOOLS = frozenset({"aegis-taint"})
 _NOT_SECURITY_CATEGORIES = {"performance", "dependencies"}
 _CODE_EXTS = {".py", ".js", ".jsx", ".mjs", ".ts", ".tsx", ".java", ".go", ".php", ".cs"}
 SEMGREP_PACKS = ("python", "javascript", "owasp-top-ten", "security-audit", "nodejsscan")
@@ -48,14 +52,16 @@ REGION_TOLERANCE = 3
 _TOOL_EXTS: dict[str, set[str] | None] = {
     "bandit": {".py"},
     "gosec": {".go"},
+    "aegis-taint": {".py"},
     "semgrep": _CODE_EXTS,
     "gitleaks": None,          # any text file
     "combined": None,
     "combined_vuln": None,
 }
-_TOOL_ISSUE_KEYS = {"bandit": ("bandit",), "semgrep": ("semgrep",), "gosec": ("gosec",), "gitleaks": ("gitleaks",),
-                    "combined": ("bandit", "semgrep", "gosec", "gitleaks"),
-                    "combined_vuln": ("bandit", "semgrep", "gosec", "gitleaks")}
+_TOOL_ISSUE_KEYS = {"bandit": ("bandit",), "semgrep": ("semgrep",), "gosec": ("gosec",), "aegis-taint": ("aegis-taint",),
+                    "gitleaks": ("gitleaks",),
+                    "combined": ("bandit", "semgrep", "gosec", "aegis-taint", "gitleaks"),
+                    "combined_vuln": ("bandit", "semgrep", "gosec", "aegis-taint", "gitleaks")}
 # Detection scopes: each tool alone, the merged output, and the merged output without audit notes
 # (rules that flag a dangerous API by its presence, scanner/static_analysis/audit.py).
 DETECTION_SCOPES = (*SECURITY_TOOLS, "combined", "combined_vuln")
@@ -273,6 +279,10 @@ def pair_analysis(cache: Path, sources: Sequence[Source], recs: dict[str, dict])
             if not _applies(scope, s.files):
                 entry["tools"][scope] = {"state": "not_applicable"}
                 continue
+            if scope in OPTIONAL_TOOLS and any("tools_run" in rec and scope not in rec["tools_run"]
+                                               and scope not in rec["tool_issues"] for rec in (vrec, frec)):
+                entry["tools"][scope] = {"state": "not_run"}
+                continue
             if any(k in rec["tool_issues"] for rec in (vrec, frec) for k in _TOOL_ISSUE_KEYS[scope]):
                 entry["tools"][scope] = {"state": "tool_incomplete"}
                 continue
@@ -311,7 +321,8 @@ def summarise(sources: Sequence[Source], recs: dict[str, dict], pairs: dict) -> 
         ci = [round(x, 3) for x in wilson(hits, n)] if n else None
         detection[scope] = {"pairs": n,
                             "not_applicable": sum(p["tools"][scope]["state"] == "not_applicable" for p in pl),
-                            "tool_incomplete": sum(p["tools"][scope]["state"] == "tool_incomplete" for p in pl), "region_hit": hits, "region_hit_strict": strict, "silenced": sil,
+                            "tool_incomplete": sum(p["tools"][scope]["state"] == "tool_incomplete" for p in pl),
+                            "not_run": sum(p["tools"][scope]["state"] == "not_run" for p in pl), "region_hit": hits, "region_hit_strict": strict, "silenced": sil,
                             "hit_rate": round(hits / n, 3) if n else None,
                             "hit_ci95": ci}
     by_language: dict[str, dict] = {}
@@ -409,6 +420,9 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
     a("|---|---:|---:|---:|---:|---:|---:|---:|")
     for scope in DETECTION_SCOPES:
         x = d[scope]
+        if not x["pairs"] and x.get("not_run"):
+            a(f"| {scope} | off: not run in this baseline (opt-in tool) | | | | | | |")
+            continue
         ci = f"{x['hit_rate']:.0%} ({x['hit_ci95'][0]:.0%}-{x['hit_ci95'][1]:.0%})" if x["hit_rate"] is not None else "n/a"
         a(f"| {scope} | {x['pairs']} | {x['not_applicable']} | {x['tool_incomplete']} | {x['region_hit']} | {ci} | {x['region_hit_strict']} | {x['silenced']} |")
     a("\n`Hit and gone in fixed code` counts pairs where the tool flagged the vulnerable lines and no same-tool finding remains at the matching fixed lines. "
@@ -435,6 +449,8 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
             return "n/a"
         if t["state"] == "tool_incomplete":
             return "incomplete"
+        if t["state"] == "not_run":
+            return "off"
         return "hit, fixed" if t["silenced"] else ("hit" if t["hit"] else "-")
     for p in pairs["pairs"]:
         t = p["tools"]
@@ -549,7 +565,12 @@ def main_baseline(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--out-md", type=Path, default=None, help="default: BASELINE.md (dev) or BASELINE_HELDOUT.md (heldout)")
     p.add_argument("--split", choices=SPLITS, default="dev",
                    help="which manifest split to scan (default dev). heldout is scored rarely and every run is logged")
+    p.add_argument("--cross-file-taint", action="store_true",
+                   help="also run the opt-in cross-file taint tracker (aegis-taint) and record that in the environment")
     a = p.parse_args(argv)
+    if a.cross_file_taint:
+        from scanner.taint.runner import ENV_SWITCH
+        os.environ[ENV_SWITCH] = "1"
     out_md = a.out_md or V2_DIR / ("BASELINE_HELDOUT.md" if a.split == "heldout" else "BASELINE.md")
 
     sources = [s for s in load_manifest(a.manifest) if s.split == a.split]
@@ -562,8 +583,13 @@ def main_baseline(argv: Sequence[str] | None = None) -> int:
         env = json.loads(env_path.read_text(encoding="utf-8"))
     else:
         env = environment(a.manifest, run_dir, a.cache.resolve()) | {"split": a.split}
+        if a.cross_file_taint:
+            env["mode"] += ", cross-file taint tracker on (aegis-taint)"
         env_path.write_text(json.dumps(env, indent=1), encoding="utf-8")
 
+    if a.resume and ("cross-file taint" in env.get("mode", "")) != a.cross_file_taint:
+        raise SystemExit(f"{run_dir} was recorded with the tracker {'on' if a.cross_file_taint is False else 'off'}; "
+                         "--resume it with the same --cross-file-taint setting")
     if env.get("split", "dev") != a.split:
         raise SystemExit(f"{run_dir} was a {env.get('split', 'dev')} run; --resume it with that --split")
     todo = [s for s in sources if not a.only or s.id in a.only]

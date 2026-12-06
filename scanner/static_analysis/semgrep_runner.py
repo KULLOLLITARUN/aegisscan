@@ -204,6 +204,55 @@ def run_semgrep(
     return findings
 
 
+def _error_type(err: dict) -> str:
+    """Semgrep's error type in lower case; it is a string, or a list whose first item is the name."""
+    kind = err.get("type")
+    if isinstance(kind, list):
+        kind = kind[0] if kind else ""
+    return str(kind or "").lower()
+
+
+def _relative(path: str, root: Path | None) -> str:
+    """*path* relative to the scanned folder (posix), or its bare name: never a local folder name."""
+    p = Path(path)
+    if root is not None:
+        try:
+            return (p if p.is_absolute() else root / p).resolve().relative_to(root.resolve()).as_posix()
+        except (OSError, ValueError):
+            pass
+    return p.name
+
+
+def _report_gave_up(errors: list, root: Path | None) -> None:
+    """Report files where Semgrep stopped early (a rule timed out, or it ran out of memory).
+
+    Semgrep files these as warnings, not errors, and drops that file's results for the rule (after a
+    few timeouts, for the whole file), while the scan still "succeeds". Two runs of the same folder
+    then differ by whichever files happened to time out, and a partial scan looked complete. Users
+    see a warning; the benchmark counts a pair incomplete only when one of these is a fix-region file.
+    """
+    files = sorted({
+        _relative(str(err.get("path")), root)
+        for err in errors
+        if isinstance(err, dict) and err.get("path") and err.get("level") != "error"
+        and any(word in _error_type(err) for word in ("timeout", "memory"))
+    })
+    if not files:
+        return
+    shown = ", ".join(files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
+    log.warning("Semgrep gave up on %d file(s) (rule timeout or memory limit): %s", len(files), shown)
+    status.gave_up_on("semgrep", files, f"gave up on {len(files)} file(s) (a rule timed out or ran out of "
+                                        f"memory), so results for them may be missing: {shown}")
+
+
+def _project_root(cmd: list[str]) -> Path | None:
+    """The folder passed to Semgrep with ``--project-root`` (the scanned folder), if any."""
+    try:
+        return Path(cmd[cmd.index("--project-root") + 1])
+    except (ValueError, IndexError):
+        return None
+
+
 def _run_semgrep_once(cmd: list[str]) -> list[Finding]:
     """Run one Semgrep command line and normalise its JSON output."""
     timeout_s = _semgrep_timeout()
@@ -239,6 +288,7 @@ def _run_semgrep_once(cmd: list[str]) -> list[Finding]:
             message = str(err.get("message", ""))[:200]
             log.warning("Semgrep error (exit %d): %s", proc.returncode, message)
             status.problem("semgrep", f"reported an error, results may be incomplete: {message}")
+    _report_gave_up(data.get("errors", []), _project_root(cmd))
 
     findings: list[Finding] = []
     seen: set[tuple] = set()

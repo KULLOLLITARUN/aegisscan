@@ -181,7 +181,12 @@ def scan_source(cache: Path, src: Source) -> dict:
     try:
         with status.collect() as issues:
             findings, tools_run = run_all_tools(base, privacy="standard")
-        rec["tool_issues"] = dict(issues)
+            gave_up = status.files_only()
+        # A tool that only gave up on some files (a Semgrep rule timeout) is not incomplete for the whole
+        # checkout: pair_analysis counts it incomplete only when one of those files is a fix-region file.
+        rec["tool_issues"] = {tool: why for tool, why in issues.items() if tool not in gave_up}
+        rec["tool_gave_up"] = gave_up
+        rec["tool_notes"] = {tool: issues[tool] for tool in gave_up if tool in issues}
         rec["tools_run"] = list(tools_run)
         rec["raw"] = [r for r in (_row(f, base) for f in findings) if r]
         deduped, _ = deduplicate(findings)
@@ -238,6 +243,13 @@ def _hits_region(rows: Sequence[dict], rel: str, region: tuple[int, int], tol: i
     return False
 
 
+def _gave_up_on_region(scope: str, recs: Sequence[dict], region_files: set[str]) -> bool:
+    """True when a tool of *scope* dropped the results of one of the pair's fix-region files (either side).
+    Records from before this was tracked have no ``tool_gave_up`` and score as they always did."""
+    return any(set(rec.get("tool_gave_up", {}).get(k, ())) & region_files
+               for rec in recs for k in _TOOL_ISSUE_KEYS[scope])
+
+
 def pair_analysis(cache: Path, sources: Sequence[Source], recs: dict[str, dict]) -> dict:
     """Per pair, per tool: did the tool flag the fix's changed lines in the vulnerable code, and not in the fixed code."""
     by_id = {s.id: s for s in sources}
@@ -283,7 +295,8 @@ def pair_analysis(cache: Path, sources: Sequence[Source], recs: dict[str, dict])
                                                and scope not in rec["tool_issues"] for rec in (vrec, frec)):
                 entry["tools"][scope] = {"state": "not_run"}
                 continue
-            if any(k in rec["tool_issues"] for rec in (vrec, frec) for k in _TOOL_ISSUE_KEYS[scope]):
+            if any(k in rec["tool_issues"] for rec in (vrec, frec) for k in _TOOL_ISSUE_KEYS[scope]) \
+                    or _gave_up_on_region(scope, (vrec, frec), {rel for rel, _ in regions}):
                 entry["tools"][scope] = {"state": "tool_incomplete"}
                 continue
             hit = [(rel, r) for rel, r in regions if _hits_region(vrows, rel, r.vuln, REGION_TOLERANCE, tool)]
@@ -412,7 +425,7 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
     a("6. Known weaknesses: a hit near a changed line is not proof the finding is about the fixed bug; a fix that also refactors makes regions large (see the *share* column); and a correct finding more than the tolerance away from the changed line is missed.\n")
     a("### Counting rules for cases that are not misses\n")
     a("- **Unsupported language:** a pair whose listed files a tool cannot analyse (Bandit reads Python only; Semgrep is limited to the languages its packs and local rules cover) is `n/a` for that tool and left out of its denominator. It is not a false negative.")
-    a("- **Failed or incomplete scan:** if a tool timed out, was missing, or produced an unreadable report on either side of a pair, the pair is `incomplete` for that tool and left out. A failed source scan removes the pair from every row and is listed in section 6.")
+    a("- **Failed or incomplete scan:** if a tool timed out, was missing, or produced an unreadable report on either side of a pair, the pair is `incomplete` for that tool and left out. A failed source scan removes the pair from every row and is listed in section 6. A tool that only gave up on some files (a Semgrep rule timeout or memory limit) makes the pair incomplete for that tool only when one of those files is a fix-region file; the files are listed in section 6.")
     a("- **Unreviewed findings:** a finding in code the fix did not touch is neither a false positive nor a true positive. It stays unlabelled until a person reviews it.\n")
     a(f"## 3. Fix-region detection on the {n_pairs} vulnerability/fix pairs\n")
     d = summ["pair_detection"]
@@ -485,10 +498,14 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
     a("")
     a("## 6. Failed, partial and skipped\n")
     bad = [(sid, r) for sid, r in recs.items() if r["status"] != "ok"]
-    if not bad and not pairs["skipped"]:
+    gave_up = [(sid, r) for sid, r in recs.items() if r.get("tool_gave_up")]
+    if not bad and not gave_up and not pairs["skipped"]:
         a("None. Every tool ran to completion on every source and every pair was analysed.\n")
     for sid, r in bad:
         a(f"- **{sid}**: {r['status']}. " + ("; ".join(f"{t}: {why}" for t, why in r["tool_issues"].items()) or r.get("error", "")))
+    for sid, r in gave_up:
+        # Not a failed scan: the pair is incomplete for that tool only if one of these is a fix-region file.
+        a(f"- **{sid}**: " + "; ".join(f"{t} gave up on {', '.join(files)}" for t, files in r["tool_gave_up"].items()))
     for sk in pairs["skipped"]:
         a(f"- pair {sk['pair']}: {sk['reason']}")
     a("")

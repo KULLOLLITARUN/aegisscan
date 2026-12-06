@@ -179,3 +179,25 @@ def test_baseline_scans_only_the_requested_split(tmp_path, monkeypatch):
     assert scanned == ["d1"] and not log.exists()          # dev by default: held-out never scanned, nothing logged
     vb.main_baseline([*common, "--run-dir", str(tmp_path / "r2"), "--split", "heldout"])
     assert scanned == ["d1", "h1"] and log.exists()
+
+
+def test_a_tool_that_gave_up_on_other_files_still_scores_the_pair(tmp_path):
+    """A Semgrep rule timeout on an unrelated file (vendored JS) must not drop the pair; on a fix-region
+    file it must, on either side. Records from before this was tracked score as they always did."""
+    cache = tmp_path / "cache"
+    for sid, text in (("p-vuln", "a\nb\nc\n"), ("p-fix", "a\nSAFE\nc\n")):
+        _write(cache, sid, "app.py", text)
+    sources = [_src("p-vuln", ("app.py",)), _src("p-fix", ("app.py",))]
+
+    def state(vuln_gave_up: dict, fix_gave_up: dict, scope: str = "semgrep") -> str:
+        vrec, frec = _rec([_row("semgrep", "app.py", 2)]), _rec([])
+        vrec["tool_gave_up"], frec["tool_gave_up"] = vuln_gave_up, fix_gave_up
+        return pair_analysis(cache, sources, {"p-vuln": vrec, "p-fix": frec})["pairs"][0]["tools"][scope]["state"]
+
+    assert state({"semgrep": ["static/js/viewer.js"]}, {}) == "scored"
+    assert state({"semgrep": ["app.py"]}, {}) == "tool_incomplete"
+    assert state({}, {"semgrep": ["app.py"]}) == "tool_incomplete"
+    assert state({}, {"semgrep": ["app.py"]}, "combined") == "tool_incomplete"
+    assert state({}, {"semgrep": ["app.py"]}, "bandit") == "scored"      # Bandit itself was complete
+    old = pair_analysis(cache, sources, {"p-vuln": _rec([_row("semgrep", "app.py", 2)]), "p-fix": _rec([])})
+    assert old["pairs"][0]["tools"]["semgrep"]["state"] == "scored"

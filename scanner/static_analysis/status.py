@@ -17,6 +17,10 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 _current: ContextVar[dict[str, str] | None] = ContextVar("aegisscan_tool_issues", default=None)
+# Per tool: the files it gave up on (it ran, but dropped those files' results), and whether it also had
+# a problem that affects the whole run. Kept beside ``_current`` so the benchmark can tell the two apart.
+_gave_up: ContextVar[dict[str, set[str]] | None] = ContextVar("aegisscan_tool_gave_up", default=None)
+_whole_run: ContextVar[set[str] | None] = ContextVar("aegisscan_tool_whole_run", default=None)
 
 
 def problem(tool: str, reason: str) -> None:
@@ -25,6 +29,29 @@ def problem(tool: str, reason: str) -> None:
     issues = _current.get()
     if issues is not None:
         issues.setdefault(tool, reason)
+    whole = _whole_run.get()
+    if whole is not None:
+        whole.add(tool)
+
+
+def gave_up_on(tool: str, files: list[str], reason: str) -> None:
+    """Record that *tool* ran but dropped the results for *files* (relative paths), e.g. a rule timeout.
+
+    Users see *reason* like any other problem. ``files_only()`` lets a caller that knows which files
+    matter (the benchmark) count the run as complete for every other file.
+    """
+    issues = _current.get()
+    if issues is not None:
+        issues.setdefault(tool, reason)
+    gave_up = _gave_up.get()
+    if gave_up is not None:
+        gave_up.setdefault(tool, set()).update(files)
+
+
+def files_only() -> dict[str, list[str]]:
+    """Inside ``collect()``: tools whose only problem was giving up on some files, with those files."""
+    gave_up, whole = _gave_up.get() or {}, _whole_run.get() or set()
+    return {tool: sorted(files) for tool, files in gave_up.items() if tool not in whole}
 
 
 @contextmanager
@@ -40,7 +67,11 @@ def collect() -> Iterator[dict[str, str]]:
         return
     issues: dict[str, str] = {}
     token = _current.set(issues)
+    gave_up_token = _gave_up.set({})
+    whole_token = _whole_run.set(set())
     try:
         yield issues
     finally:
+        _whole_run.reset(whole_token)
+        _gave_up.reset(gave_up_token)
         _current.reset(token)

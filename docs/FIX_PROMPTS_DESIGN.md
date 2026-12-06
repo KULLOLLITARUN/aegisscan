@@ -119,8 +119,12 @@ without changing this structure.
 4. Mitigation lines per CWE: a small extract of MITRE CWE "Potential Mitigations" for the CWEs we
    report (with MITRE's copyright notice), plus our own short lines; OWASP cheat sheets linked, not copied.
 5. The project's libraries and versions (from the manifests already read for OSV) in the facts block.
-6. `fix_notes` in `.aegisscan.toml`, scoped by CWE or rule id (e.g. "use our `safe_path()` helper").
-   They are written by the project owner, but still shown as data under a "Project notes" heading.
+6. **Done.** `[[fix_notes]]` in `.aegisscan.toml` (`scanner/config.py`, tests in `tests/test_fix_notes.py`),
+   scoped by `cwe`, `tool` and `paths` (findings carry no rule id, so "per rule" is tool + CWE). The file
+   may come from a folder someone else wrote, so notes are shown inside the DATA block under
+   "[project notes from .aegisscan.toml]", cleaned like scanned text, capped (20 notes, 500 characters,
+   3 per prompt), with one step telling the agent to follow them where they fit. Without the scanned
+   folder (hosted mode) no config is read.
 7. Optional Groq check, folded into triage: an advisory note only, later.
 
 ## 7. Questions for the owner

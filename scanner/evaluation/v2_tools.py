@@ -440,6 +440,7 @@ def tool_versions() -> dict[str, str]:
     """Best-effort versions of the engines, recorded so a run can be reproduced."""
     out: dict[str, str] = {"python": sys.version.split()[0]}
     for name, cmd in (("semgrep", ["semgrep", "--version"]), ("bandit", ["bandit", "--version"]),
+                      ("gosec", ["gosec", "-version"]),
                       ("gitleaks", ["gitleaks", "version"]), ("osv-scanner", ["osv-scanner", "--version"])):
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)

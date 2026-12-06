@@ -64,7 +64,7 @@ class Finding(BaseModel):
     fix_patch: Optional[str] = None              # unified git diff patch snippet (V8+)
 
     # Source tracking
-    rule_source: str         # "semgrep" | "bandit" | "gitleaks" | "llm" | "correlated"
+    rule_source: str         # "semgrep" | "bandit" | "gosec" | "gitleaks" | "llm" | "correlated"
     provider: Optional[str] = None   # "groq" (V2+; Groq only per project constraint)
     model: Optional[str] = None      # e.g. "llama-3.3-70b" (V2+)
 

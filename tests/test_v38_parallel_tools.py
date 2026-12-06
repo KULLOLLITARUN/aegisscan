@@ -13,7 +13,7 @@ from tests.test_v14_progress import _make_finding
 
 
 def _stub_all(monkeypatch, **overrides) -> None:
-    for name in ("run_bandit", "run_semgrep", "run_gitleaks", "run_osv", "run_optimizer"):
+    for name in ("run_bandit", "run_semgrep", "run_gitleaks", "run_gosec", "run_osv", "run_optimizer"):
         monkeypatch.setattr(runner, name, overrides.get(name, lambda *a, **k: []))
 
 
@@ -90,11 +90,11 @@ def test_results_come_back_in_fixed_order(tmp_path: Path, monkeypatch) -> None:
     _stub_all(monkeypatch, run_bandit=slow_bandit, run_semgrep=lambda *a, **k: [f_semgrep])
     findings, tools_run = runner.run_all_tools(tmp_path)
     assert findings == [f_bandit, f_semgrep], "Bandit finishes last but still comes first"
-    assert tools_run == ["bandit", "semgrep", "gitleaks", "osv-scanner", "aegis-optimizer"]
+    assert tools_run == ["bandit", "semgrep", "gitleaks", "gosec", "osv-scanner", "aegis-optimizer"]
 
 
 def test_callbacks_are_never_concurrent(tmp_path: Path, monkeypatch) -> None:
-    for name in ("run_bandit", "run_semgrep", "run_gitleaks", "run_osv", "run_optimizer"):
+    for name in ("run_bandit", "run_semgrep", "run_gitleaks", "run_gosec", "run_osv", "run_optimizer"):
         monkeypatch.setattr(runner, name, lambda *a, **k: [_make_finding(tmp_path / "a.py")])
     inside = 0
     overlap = False

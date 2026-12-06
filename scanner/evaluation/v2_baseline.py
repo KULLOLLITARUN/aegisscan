@@ -36,8 +36,8 @@ from pathlib import Path
 from scanner.evaluation.v2 import language_of, wilson
 from scanner.evaluation.v2_tools import V2_DIR, Source, load_manifest, tool_versions
 
-SECURITY_TOOLS = ("bandit", "semgrep", "gitleaks")      # tools whose findings are code weaknesses
-ALL_TOOLS = ("bandit", "semgrep", "gitleaks", "osv", "aegis-opt")
+SECURITY_TOOLS = ("bandit", "semgrep", "gosec", "gitleaks")      # tools whose findings are code weaknesses
+ALL_TOOLS = ("bandit", "semgrep", "gosec", "gitleaks", "osv", "aegis-opt")
 _NOT_SECURITY_CATEGORIES = {"performance", "dependencies"}
 _CODE_EXTS = {".py", ".js", ".jsx", ".mjs", ".ts", ".tsx", ".java", ".go", ".php", ".cs"}
 SEMGREP_PACKS = ("python", "javascript", "owasp-top-ten", "security-audit", "nodejsscan")
@@ -47,13 +47,15 @@ REGION_TOLERANCE = 3
 # and local rules cover (python, javascript/typescript, java, go, php, c#).
 _TOOL_EXTS: dict[str, set[str] | None] = {
     "bandit": {".py"},
+    "gosec": {".go"},
     "semgrep": _CODE_EXTS,
     "gitleaks": None,          # any text file
     "combined": None,
     "combined_vuln": None,
 }
-_TOOL_ISSUE_KEYS = {"bandit": ("bandit",), "semgrep": ("semgrep",), "gitleaks": ("gitleaks",),
-                    "combined": ("bandit", "semgrep", "gitleaks"), "combined_vuln": ("bandit", "semgrep", "gitleaks")}
+_TOOL_ISSUE_KEYS = {"bandit": ("bandit",), "semgrep": ("semgrep",), "gosec": ("gosec",), "gitleaks": ("gitleaks",),
+                    "combined": ("bandit", "semgrep", "gosec", "gitleaks"),
+                    "combined_vuln": ("bandit", "semgrep", "gosec", "gitleaks")}
 # Detection scopes: each tool alone, the merged output, and the merged output without audit notes
 # (rules that flag a dangerous API by its presence, scanner/static_analysis/audit.py).
 DETECTION_SCOPES = (*SECURITY_TOOLS, "combined", "combined_vuln")
@@ -425,8 +427,8 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
         a(f"| {lang} | {c['pairs']} | {c['region_hit']} | {rate(c)} | {v['region_hit']} | {rate(v)} |")
     a("")
     a("### Per pair\n")
-    a("| Pair | Changed hunks | Share of listed-file lines inside a hunk | bandit | semgrep | gitleaks | combined | combined_vuln |")
-    a("|---|---:|---:|:--:|:--:|:--:|:--:|:--:|")
+    a("| Pair | Changed hunks | Share of listed-file lines inside a hunk | " + " | ".join(DETECTION_SCOPES) + " |")
+    a("|---|---:|---:|" + ":--:|" * len(DETECTION_SCOPES))
 
     def mark(t: dict) -> str:
         if t["state"] == "not_applicable":
@@ -436,7 +438,7 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
         return "hit, fixed" if t["silenced"] else ("hit" if t["hit"] else "-")
     for p in pairs["pairs"]:
         t = p["tools"]
-        a(f"| {p['pair']} | {p['regions']} | {p['region_line_share']:.0%} | {mark(t['bandit'])} | {mark(t['semgrep'])} | {mark(t['gitleaks'])} | {mark(t['combined'])} | {mark(t['combined_vuln'])} |")
+        a(f"| {p['pair']} | {p['regions']} | {p['region_line_share']:.0%} | " + " | ".join(mark(t[s]) for s in DETECTION_SCOPES if s in t) + " |")
     a("\nA high share means the fix rewrote much of the listed files, so a hit there is weaker evidence.\n")
     a(f"## 4. Findings per tool (all {n_src} checkouts)\n")
     a("| Tool | Findings | Critical | High | Medium | Low | Info |")
@@ -453,12 +455,12 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
         a(f"| {tool} | " + ("; ".join(f"{i['source']}: `{i['file']}` ({i['findings']}, {i['share']:.0%})" for i in items) or "no findings") + " |")
     a("")
     a("## 5. Per source\n")
-    a("| Source | Role | Code files | Code lines | Status | Seconds | bandit | semgrep | gitleaks | osv | aegis-opt | combined |")
-    a("|---|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|")
+    a("| Source | Role | Code files | Code lines | Status | Seconds | " + " | ".join(ALL_TOOLS) + " | combined |")
+    a("|---|---|---:|---:|---|---:|" + "---:|" * (len(ALL_TOOLS) + 1))
     for s in sources:
         r = recs.get(s.id)
         if not r:
-            a(f"| {s.id} | - | - | - | not scanned | - | - | - | - | - | - | - |")
+            a(f"| {s.id} | - | - | - | not scanned | - | " + " | ".join("-" for _ in ALL_TOOLS) + " | - |")
             continue
         cnt = Counter(x["tool"] for x in r["raw"])
         role = "vulnerable" if s.id.endswith("-vuln") else "fixed" if s.id.endswith("-fix") else "app"

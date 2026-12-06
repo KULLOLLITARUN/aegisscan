@@ -47,9 +47,10 @@ _SOURCE_PRIORITY: dict[str, int] = {
     "llm":      0,   # highest — LLM provides nuanced reasoning
     "bandit":   1,
     "semgrep":  2,
-    "gitleaks": 3,
-    "aegis-opt": 4,
-    "osv":      5,
+    "gosec":    3,
+    "gitleaks": 4,
+    "aegis-opt": 5,
+    "osv":      6,
 }
 
 

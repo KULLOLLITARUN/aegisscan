@@ -45,6 +45,10 @@
 6. **[2026-12-05] `C:\Users\Kullo` is itself a git repo, so temp copies under %TEMP% sit inside it.**
    Do instead: set `GIT_CEILING_DIRECTORIES` when running git on temp copies.
 
+## Tools on this machine
+1. **[2026-12-05] gosec v2.30.0 is in `D:\tools\gosec` and Go 1.27.4 in `D:\tools\go` (both on the user PATH; shells started before that need `export PATH="/d/tools/go/bin:/d/tools/gosec:$PATH"`).**
+   Do instead: expect the first gosec run on a machine to take ~2 min (it builds Go's std cache), then under 1 s. gosec_runner locks Go down (GOTOOLCHAIN=local, GOPROXY=off, CGO_ENABLED=0).
+
 ## Domain Behavior Guardrails
 1. **[2026-11-27] Status collector is a ContextVar (scanner/static_analysis/status.py).**
    Do instead: use contextvars.copy_context() when running tools in worker threads, or tool issues are lost.

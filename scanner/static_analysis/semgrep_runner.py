@@ -358,6 +358,40 @@ def _is_known_misfire(item: dict) -> bool:
     return False
 
 
+_MAX_FIX_CHARS = 500
+_MAX_REFERENCES = 5
+_REFERENCE_RE = re.compile(r"https?://[^\s<>\"'`]+")
+
+
+def _rule_fix(meta: dict) -> str | None:
+    """The rule's own suggested replacement (Semgrep's ``fix``), or None when the rule has none.
+
+    Semgrep fills the rule's metavariables with matched code, so this text can quote the scanned
+    file: it is kept as data (masked like any other text field) and capped in length.
+    """
+    fix = meta.get("fix")
+    if not isinstance(fix, str) or not fix.strip():
+        return None
+    fix = fix.strip()
+    return fix if len(fix) <= _MAX_FIX_CHARS else fix[:_MAX_FIX_CHARS].rstrip() + " …"
+
+
+def _rule_references(metadata: dict | None) -> list[str]:
+    """The rule's documentation links: bare http(s) addresses only, deduplicated, at most a few."""
+    raw = (metadata or {}).get("references")
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list):
+        return []
+    out: list[str] = []
+    for value in raw:
+        if isinstance(value, str) and _REFERENCE_RE.fullmatch(value.strip()) and value.strip() not in out:
+            out.append(value.strip())
+        if len(out) == _MAX_REFERENCES:
+            break
+    return out
+
+
 def _normalize(item: dict) -> Finding:
     meta  = item.get("extra", {})
     sev   = meta.get("severity", "INFO").upper()
@@ -374,7 +408,8 @@ def _normalize(item: dict) -> Finding:
         line_end=int(end.get("line", start.get("line", 1))),
         evidence=_evidence(item),
         explanation=meta.get("message", ""),
-        suggested_fix=None,
+        suggested_fix=_rule_fix(meta),
+        references=_rule_references(meta.get("metadata")),
         rule_source="semgrep",
         cwe=parse_cwe((meta.get("metadata") or {}).get("cwe")),
     )

@@ -134,6 +134,9 @@ def _finding_row(f: Finding, idx: int, root: Path | None = None) -> str:
     if f.suggested_fix:
         heading = "Reference (documentation, not a fix)" if _is_reference(f.suggested_fix) else "Suggested fix"
         body.append(_section(heading, f"<div>{_link_or_text(f.suggested_fix)}</div>"))
+    links = [r for r in f.references if _is_reference(r) and r.strip() != (f.suggested_fix or "").strip()]
+    if links:
+        body.append(_section("References", "<div>" + "<br>".join(_link_or_text(r) for r in links) + "</div>"))
     if f.fix_patch:
         patch_id = f"patch-{idx}"
         body.append(

@@ -63,6 +63,10 @@ class Finding(BaseModel):
     suggested_fix: Optional[str] = None          # corrected code / guidance (V2+)
     fix_patch: Optional[str] = None              # unified git diff patch snippet (V8+)
 
+    # Documentation links (http/https only) taken from the tool's own rule metadata, e.g. Semgrep's
+    # ``references``. Never written by the LLM and never taken from the scanned code.
+    references: list[str] = Field(default_factory=list)
+
     # Source tracking
     rule_source: str         # "semgrep" | "bandit" | "gosec" | "aegis-taint" | "gitleaks" | "llm" | "correlated"
     provider: Optional[str] = None   # "groq" (V2+; Groq only per project constraint)

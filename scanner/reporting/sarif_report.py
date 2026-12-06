@@ -50,6 +50,7 @@ def _extract_rules(findings: list[Finding]) -> list[dict]:
                 "help": {
                     "text": f.suggested_fix or f"Review and remediate: {f.issue_type}",
                 },
+                **({"helpUri": f.references[0]} if f.references else {}),
                 "properties": {
                     "security-severity": _severity_to_cvss(f.severity),
                     "category": f.category,

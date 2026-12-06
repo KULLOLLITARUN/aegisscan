@@ -1,6 +1,8 @@
 # Cross-file taint tracking: design draft
 
-Status: draft for review. Nothing here is implemented. No detection rule is changed by this document.
+Status: revised 2026-12-06 to a label-free plan (section 9). Nothing here is implemented yet. No detection rule is changed by this document.
+
+**Why the revision:** the 2026-12-03 draft needed human labels twice: a person's yes/no on whether each flow crosses files (step 0) and frozen labelled locations for precision and recall (section 6). The project owner cannot label, and AI-written labels are not used as ground truth. Sections 2, 6 and 8 below replace those steps with label-free measurements, fixed here before any fetch or scan was run for this work. The earlier wording is kept in git history (commit before this revision).
 
 ## 1. Why this, and what the evidence does and does not say
 
@@ -8,14 +10,30 @@ Status: draft for review. Nothing here is implemented. No detection rule is chan
 - Semgrep Community Edition taint mode is single-function only; cross-file taint is in the proprietary Pro engine. CodeQL's licence does not fit a shipped scanner. SonarQube's free edition has no taint analysis and its analyzers are source-available, not open source (licence checks done in this session).
 - **What the evidence does not show:** that cross-file flow is why the 25 other pairs were missed. 25 of the 28 pair checkouts list a single file (3 list two), because they were fetched sparsely: only the files the fix touched. A cross-file flow cannot even be expressed in that data. So today we have a *plausible* gap, not a measured one. The first step is therefore measurement, not a tracker.
 
-## 2. Step 0: find out whether cross-file is the problem (before writing a tracker)
+## 2. Step 0: find out whether cross-file is the problem (label-free, before writing a tracker)
 
-1. Pick about 8 pairs spread over Python, JavaScript/TypeScript, Go, Java and PHP, chosen by a rule fixed before looking at any tool result (for example the first two of each language in manifest order).
-2. Fetch those repos in full at the pinned vulnerable commit and the fixed commit.
-3. For each, a person reads the advisory and fix and records one fact: does the vulnerable flow (source to sink) cross a file boundary? Answer yes, no, or unsure. This is a label, so a human makes it, not an AI.
-4. Re-scan the full checkouts with the existing tools and record whether any tool now hits the fix region.
+**Sample, fixed now:** every dev pair whose first listed file is Python, JavaScript or TypeScript
+(`.py`, `.js`, `.mjs`, `.ts`): 14 of the 28 dev pairs. No held-out pair is used in step 0.
 
-Decision rule, written down now: if fewer than about a third of the sampled flows cross files, stop. Cross-file taint is then not the main gap and the effort goes elsewhere (for example rule coverage, language support). If it is a third or more, continue to section 3.
+1. **Full checkouts.** Fetch those 14 repos in full (read-only, depth 1, no sparse checkout) at the pinned
+   vulnerable and fixed commits, into a short path outside any git repo.
+2. **Existing tools on full code.** Re-run the unchanged baseline on the full checkouts and report the
+   fix-region rate beside the sparse one. This shows whether sparse fetching alone hid hits. No rule changes.
+3. **Mechanical cross-file proxy (not a label).** A deterministic script, committed with its output:
+   - For each changed region of each listed vulnerable file (deleted or changed lines; for a pure insertion,
+     the line before it), find the innermost enclosing function with tree-sitter.
+   - The region counts as **called from another file** when a different, non-test source file of the same
+     repo both imports the defining module (Python `import`/`from ... import`; JS/TS `import`/`require` whose
+     path resolves to the defining file) **and** mentions the function's name (or, for a method, its class's
+     name). Module-level code has no function and counts as no.
+   - A pair is **yes** if any of its regions is yes. Tests, examples, docs, vendored and minified files are
+     ignored.
+   - What the proxy means: the changed code is reachable from another file. It does **not** show that the
+     tainted value travels across that boundary. It over-counts (a call may pass only safe values) and
+     under-counts (dynamic imports, re-exports, framework routing that never names the handler).
+4. **Decision rule, fixed now:** if fewer than a third of the 14 pairs (fewer than 5) are yes, stop: cross-file
+   taint is then not the main gap, and the report says so. With 5 or more, continue to phase 1. The report
+   states the count and the proxy's limits and does not over-read a borderline result.
 
 ## 3. Scope (deliberately small)
 
@@ -31,7 +49,7 @@ A bounded, summary-based analysis, built on tree-sitter parse trees. Nothing fro
 2. **Summaries.** For each function compute, by a local pass, which parameters flow to its return value and which reach a known sink inside it, and whether a sanitizer sits on that path.
 3. **Propagate.** Starting from request-source patterns (for example Flask `request.args`, Express `req.query`), follow a tainted value through calls using the summaries, with a depth limit (start at 4) and a visited set so cycles end.
 4. **Report** a finding only when a full path from a source to a sink survives with no sanitizer and no unknown hop. An unresolved call stops the path silently. That favours precision over recall, and the report must say so.
-5. **Evidence.** Each finding carries the path (file:line for every hop) so a reviewer can check it. That is also what makes it reviewable for labelling.
+5. **Evidence.** Each finding carries the path (file:line for every hop) so a reviewer can check it by hand.
 
 ## 5. Integration
 
@@ -39,31 +57,48 @@ A bounded, summary-based analysis, built on tree-sitter parse trees. Nothing fro
 - It runs in static mode with no LLM and no network, so the scan stays deterministic. Determinism is tested by running it repeatedly on the same checkout and requiring identical output. Semgrep's own variation (85, 89 and 93 findings on one folder) shows why this must be asserted.
 - Deduplication with Semgrep findings uses the existing correlator. A cross-file finding that Semgrep also reports on the same sink counts once.
 
-## 6. How it is evaluated (rules fixed in advance)
+## 6. How it is evaluated (label-free; rules fixed in advance)
 
-1. **Correctness tests use hand-written fixtures only.** Small synthetic repos, each with one flow that should be found and one that should not (a sanitizer, an unresolved call). They check the code does what the design says. They are not benchmark results and are never reported as detection quality.
-2. **Quality is measured only on frozen human labels.** That means the 360-location dev pool once a person has labelled it, plus the full-repo pair checkouts from section 2 once their locations are labelled. Per-tool precision, recall and FPR come from the existing per-tool scorer.
-3. **Held-out set:** choose and label first, scan once, report whatever comes out. No rule or depth limit is tuned against it.
-4. **Compare, don't tune.** Report `aegis-taint` against the baseline with the paired bootstrap already in the scorer. Run the depth limit as a stated ablation (1, 2, 4, 6) and publish all of it. Do not pick the depth that gives the best number.
-5. **Never counted as failures of the tool:** unsupported languages, scans that failed or timed out, findings nobody has reviewed.
-6. **Pre-registered stop condition:** if precision on the labelled set is below Semgrep's own, or recall on cross-file flows does not beat the baseline by more than the bootstrap interval, the tracker is reported as not helpful and is not enabled by default.
+No precision, recall or false-positive rate is claimed: there are no human labels to compute them from.
+
+1. **Correctness tests use hand-written fixtures only.** Small synthetic repos, each with flows that must be
+   found and flows that must not (a sanitizer, an unresolved call, a cycle). They check the code does what
+   this design says. They are never reported as detection quality.
+2. **Dev fix-region rate.** `aegis-taint` is scored as its own row with the existing label-free check
+   (`scanner/evaluation/v2_baseline.py`), on the 28 sparse dev pairs and on the 14 full-checkout pairs from
+   step 0. Every `aegis-taint` hit is read by hand and the report says whether it names the advisory's
+   weakness. That is a description, not a label.
+3. **OWASP BenchmarkPython, tune half only** while building; must not get worse.
+4. **Volume.** Every `aegis-taint` result on the dev checkouts is listed in the report with its path (file:line
+   per hop) and read by hand. Results are described, not labelled.
+5. **Determinism.** Repeated runs on the same checkout must give identical output (asserted in a test).
+6. **Depth ablation.** Depth limits 1, 2, 4 and 6 are all run and published. The default stays 4 unless it is
+   clearly broken; the depth that gives the best number is not picked for that reason.
+7. **Held-out, once at the end.** The 75 held-out pairs on their existing checkouts, plus full checkouts of the
+   held-out Python and JavaScript/TypeScript pairs, scored once with `--split heldout` (logged automatically).
+   No rule, source list or depth limit is changed because of it.
+8. **Never counted as failures of the tool:** unsupported languages, scans that failed or timed out.
+9. **Pre-registered stop condition:** `aegis-taint` is reported as not helpful and is not enabled by default if
+   (a) it adds no dev fix-region hit, on sparse or full checkouts, beyond what the existing tools already hit,
+   or (b) the OWASP tune half gets worse. Either way the result is published.
 
 ## 7. Risks
 
 - **False positives from over-eager sources.** Mitigation: a short, reviewed source list, and unknown means stop.
 - **Time and memory on big repos.** Mitigation: per-file size cap, depth cap and a wall-clock budget. A scan that exceeds it is reported incomplete, never as clean.
-- **Self-authored labels.** The author of the scanner is also the labeller. The scorer already records that; the report keeps the disclosure.
+- **No ground truth.** Without human labels the evaluation can show where `aegis-taint` hits known fixes and how much it reports, not how often it is right. Reports say so and make no precision or recall claim.
 - **Scope creep into a full static analyser.** Mitigation: the four classes and two languages above, nothing else, until section 6 passes.
 
 ## 8. Phases and stop points
 
 | Phase | Output | Stop if |
 |---|---|---|
-| 0 | Full-repo fetch of about 8 pairs and a human yes/no on cross-file | under a third cross files |
+| 0 | Full checkouts of the 14 Python/JS dev pairs, existing tools re-run, the cross-file proxy (section 2) | fewer than 5 of 14 pairs are yes |
 | 1 | Index plus summaries for Python, with fixture tests | fixtures show the design cannot express the flows |
 | 2 | Python end-to-end, `aegis-taint` row, determinism test | not deterministic |
-| 3 | Evaluation on frozen labels (section 6) | stop condition in 6.6 |
+| 3 | Evaluation as in section 6 (dev, OWASP tune, volume, depth ablation) | stop condition 6.9 |
 | 4 | JavaScript/TypeScript, same checks | as phase 3 |
+| 5 | One held-out scoring (6.7) | (reported whatever it shows) |
 
 ## 9. Decisions (2026-12-03)
 
@@ -73,7 +108,15 @@ Settled:
 3. **Full-repo fetch** of about 8 pairs: accepted (read-only clones).
 
 Still open, and only the owner can settle it:
-4. **Who records the cross-file yes/no in step 0.** It must be a person, ideally not only the scanner's author. Step 0 does not start until this is named.
+4. ~~**Who records the cross-file yes/no in step 0.**~~ Superseded on 2026-12-06 by item 5: no person can label, so step 0 uses a mechanical proxy.
+
+Settled 2026-12-06 (owner):
+5. **No human labels.** The owner cannot label and AI-written labels are not ground truth. Step 0 uses the
+   mechanical proxy in section 2; evaluation is label-free (section 6). This replaces item 4 above and the
+   "frozen human labels" wording of the earlier draft.
+6. **Engine:** the hand-written, bounded tracker of section 4 on tree-sitter (already a dependency). Joern
+   (section 10) is not used: it needs a Java runtime and a heavy install, which does not fit run modes 2 and 3.
+7. **Sample:** the 14 dev pairs whose first listed file is Python or JavaScript/TypeScript, full checkouts.
 
 ## 10. Tool vetting (2026-12-03)
 

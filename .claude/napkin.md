@@ -25,9 +25,11 @@
    Do instead: measure with label-free fix-region rates (BASELINE.md) and OWASP BenchmarkPython (OWASP_PYTHON.md); never use AI labels as ground truth.
 4. **[2026-12-05] OWASP BenchmarkPython scan takes ~80 s; re-scoring needs no rescan.**
    Do instead: `python benchmarks/v2/tools/owasp_python.py --from-run benchmarks/v2/runs/owasp-python/<run>.json --split tune --out benchmarks/v2/OWASP_PYTHON.md`; judge rule changes on the tune half only, score `--split heldout` rarely (it is auto-logged), never edit CWE_FAMILY or the split because of a score.
-5. **[2026-12-05] `Plans/` (HANDOFF.md, REMAINING_ISSUES_AND_TESTING.md) is git-ignored and local only.**
+5. **[2026-12-06] `baseline.py --split heldout` writes BASELINE_HELDOUT.md by default (overwrites the first scoring); the old dev cache also holds non-dev pairs.**
+   Do instead: pass `--out-md`/`--out-json` to the scratchpad and save as a new file; when judging rules, take dev ids from MANIFEST.toml (`split == "dev"`), never "everything in the cache".
+6. **[2026-12-05] `Plans/` (HANDOFF.md, REMAINING_ISSUES_AND_TESTING.md) is git-ignored and local only.**
    Do instead: read Plans/HANDOFF.md for session context, but don't expect it in git or on other clones.
-6. **[2026-11-27] `scanner/server/dist` is not committed.**
+7. **[2026-11-27] `scanner/server/dist` is not committed.**
    Do instead: build the UI before running the server on a fresh clone.
 
 ## Shell & Command Reliability

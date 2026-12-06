@@ -1,0 +1,256 @@
+# AegisScan v2 baseline (static mode)
+
+Recorded 2026-12-06T03:15:32+00:00 on `benchmark-credibility` at commit `ee82d56ef9`. Mode: static-only, privacy=standard, no LLM. No detection rule was changed to produce these numbers.
+
+> **Run 7: one new rule, `aegis-js-taint-param-command-injection` (JS/TS).** In library and CLI code there is no request object, so the existing taint rules never see a source; this rule treats a function's own parameter as the source and fires only when it is built into `exec`/`execSync` imported from `child_process` or `shelljs`. Recorded with the rule uncommitted on top of `ee82d56`.
+>
+> **Result: no new detection.** Combined stays **6 of 28**. `combined_vuln` (without audit notes) goes from **3 to 4 of 28**: logkitty-v8v8 was already caught by an audit rule and is now also a vulnerability finding (both vulnerable `execSync` calls, gone in the fixed code). That is a better-grounded finding on a bug we already flagged, not a new bug found. node-dns-sync-wh69 is flagged at its real sink (`shell.exec(cmd)`, vulnerable line 34) but does not count: the line is outside the +/-3 window of the fix, and the finding stays in the fixed code because a taint rule cannot see the fix's allow-list check. The rule was not tuned toward it.
+>
+> **Volume: 9 results on all 64 dev checkouts**, each read by hand: logkitty (2, the advisory bug), node-dns-sync (1 per side, the advisory bug), framework-7fm6 `image.js:232` (1 per side; a parameter reaches `exec` through `self.cmd(...)`, plausible but not this pair's advisory), dvna and dvws-node (request value to shell, also caught by the request taint rule), nodegoat `Gruntfile.js` (a Grunt task argument; a developer build script, low value). An earlier draft that matched any `$X.exec(...)` gave 30 results, almost all `RegExp.prototype.exec`; that is why the sink is tied to the import.
+>
+> **OWASP BenchmarkPython tune half: unchanged** (rescanned; scorecard tables identical to the previous run). Expected: the rule is JavaScript only. No Python or Go version was written: no dev pair would exercise it.
+>
+> Other section 8 differences against run 6 are OSV's live database and Semgrep's known run-to-run variation (dvpwa, calibre-web, framework).
+
+## 1. What this baseline is, and is not
+
+- **Precision, recall and false-positive rate against human labels are NOT reported.** No label file is frozen: `benchmarks/v2/labels/` holds only the schema and guide, and the annotation database has 360 pooled locations with 0 reviews. The spec requires a person to decide every label, so nothing was labelled for this run (an AI-written label set was the weakness of the earlier held-out check).
+- What *is* measured: (a) raw output of every tool on all 64 pinned checkouts, (b) a label-free **fix-region detection rate** from the 28 advisory patches, (c) tool failures and timing.
+- A **fix-region hit** means a tool reported a security finding on, or within 3 lines of, a line the fix commit changed. It is a detection rate on 28 known, since-fixed bugs. It is not recall over all bugs, it does not check that the finding names the right weakness, and a fix may also change lines unrelated to the vulnerability.
+- Findings on code the fix did not touch are **unlabelled**, not false positives. Without labels they cannot be called either.
+
+## 2. How changed lines are mapped to findings
+
+1. For each file the manifest lists for a pair, the vulnerable and fixed versions are compared line by line (`difflib.SequenceMatcher`). Each differing block is a *hunk*. A hunk that differs only in whitespace is ignored.
+2. The vulnerable-side region of a hunk is the lines it replaces or deletes. A pure insertion has no vulnerable lines, so its region is the line before and the line after the insertion point.
+3. A tool's finding is a **region hit** when its line range overlaps a vulnerable-side region widened by 3 lines on each side (so a finding reported on a call a few lines above the changed line still counts). The *exact lines only* column uses no widening.
+4. **Line shifts.** Once earlier hunks add or remove lines, the fixed file's line numbers differ from the vulnerable file's, so fixed-side regions are not found by reusing vulnerable-side numbers. Each hunk carries its own fixed-side range from the same diff, and 'gone in fixed code' looks for a same-tool finding at that range (same widening). Moved code appears as a deletion plus an insertion, so a finding that merely followed moved code can read as 'gone'.
+5. Only security findings count (not `performance` or `dependencies`). `combined` uses the pipeline output after deduplication and correlation; a single tool uses that tool's raw findings.
+6. Known weaknesses: a hit near a changed line is not proof the finding is about the fixed bug; a fix that also refactors makes regions large (see the *share* column); and a correct finding more than the tolerance away from the changed line is missed.
+
+### Counting rules for cases that are not misses
+
+- **Unsupported language:** a pair whose listed files a tool cannot analyse (Bandit reads Python only; Semgrep is limited to the languages its packs and local rules cover) is `n/a` for that tool and left out of its denominator. It is not a false negative.
+- **Failed or incomplete scan:** if a tool timed out, was missing, or produced an unreadable report on either side of a pair, the pair is `incomplete` for that tool and left out. A failed source scan removes the pair from every row and is listed in section 6.
+- **Unreviewed findings:** a finding in code the fix did not touch is neither a false positive nor a true positive. It stays unlabelled until a person reviews it.
+
+## 3. Fix-region detection on the 28 vulnerability/fix pairs
+
+| Scope | Pairs scored | Not applicable | Tool incomplete | Region hit (+/-3 lines) | Hit rate (95% Wilson) | Hit, exact lines only | Hit and gone in fixed code |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| bandit | 5 | 23 | 0 | 1 | 20% (4%-62%) | 1 | 1 |
+| semgrep | 28 | 0 | 0 | 3 | 11% (4%-27%) | 3 | 2 |
+| gosec | 8 | 20 | 0 | 2 | 25% (7%-59%) | 1 | 1 |
+| gitleaks | 28 | 0 | 0 | 0 | 0% (0%-12%) | 0 | 0 |
+| combined | 28 | 0 | 0 | 6 | 21% (10%-40%) | 5 | 4 |
+| combined_vuln | 28 | 0 | 0 | 4 | 14% (6%-32%) | 4 | 2 |
+
+`Hit and gone in fixed code` counts pairs where the tool flagged the vulnerable lines and no same-tool finding remains at the matching fixed lines. That is the strongest label-free evidence that a finding was about the fixed bug. Gitleaks and OSV are not expected to find these bugs (secrets and known-CVE dependencies). `combined_vuln` is `combined` without audit notes (a dangerous API flagged by its presence, `scanner/static_analysis/audit.py`): the gap between the two rows is how many real bugs were caught only by audit rules.
+
+### By language
+
+Language of the pair's first listed file. Small groups: read the interval, not the rate.
+
+| Language | Pairs | combined hit | combined (95% Wilson) | combined_vuln hit | combined_vuln (95% Wilson) |
+|---|---:|---:|---:|---:|---:|
+| go | 8 | 2 | 25% (7%-59%) | 1 | 12% (2%-47%) |
+| java | 2 | 0 | 0% (0%-66%) | 0 | 0% (0%-66%) |
+| javascript | 5 | 1 | 20% (4%-62%) | 1 | 20% (4%-62%) |
+| php | 4 | 0 | 0% (0%-49%) | 0 | 0% (0%-49%) |
+| python | 5 | 1 | 20% (4%-62%) | 0 | 0% (0%-43%) |
+| typescript | 4 | 2 | 50% (15%-85%) | 2 | 50% (15%-85%) |
+
+### Per pair
+
+| Pair | Changed hunks | Share of listed-file lines inside a hunk | bandit | semgrep | gosec | gitleaks | combined | combined_vuln |
+|---|---:|---:|:--:|:--:|:--:|:--:|:--:|:--:|
+| elfinder-7q88 | 4 | 0% | n/a | - | n/a | - | - | - |
+| basic-ftp-5rq4 | 2 | 0% | n/a | hit | n/a | - | hit | hit |
+| nebula-mesh-7rx3 | 2 | 2% | n/a | - | - | - | - | - |
+| oras-g5v4 | 4 | 4% | n/a | - | hit, fixed | - | hit, fixed | - |
+| node-dns-sync-wh69 | 2 | 10% | n/a | - | n/a | - | - | - |
+| agentscope-c4cc | 1 | 0% | - | - | n/a | - | - | - |
+| rclone-2m8m | 2 | 0% | n/a | - | - | - | - | - |
+| dpanel-vh2x | 4 | 10% | n/a | - | - | - | - | - |
+| osm-static-maps-pxcf | 3 | 16% | n/a | - | n/a | - | - | - |
+| goutil-fx2v | 3 | 2% | n/a | - | hit | - | hit | hit |
+| oras-go-jxpm | 3 | 0% | n/a | - | - | - | - | - |
+| suricata-update-7c4h | 4 | 1% | hit, fixed | - | n/a | - | hit, fixed | - |
+| skipper-f2rj | 7 | 1% | n/a | - | - | - | - | - |
+| kestra-34pm | 1 | 3% | n/a | - | n/a | - | - | - |
+| openclaw-f6pf | 4 | 3% | n/a | - | n/a | - | - | - |
+| logkitty-v8v8 | 4 | 9% | n/a | hit, fixed | n/a | - | hit, fixed | hit, fixed |
+| piccolo-admin-pmww | 3 | 1% | - | - | n/a | - | - | - |
+| calibre-web-h65g | 2 | 0% | - | - | n/a | - | - | - |
+| xwiki-commons-pv7v | 3 | 1% | n/a | - | n/a | - | - | - |
+| vertx-web-vjw7 | 4 | 1% | n/a | - | n/a | - | - | - |
+| html2pdf-js-w8x4 | 2 | 19% | n/a | hit, fixed | n/a | - | hit, fixed | hit, fixed |
+| powerline-gitstatus-w67g | 2 | 1% | - | - | n/a | - | - | - |
+| cyberchef-h4hv | 14 | 16% | n/a | - | n/a | - | - | - |
+| laravel-mediable-xv8g | 1 | 7% | n/a | - | n/a | - | - | - |
+| framework-7fm6 | 4 | 0% | n/a | - | n/a | - | - | - |
+| yeswiki-wphc | 8 | 1% | n/a | - | n/a | - | - | - |
+| codeigniter4-2gr4 | 1 | 0% | n/a | - | n/a | - | - | - |
+| gogs-r7j8 | 3 | 1% | n/a | - | - | - | - | - |
+
+A high share means the fix rewrote much of the listed files, so a hit there is weaker evidence.
+
+## 4. Findings per tool (all 64 checkouts)
+
+| Tool | Findings | Critical | High | Medium | Low | Info |
+|---|---:|---:|---:|---:|---:|---:|
+| bandit | 396 | 0 | 46 | 128 | 222 | 0 |
+| semgrep | 975 | 0 | 229 | 727 | 8 | 11 |
+| gosec | 125 | 0 | 10 | 115 | 0 | 0 |
+| gitleaks | 3689 | 4 | 3427 | 258 | 0 | 0 |
+| osv | 4278 | 297 | 1702 | 1993 | 286 | 0 |
+| aegis-opt | 428 | 0 | 0 | 44 | 384 | 0 |
+| combined | 6145 | 116 | 4050 | 1337 | 635 | 7 |
+
+`combined` is the pipeline output after deduplication and correlation; it is not the sum of the rows above it.
+
+### Where each tool's findings come from
+
+Totals can be dominated by one file. These are the three largest single-file contributions per tool. They are observations about concentration, not verdicts: nothing here is labelled a false positive.
+
+| Tool | Largest contributors (source: file, findings, share of the tool's total) |
+|---|---|
+| bandit | piccolo-admin-pmww-vuln: `piccolo_admin/translations/data.py` (13, 3%); piccolo-admin-pmww-fix: `piccolo_admin/translations/data.py` (13, 3%); pygoat: `dockerized_labs/sec_misconfig/app.py` (12, 3%) |
+| semgrep | dvws-node: `src/controllers/users.js` (18, 2%); pygoat: `dockerized_labs/auth_failure_lab/app.py` (17, 2%); vulnerable-flask-app: `app/app.py` (15, 2%) |
+| gosec | goutil-fx2v-vuln: `fsutil/operate.go` (11, 9%); goutil-fx2v-fix: `fsutil/operate.go` (11, 9%); rclone-2m8m-vuln: `backend/sftp/sftp.go` (8, 6%) |
+| gitleaks | openclaw-f6pf-vuln: `.secrets.baseline` (1648, 45%); openclaw-f6pf-fix: `.secrets.baseline` (1648, 45%); oras-go-jxpm-vuln: `registry/remote/credentials/internal/config/config_test.go` (25, 1%) |
+| osv | pygoat: `requirements.txt` (377, 9%); nodegoat: `package-lock.json` (359, 8%); cyberchef-h4hv-vuln: `package-lock.json` (251, 6%) |
+| aegis-opt | framework-7fm6-vuln: `internal.js` (12, 3%); framework-7fm6-fix: `internal.js` (12, 3%); cyberchef-h4hv-vuln: `src/core/operations/JSONBeautify.mjs` (10, 2%) |
+
+## 5. Per source
+
+| Source | Role | Code files | Code lines | Status | Seconds | bandit | semgrep | gosec | gitleaks | osv | aegis-opt | combined |
+|---|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| dvna | app | 14 | 771 | ok | 12.9 | 0 | 25 | 0 | 0 | 0 | 0 | 11 |
+| nodegoat | app | 50 | 3814 | ok | 13.8 | 0 | 54 | 0 | 4 | 359 | 0 | 124 |
+| pygoat | app | 118 | 8759 | ok | 35.1 | 130 | 186 | 0 | 22 | 1046 | 3 | 323 |
+| dvpwa | app | 25 | 10685 | ok | 58.4 | 2 | 16 | 0 | 0 | 0 | 0 | 13 |
+| dsvw | app | 6 | 1263 | ok | 12.3 | 20 | 10 | 0 | 1 | 0 | 1 | 29 |
+| dvws-node | app | 73 | 6141 | ok | 17.6 | 0 | 54 | 0 | 63 | 111 | 0 | 140 |
+| vulpy | app | 63 | 2405 | ok | 11.8 | 51 | 22 | 0 | 1 | 0 | 6 | 71 |
+| vulnerable-flask-app | app | 4 | 647 | ok | 37.1 | 18 | 25 | 0 | 2 | 128 | 0 | 53 |
+| elfinder-7q88-vuln | vulnerable | 34 | 30660 | ok | 21.6 | 0 | 1 | 0 | 0 | 0 | 2 | 3 |
+| elfinder-7q88-fix | fixed | 34 | 30672 | ok | 21.0 | 0 | 1 | 0 | 0 | 0 | 2 | 3 |
+| basic-ftp-5rq4-vuln | vulnerable | 15 | 2516 | ok | 12.8 | 0 | 2 | 0 | 1 | 42 | 0 | 14 |
+| basic-ftp-5rq4-fix | fixed | 15 | 2522 | ok | 12.5 | 0 | 2 | 0 | 1 | 42 | 0 | 14 |
+| nebula-mesh-7rx3-vuln | vulnerable | 74 | 13692 | ok | 15.6 | 0 | 0 | 0 | 3 | 43 | 0 | 9 |
+| nebula-mesh-7rx3-fix | fixed | 74 | 13738 | ok | 12.2 | 0 | 0 | 0 | 3 | 43 | 0 | 9 |
+| oras-g5v4-vuln | vulnerable | 19 | 2031 | ok | 13.1 | 0 | 1 | 13 | 0 | 183 | 0 | 31 |
+| oras-g5v4-fix | fixed | 19 | 2068 | ok | 12.2 | 0 | 1 | 14 | 0 | 183 | 0 | 32 |
+| node-dns-sync-wh69-vuln | vulnerable | 2 | 44 | ok | 11.0 | 0 | 1 | 0 | 0 | 0 | 0 | 1 |
+| node-dns-sync-wh69-fix | fixed | 2 | 62 | ok | 10.4 | 0 | 1 | 0 | 0 | 0 | 0 | 1 |
+| agentscope-c4cc-vuln | vulnerable | 41 | 17698 | ok | 25.2 | 14 | 45 | 0 | 0 | 0 | 6 | 58 |
+| agentscope-c4cc-fix | fixed | 41 | 17703 | ok | 24.8 | 14 | 44 | 0 | 0 | 0 | 6 | 57 |
+| rclone-2m8m-vuln | vulnerable | 11 | 4206 | ok | 13.0 | 0 | 2 | 9 | 31 | 19 | 0 | 50 |
+| rclone-2m8m-fix | fixed | 11 | 4239 | ok | 12.2 | 0 | 2 | 9 | 31 | 19 | 0 | 50 |
+| dpanel-vh2x-vuln | vulnerable | 14 | 4039 | ok | 18.5 | 0 | 0 | 5 | 0 | 75 | 0 | 20 |
+| dpanel-vh2x-fix | fixed | 14 | 4048 | ok | 13.4 | 0 | 0 | 5 | 0 | 75 | 0 | 20 |
+| osm-static-maps-pxcf-vuln | vulnerable | 4 | 527 | ok | 11.3 | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
+| osm-static-maps-pxcf-fix | fixed | 4 | 546 | ok | 10.3 | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
+| goutil-fx2v-vuln | vulnerable | 19 | 2124 | ok | 10.6 | 0 | 1 | 17 | 0 | 26 | 0 | 20 |
+| goutil-fx2v-fix | fixed | 19 | 2132 | ok | 10.4 | 0 | 1 | 17 | 0 | 26 | 0 | 20 |
+| oras-go-jxpm-vuln | vulnerable | 78 | 39827 | ok | 12.4 | 0 | 1 | 6 | 102 | 0 | 0 | 109 |
+| oras-go-jxpm-fix | fixed | 78 | 39908 | ok | 14.3 | 0 | 1 | 6 | 102 | 0 | 0 | 109 |
+| suricata-update-7c4h-vuln | vulnerable | 27 | 5886 | ok | 13.5 | 28 | 6 | 0 | 0 | 0 | 0 | 27 |
+| suricata-update-7c4h-fix | fixed | 27 | 5886 | ok | 11.1 | 24 | 6 | 0 | 0 | 0 | 0 | 23 |
+| skipper-f2rj-vuln | vulnerable | 39 | 13635 | ok | 13.6 | 0 | 4 | 4 | 0 | 109 | 0 | 23 |
+| skipper-f2rj-fix | fixed | 39 | 13614 | ok | 12.7 | 0 | 4 | 4 | 0 | 109 | 0 | 23 |
+| kestra-34pm-vuln | vulnerable | 46 | 3030 | ok | 13.3 | 0 | 5 | 0 | 3 | 220 | 0 | 52 |
+| kestra-34pm-fix | fixed | 46 | 3030 | ok | 13.5 | 0 | 5 | 0 | 3 | 220 | 0 | 52 |
+| openclaw-f6pf-vuln | vulnerable | 95 | 11002 | ok | 20.4 | 0 | 14 | 0 | 1649 | 0 | 0 | 1660 |
+| openclaw-f6pf-fix | fixed | 95 | 11047 | ok | 17.3 | 0 | 14 | 0 | 1649 | 0 | 0 | 1660 |
+| logkitty-v8v8-vuln | vulnerable | 10 | 813 | ok | 9.5 | 0 | 5 | 0 | 0 | 96 | 0 | 42 |
+| logkitty-v8v8-fix | fixed | 10 | 816 | ok | 8.9 | 0 | 1 | 0 | 0 | 96 | 0 | 40 |
+| piccolo-admin-pmww-vuln | vulnerable | 12 | 3780 | ok | 10.0 | 24 | 0 | 0 | 2 | 0 | 0 | 26 |
+| piccolo-admin-pmww-fix | fixed | 12 | 3787 | ok | 9.7 | 24 | 0 | 0 | 2 | 0 | 0 | 26 |
+| calibre-web-h65g-vuln | vulnerable | 239 | 149559 | ok | 95.9 | 21 | 127 | 0 | 4 | 2 | 31 | 175 |
+| calibre-web-h65g-fix | fixed | 239 | 149559 | ok | 85.2 | 22 | 126 | 0 | 4 | 2 | 31 | 175 |
+| xwiki-commons-pv7v-vuln | vulnerable | 32 | 5410 | ok | 13.2 | 0 | 9 | 0 | 0 | 1 | 0 | 10 |
+| xwiki-commons-pv7v-fix | fixed | 32 | 5421 | ok | 11.1 | 0 | 9 | 0 | 0 | 1 | 0 | 10 |
+| vertx-web-vjw7-vuln | vulnerable | 65 | 8549 | ok | 9.6 | 0 | 3 | 0 | 0 | 0 | 0 | 2 |
+| vertx-web-vjw7-fix | fixed | 65 | 8552 | ok | 10.1 | 0 | 3 | 0 | 0 | 0 | 0 | 2 |
+| html2pdf-js-w8x4-vuln | vulnerable | 9 | 1195 | ok | 10.5 | 0 | 2 | 0 | 0 | 129 | 0 | 33 |
+| html2pdf-js-w8x4-fix | fixed | 9 | 1192 | ok | 10.0 | 0 | 1 | 0 | 0 | 129 | 0 | 32 |
+| powerline-gitstatus-w67g-vuln | vulnerable | 3 | 221 | ok | 9.2 | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
+| powerline-gitstatus-w67g-fix | fixed | 3 | 221 | ok | 10.1 | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
+| cyberchef-h4hv-vuln | vulnerable | 488 | 58143 | ok | 19.5 | 0 | 26 | 0 | 3 | 251 | 144 | 226 |
+| cyberchef-h4hv-fix | fixed | 488 | 58143 | ok | 18.2 | 0 | 26 | 0 | 3 | 251 | 144 | 226 |
+| laravel-mediable-xv8g-vuln | vulnerable | 12 | 4320 | ok | 8.8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| laravel-mediable-xv8g-fix | fixed | 12 | 4323 | ok | 9.2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| framework-7fm6-vuln | vulnerable | 19 | 54289 | ok | 67.1 | 0 | 29 | 0 | 0 | 0 | 26 | 50 |
+| framework-7fm6-fix | fixed | 19 | 54293 | ok | 59.7 | 0 | 31 | 0 | 0 | 0 | 26 | 52 |
+| yeswiki-wphc-vuln | vulnerable | 12 | 5304 | ok | 10.5 | 0 | 4 | 0 | 0 | 67 | 0 | 28 |
+| yeswiki-wphc-fix | fixed | 12 | 5305 | ok | 12.7 | 0 | 4 | 0 | 0 | 67 | 0 | 28 |
+| codeigniter4-2gr4-vuln | vulnerable | 31 | 11423 | ok | 13.5 | 0 | 2 | 0 | 0 | 0 | 0 | 1 |
+| codeigniter4-2gr4-fix | fixed | 31 | 11430 | ok | 13.5 | 0 | 2 | 0 | 0 | 0 | 0 | 1 |
+| gogs-r7j8-vuln | vulnerable | 20 | 6973 | ok | 23.8 | 0 | 2 | 8 | 0 | 54 | 0 | 19 |
+| gogs-r7j8-fix | fixed | 20 | 6982 | ok | 12.3 | 0 | 2 | 8 | 0 | 54 | 0 | 19 |
+
+## 6. Failed, partial and skipped
+
+None. Every tool ran to completion on every source and every pair was analysed.
+
+
+## 7. Environment and reproduction
+
+| | |
+|---|---|
+| OS | Windows-11-10.0.26300-SP0 (AMD64) |
+| python | 3.12.6 |
+| semgrep | 1.187.0 |
+| bandit | bandit 1.9.4 |
+| gosec | Version: 2.30.0 |
+| gitleaks | 8.30.1 |
+| osv-scanner | osv-scanner version: 2.7.1 |
+| aegisscan | ee82d56 |
+| Manifest sha256 | `12250ccd6c66e820dd4060c8c411373c3f89f88b9615e52cc8f4336c19b75366` |
+| local rules `csharp_security.yml` | `d21f8d0a704d2d28...` |
+| local rules `go_security.yml` | `053df0381a24e934...` |
+| local rules `java_security.yml` | `71db5cc17c6e83a8...` |
+| local rules `js_security.yml` | `7e6ab5c7534d344e...` |
+| local rules `php_security.yml` | `e8869773c135b651...` |
+| local rules `python_security.yml` | `ad3ca3e7b77b3e53...` |
+| Semgrep pack `p/python` | `de5bc79d074c3b41...` (502198 bytes) |
+| Semgrep pack `p/javascript` | `745b13761f38588a...` (221296 bytes) |
+| Semgrep pack `p/owasp-top-ten` | `983513761ad687c4...` (1499313 bytes) |
+| Semgrep pack `p/security-audit` | `6d2f9a77b0372395...` (492566 bytes) |
+| Semgrep pack `p/nodejsscan` | `2b224f745f11f624...` (228759 bytes) |
+| Uncommitted changes at run time | 2 path(s), listed in results.json |
+
+To repeat: fetch the sources (`python benchmarks/v2/tools/fetch.py`), copy or fetch them to a folder **outside** any git repository that ignores it, then `python benchmarks/v2/tools/baseline.py --cache <that folder>`. Compare with an earlier run using `--compare-run <earlier run folder>`.
+
+## 8. Reproducibility
+
+Compared with an earlier run of the same sources: 50 of 64 sources produced exactly the same findings (same tool, file, line range and issue).
+
+- dvna: 1 only in this run, 0 only in the earlier run ({'semgrep': 1})
+- nodegoat: 17 only in this run, 0 only in the earlier run ({'semgrep': 1, 'osv': 16})
+- pygoat: 27 only in this run, 0 only in the earlier run ({'osv': 27})
+- dvpwa: 14 only in this run, 0 only in the earlier run ({'semgrep': 14})
+- dvws-node: 4 only in this run, 0 only in the earlier run ({'semgrep': 1, 'osv': 3})
+- basic-ftp-5rq4-vuln: 2 only in this run, 0 only in the earlier run ({'osv': 2})
+- basic-ftp-5rq4-fix: 2 only in this run, 0 only in the earlier run ({'osv': 2})
+- node-dns-sync-wh69-vuln: 1 only in this run, 0 only in the earlier run ({'semgrep': 1})
+- node-dns-sync-wh69-fix: 1 only in this run, 0 only in the earlier run ({'semgrep': 1})
+- logkitty-v8v8-vuln: 2 only in this run, 0 only in the earlier run ({'semgrep': 2})
+- calibre-web-h65g-vuln: 13 only in this run, 2 only in the earlier run ({'semgrep': 15})
+- calibre-web-h65g-fix: 14 only in this run, 0 only in the earlier run ({'semgrep': 14})
+- framework-7fm6-vuln: 8 only in this run, 0 only in the earlier run ({'semgrep': 8})
+- framework-7fm6-fix: 3 only in this run, 0 only in the earlier run ({'semgrep': 3})
+
+## 9. Limitations
+
+- No human labels, so no precision, recall or false-positive rate. The fix-region rate above is a different quantity and must not be quoted as either.
+- Pair checkouts are sparse: only the directories of each advisory's listed files were fetched. Cross-file flows that leave those directories cannot be seen, so these pairs under-test cross-file analysis.
+- 28 pairs is a small sample: the Wilson interval on a hit rate is wide, and the advisories skew to the languages that have GitHub advisories with a clean fix commit.
+- Region hits count any security finding near a changed line. They do not check the CWE, and a nearby but unrelated finding would count.
+- Semgrep is not deterministic. Three consecutive Semgrep runs on the same folder (calibre-web-h65g-vuln, rules and versions unchanged) returned 85, 89 and 93 findings, with individual findings appearing and disappearing between runs. Differences between two baseline runs in section 8 other than OSV are of this kind. Treat small Semgrep differences (a few findings in a file) as noise, and repeat a run several times before claiming that a rule change moved a number.
+- Section 8 shows OSV differing between run 1 and run 2 because run 1 scanned inside a gitignored folder (OSV skipped every manifest). Run 1 is kept only as evidence of that and is not the baseline.
+- Semgrep registry packs are downloaded at scan time and OSV is queried live. Both drift; the pack hashes above show whether a rerun used the same rules.
+- The 8 application sources (dvna, nodegoat, pygoat, ...) deliberately contain many bugs but have no labels yet, so only finding counts are given for them.
+- Scores in `ScanResult` are not part of this baseline.

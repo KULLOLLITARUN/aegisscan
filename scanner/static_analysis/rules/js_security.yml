@@ -307,3 +307,117 @@ rules:
           - pattern-not: '$FS.sendFile($X, {root: ...}, ...)'
           - pattern-not: '$FS.download($X, {root: ...}, ...)'
           - pattern-not: '$FS.download($X, $NAME, {root: ...}, ...)'
+
+  # ---------------------------------------------------------------------------------------------
+  # Library/CLI taint: in a package or command-line tool there is no request object; the caller's
+  # argument is the untrusted input (logkitty GHSA-v8v8-6859-qxm4, node-dns-sync GHSA-wh69-wc6q-7888).
+  # Source: any function's own parameter (Semgrep cannot tell reliably what a CommonJS module
+  # exports). Sink: exec/execSync only when they come from child_process or shelljs, so
+  # RegExp.prototype.exec and local functions named exec never match. A wrapper that runs exactly
+  # the command it was given is left alone: choosing the command is its caller's job.
+  # ---------------------------------------------------------------------------------------------
+  - id: aegis-js-taint-param-command-injection
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "A function argument is built into a shell command string; a caller that passes untrusted text can run its own commands. Use execFile or spawn with an argument array"
+    metadata: {aegis_category: injection, aegis_confidence: "0.65", cwe: "CWE-78"}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: function $F(..., $P, ...) { ... }
+              - pattern-inside: 'function (..., $P, ...) { ... }'
+              - pattern-inside: '(..., $P, ...) => { ... }'
+              - pattern-inside: '(..., $P, ...) => $BODY'
+              - pattern-inside: '$M(..., $P, ...) { ... }'
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: parseInt(...)
+          - pattern: parseFloat(...)
+          - pattern: Number(...)
+          - pattern: shellEscape(...)
+          - pattern: shellescape(...)
+          - pattern: $Q.quote(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              # exec/execSync imported by name from child_process
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import { ..., $FN, ... } from '$MOD';
+                          ...
+                      - pattern-inside: |
+                          const { ..., $FN, ... } = require('$MOD');
+                          ...
+                      - pattern-inside: |
+                          var { ..., $FN, ... } = require('$MOD');
+                          ...
+                  - pattern: $FN($X, ...)
+                  - metavariable-regex: {metavariable: $MOD, regex: '^(node:)?child_process$'}
+                  - metavariable-regex: {metavariable: $FN, regex: '^(exec|execSync)$'}
+              # const exec = require('child_process').exec
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $FN = require('$MOD').$E;
+                          ...
+                      - pattern-inside: |
+                          var $FN = require('$MOD').$E;
+                          ...
+                      - pattern-inside: |
+                          const $FN = require('$MOD').$E;
+                          ...
+                      - pattern-inside: |
+                          let $FN = require('$MOD').$E;
+                          ...
+                  - pattern: $FN($X, ...)
+                  - metavariable-regex: {metavariable: $MOD, regex: '^((node:)?child_process|shelljs)$'}
+                  - metavariable-regex: {metavariable: $E, regex: '^(exec|execSync)$'}
+              # const cp = require('child_process'); const exec = cp.exec
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          const $CP = require('$MOD');
+                          ...
+                          const $FN = $CP.$E;
+                          ...
+                      - pattern-inside: |
+                          var $CP = require('$MOD');
+                          ...
+                          var $FN = $CP.$E;
+                          ...
+                  - pattern: $FN($X, ...)
+                  - metavariable-regex: {metavariable: $MOD, regex: '^((node:)?child_process|shelljs)$'}
+                  - metavariable-regex: {metavariable: $E, regex: '^(exec|execSync)$'}
+              # called on the child_process or shelljs module object (not RegExp.exec)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          import * as $CP from '$MOD';
+                          ...
+                      - pattern-inside: |
+                          import $CP from '$MOD';
+                          ...
+                      - pattern-inside: |
+                          $CP = require('$MOD');
+                          ...
+                      - pattern-inside: |
+                          var $CP = require('$MOD');
+                          ...
+                      - pattern-inside: |
+                          const $CP = require('$MOD');
+                          ...
+                      - pattern-inside: |
+                          let $CP = require('$MOD');
+                          ...
+                  - pattern: $CP.$FN($X, ...)
+                  - metavariable-regex: {metavariable: $MOD, regex: '^((node:)?child_process|shelljs)$'}
+                  - metavariable-regex: {metavariable: $FN, regex: '^(exec|execSync)$'}
+          # a wrapper that runs exactly the command it was given leaves the choice to its caller
+          - pattern-not-inside: function $W(..., $X, ...) { ... }
+          - pattern-not-inside: 'function (..., $X, ...) { ... }'
+          - pattern-not-inside: '(..., $X, ...) => { ... }'
+          - pattern-not-inside: '$WM(..., $X, ...) { ... }'
+          - focus-metavariable: $X

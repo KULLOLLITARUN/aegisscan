@@ -82,6 +82,17 @@ def test_repeated_runs_give_identical_output(tmp_path):
     assert runs[0] == runs[1] == runs[2] and len(runs[0]) == 1
 
 
+def test_every_entry_module_imports_on_its_own():
+    # the benchmark imported scanner.taint.runner first and hit a circular import (static_analysis -> runner -> taint)
+    import subprocess
+    import sys
+
+    for module in ("scanner.taint.runner", "scanner.static_analysis.runner", "scanner.evaluation.v2_baseline"):
+        proc = subprocess.run([sys.executable, "-c", f"import {module}"], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", cwd=Path(__file__).resolve().parents[1], timeout=120)
+        assert proc.returncode == 0, (module, proc.stderr[-500:])
+
+
 def test_benchmark_marks_an_opt_in_tool_that_did_not_run_as_off(tmp_path):
     cache = tmp_path
     for side in ("p-vuln", "p-fix"):

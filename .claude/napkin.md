@@ -17,6 +17,8 @@
    Do instead: read a tool's code, hooks and install scripts before adding it, and report the findings.
 
 ## Execution & Validation
+0. **[2026-12-06] Cross-file taint phase 3 is in progress (plan: docs/CROSS_FILE_TAINT_DESIGN.md s. 6; step 0 in benchmarks/v2/CROSSFILE_STEP0.md; run 8 in BASELINE_RUN8.md).**
+   Do instead: resume in this order, each alone: (1) `AEGISSCAN_SEMGREP_TIMEOUT_S=1200 python benchmarks/v2/tools/baseline.py --cross-file-taint --cache D:/v2f --only <the 28 Python/JS/TS dev ids> --run-dir benchmarks/v2/runs/full2 --resume --compare-run benchmarks/v2/runs/full1 --out-json <scratch> --out-md <scratch>`; (2) OWASP tune with the tracker on (`AEGISSCAN_CROSS_FILE_TAINT=1 python benchmarks/v2/tools/owasp_python.py --scan --split tune`), compare with the last tune scorecard; (3) `python -m scanner.evaluation.taint_ablation --cache sparse=<dev cache> --cache full=D:/v2f --out <scratch>` (script uncommitted and untested); (4) write CROSSFILE_PHASE3.md with the verdict against stop condition 6.9. Full checkouts of the 14 pairs live in `D:\v2f`. Turning the tracker on by default is the owner's decision, not automatic.
 1. **[2026-11-27] Python changes need a server restart; UI files are read from disk per request.**
    Do instead: restart the server after Python edits before testing.
 2. **[2026-12-05] The full Python suite is slow (1402 tests collected on benchmark-credibility; Semgrep tests can stall).**

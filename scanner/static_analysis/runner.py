@@ -24,6 +24,7 @@ from scanner.models.finding import Finding
 from scanner.static_analysis import status
 from scanner.static_analysis.bandit_runner import run_bandit
 from scanner.static_analysis.gitleaks_runner import run_gitleaks
+from scanner.static_analysis.gosec_runner import run_gosec
 from scanner.static_analysis.optimization_runner import run_optimizer
 from scanner.static_analysis.osv_runner import run_osv
 from scanner.static_analysis.scope import within
@@ -141,7 +142,15 @@ def _run_all_tools(
         ("Bandit", "bandit", lambda: run_bandit(target, config.exclude_dirs, files)),
         ("Semgrep", "semgrep", lambda: run_semgrep(target, files, config.exclude_dirs)),
         ("Gitleaks", "gitleaks", lambda: run_gitleaks(target, files, config.exclude_dirs)),
+        # Go code only; returns at once when there is none.
+        ("gosec", "gosec", lambda: run_gosec(target, files, config.exclude_dirs)),
     ]
+    # Cross-file taint tracker: opt-in (AEGISSCAN_CROSS_FILE_TAINT=1) until its evaluation says otherwise.
+    # Imported here: scanner.taint.runner uses this package's status module, so a top-level import would loop.
+    from scanner.taint import runner as taint  # noqa: PLC0415
+
+    if taint.enabled():
+        jobs.append(("Cross-file taint", "aegis-taint", lambda: taint.run_aegis_taint(target, files, config.exclude_dirs)))
     # OSV-Scanner sends package names and versions to api.osv.dev, so --privacy strict switches it off.
     if privacy == "strict":
         log.info("OSV-Scanner skipped: --privacy strict forbids sending package names to api.osv.dev")

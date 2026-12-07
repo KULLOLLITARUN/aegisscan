@@ -47,9 +47,11 @@ _SOURCE_PRIORITY: dict[str, int] = {
     "llm":      0,   # highest — LLM provides nuanced reasoning
     "bandit":   1,
     "semgrep":  2,
-    "gitleaks": 3,
-    "aegis-opt": 4,
-    "osv":      5,
+    "gosec":    3,
+    "aegis-taint": 4,   # cross-file path; on the same spot a single-file rule wins
+    "gitleaks": 5,
+    "aegis-opt": 6,
+    "osv":      7,
 }
 
 
@@ -121,6 +123,14 @@ def _can_join(finding: Finding, cluster: list[Finding]) -> bool:
     return all(m.rule_source != finding.rule_source or _same_issue(m, finding) for m in cluster)
 
 
+def _keep_flow(best: Finding, cluster: list[Finding]) -> Finding:
+    """A traced input path (aegis-taint) is not lost when another tool's finding of the same kind is kept."""
+    if best.flow:
+        return best
+    traced = next((m.flow for m in cluster if m.flow and m.category == best.category), None)
+    return best.model_copy(update={"flow": list(traced)}) if traced else best
+
+
 def _pick_best(cluster: list[Finding]) -> Finding:
     """Highest confidence wins, then source priority; but a static tool's location beats an LLM's.
 
@@ -128,7 +138,8 @@ def _pick_best(cluster: list[Finding]) -> Finding:
     a static finding is within STATIC_LOCATION_MARGIN of the best LLM finding we keep the static
     one: its file:line is exact, the LLM's may be a few lines off.
     """
-    ranked = sorted(cluster, key=lambda f: (-f.confidence, _source_priority(f)))
+    # A finding that claims a vulnerability beats an audit note on the same spot, whatever the confidence.
+    ranked = sorted(cluster, key=lambda f: (f.audit, -f.confidence, _source_priority(f)))
     best = ranked[0]
     if best.rule_source == "llm":
         for f in ranked[1:]:
@@ -188,9 +199,11 @@ def _collapse_same_spot(findings: list[Finding]) -> list[Finding]:
             groups.append(g)
             index.setdefault(key, []).append(g)
 
-    def rank(f: Finding) -> tuple[int, float, bool]:
-        # A specific category beats the catch-all when severity and confidence tie.
-        return (_SEVERITY_RANK.get(f.severity.value, 0), f.confidence, f.category != "best_practices")
+    def rank(f: Finding) -> tuple[bool, int, float, bool]:
+        # A finding that claims a vulnerability beats an audit note on the same lines, even a more severe
+        # one (audit notes keep the tool's severity); then severity, confidence, and a specific category
+        # over the catch-all.
+        return (not f.audit, _SEVERITY_RANK.get(f.severity.value, 0), f.confidence, f.category != "best_practices")
 
     return [max(g, key=rank) if len(g) > 1 else g[0] for g in groups]
 
@@ -281,10 +294,11 @@ def deduplicate(findings: list[Finding]) -> tuple[list[Finding], int]:
         if others:
             best = best.model_copy(update={"corroborated_by": sorted({*best.corroborated_by, *others})})
         # A tool that names a weakness id must not lose it because another tool's finding was kept.
-        merged_cwe = parse_cwe(*(m.cwe for m in [best, *cluster]))
+        # An audit note's weakness id is not carried onto a finding that claims a vulnerability.
+        merged_cwe = parse_cwe(*(m.cwe for m in [best, *cluster] if best.audit or not m.audit))
         if merged_cwe != best.cwe:
             best = best.model_copy(update={"cwe": merged_cwe})
-        kept.append(best)
+        kept.append(_keep_flow(best, cluster))
 
     n_suppressed = total - len(kept)
     if n_suppressed:

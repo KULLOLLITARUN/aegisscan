@@ -36,7 +36,7 @@ export default function RailNav() {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={it.icon} /></svg>
           {it.label}
           {it.badge && urgent > 0 && (
-            <span className="ag-badge" title={`${urgent} critical or high findings`}>
+            <span className="ag-badge" title={`${urgent} critical or high findings, of all findings listed in this tab`}>
               {urgent}
               <span className="visually-hidden"> critical or high findings</span>
             </span>

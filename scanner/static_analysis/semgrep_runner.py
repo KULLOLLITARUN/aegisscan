@@ -25,6 +25,7 @@ from pathlib import Path
 from scanner.models.cwe import parse_cwe
 from scanner.models.finding import Finding, Severity
 from scanner.static_analysis import status
+from scanner.static_analysis.audit import as_audit, is_semgrep_audit
 from scanner.static_analysis.scope import batches
 
 log = logging.getLogger(__name__)
@@ -116,6 +117,21 @@ def _infer_category(rule_id: str, metadata: object = None) -> str:
     return "best_practices"
 
 
+def _rule_timeout_args() -> list[str]:
+    """``--timeout N`` when AEGISSCAN_SEMGREP_RULE_TIMEOUT_S is set: seconds one rule may spend on one file.
+
+    Unset (the default), Semgrep keeps its own limit (5 s), after which it drops that rule's results for
+    the file (and the whole file after a few such timeouts). Large source files can exceed it; a higher
+    value trades scan time for those findings. 0 means no limit, as in Semgrep.
+    """
+    raw = os.environ.get("AEGISSCAN_SEMGREP_RULE_TIMEOUT_S", "").strip()
+    try:
+        seconds = int(raw)
+    except ValueError:
+        return []
+    return ["--timeout", str(seconds)] if seconds >= 0 else []
+
+
 def _semgrep_timeout() -> int:
     """Seconds Semgrep may run. Shorter in hosted mode so a slow Semgrep cannot use up the whole scan limit."""
     try:
@@ -188,6 +204,7 @@ def run_semgrep(
         # Pinning the root to the scanned folder keeps it there and also avoids creating any files.
         *(["--project-root", str(target)] if Path(target).is_dir() else []),
         "--metrics=off",
+        *_rule_timeout_args(),
         *(arg for d in sorted(exclude_dirs) for arg in ("--exclude", d)),
     ]
 
@@ -201,6 +218,77 @@ def run_semgrep(
             findings.extend(_run_semgrep_once([*base, *batch]))
     log.info("Semgrep: %d findings in %s", len(findings), target)
     return findings
+
+
+def _error_type(err: dict) -> str:
+    """Semgrep's error type in lower case; it is a string, or a list whose first item is the name."""
+    kind = err.get("type")
+    if isinstance(kind, list):
+        kind = kind[0] if kind else ""
+    return str(kind or "").lower()
+
+
+def _relative(path: str, root: Path | None) -> str:
+    """*path* relative to the scanned folder (posix), or its bare name: never a local folder name."""
+    p = Path(path)
+    if root is not None:
+        try:
+            return (p if p.is_absolute() else root / p).resolve().relative_to(root.resolve()).as_posix()
+        except (OSError, ValueError):
+            pass
+    return p.name
+
+
+# Error types (lower case, spaces and underscores removed) after which Semgrep has dropped some or all of
+# a file's results: a rule or the data-flow analysis ran out of time, memory or stack, a rule matched too
+# often and was cut off, or the engine failed on the file. Parse errors are not here: Semgrep still scans
+# the parts it could read, and they repeat identically on every run.
+_STOPPED_EARLY = ("timeout", "memory", "stackoverflow", "toomanymatches", "fatalerror")
+
+
+def _stopped_early(err: dict) -> bool:
+    kind = _error_type(err).replace(" ", "").replace("_", "")
+    return any(word in kind for word in _STOPPED_EARLY)
+
+
+def _report_gave_up(errors: list, root: Path | None) -> None:
+    """Report files where Semgrep stopped early (see ``_STOPPED_EARLY``), and keep every per-file error.
+
+    Semgrep files these as warnings, not errors, and drops that file's results for the rule (after a
+    few timeouts, for the whole file), while the scan still "succeeds". Two runs of the same folder
+    then differ by whichever files happened to time out, and a partial scan looked complete. Users
+    see a warning; the benchmark counts a pair incomplete only when one of these is a fix-region file.
+    Every per-file warning's type is also recorded (``status.file_error``), so a file whose results
+    vanish between two runs can be explained afterwards.
+    """
+    warnings = [err for err in errors if isinstance(err, dict) and err.get("level") != "error"]
+    for err in warnings:
+        kind = err.get("type")
+        if isinstance(kind, list):
+            kind = kind[0] if kind else ""
+        # A warning that names no file is kept too: it may explain results missing from any file.
+        where = _relative(str(err["path"]), root) if err.get("path") else "(no path)"
+        status.file_error("semgrep", where, str(kind or "unknown"))
+    stopped = [err for err in warnings if err.get("path") and _stopped_early(err)]
+    files = sorted({_relative(str(err["path"]), root) for err in stopped})
+    if not files:
+        return
+    shown = ", ".join(files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
+    log.warning("Semgrep gave up on %d file(s) (rule timeout, memory or other limit): %s", len(files), shown)
+    # Only a rule timeout is helped by more time per rule; say so only then.
+    hint = ("; AEGISSCAN_SEMGREP_RULE_TIMEOUT_S gives each rule more time"
+            if any(_error_type(err) == "timeout" for err in stopped) else "")
+    status.gave_up_on("semgrep", files, f"gave up on {len(files)} file(s) (a rule timed out, ran out of "
+                                        f"memory or stopped early), so results for them may be missing: "
+                                        f"{shown}{hint}")
+
+
+def _project_root(cmd: list[str]) -> Path | None:
+    """The folder passed to Semgrep with ``--project-root`` (the scanned folder), if any."""
+    try:
+        return Path(cmd[cmd.index("--project-root") + 1])
+    except (ValueError, IndexError):
+        return None
 
 
 def _run_semgrep_once(cmd: list[str]) -> list[Finding]:
@@ -238,6 +326,7 @@ def _run_semgrep_once(cmd: list[str]) -> list[Finding]:
             message = str(err.get("message", ""))[:200]
             log.warning("Semgrep error (exit %d): %s", proc.returncode, message)
             status.problem("semgrep", f"reported an error, results may be incomplete: {message}")
+    _report_gave_up(data.get("errors", []), _project_root(cmd))
 
     findings: list[Finding] = []
     seen: set[tuple] = set()
@@ -357,13 +446,47 @@ def _is_known_misfire(item: dict) -> bool:
     return False
 
 
+_MAX_FIX_CHARS = 500
+_MAX_REFERENCES = 5
+_REFERENCE_RE = re.compile(r"https?://[^\s<>\"'`]+")
+
+
+def _rule_fix(meta: dict) -> str | None:
+    """The rule's own suggested replacement (Semgrep's ``fix``), or None when the rule has none.
+
+    Semgrep fills the rule's metavariables with matched code, so this text can quote the scanned
+    file: it is kept as data (masked like any other text field) and capped in length.
+    """
+    fix = meta.get("fix")
+    if not isinstance(fix, str) or not fix.strip():
+        return None
+    fix = fix.strip()
+    return fix if len(fix) <= _MAX_FIX_CHARS else fix[:_MAX_FIX_CHARS].rstrip() + " …"
+
+
+def _rule_references(metadata: dict | None) -> list[str]:
+    """The rule's documentation links: bare http(s) addresses only, deduplicated, at most a few."""
+    raw = (metadata or {}).get("references")
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list):
+        return []
+    out: list[str] = []
+    for value in raw:
+        if isinstance(value, str) and _REFERENCE_RE.fullmatch(value.strip()) and value.strip() not in out:
+            out.append(value.strip())
+        if len(out) == _MAX_REFERENCES:
+            break
+    return out
+
+
 def _normalize(item: dict) -> Finding:
     meta  = item.get("extra", {})
     sev   = meta.get("severity", "INFO").upper()
     start = item.get("start", {})
     end   = item.get("end", {})
 
-    return Finding(
+    finding = Finding(
         file_path=Path(item["path"]),
         issue_type=meta.get("message", "Semgrep finding")[:120],
         category=meta.get("metadata", {}).get("aegis_category") or _infer_category(item.get("check_id", ""), meta.get("metadata")),
@@ -373,7 +496,9 @@ def _normalize(item: dict) -> Finding:
         line_end=int(end.get("line", start.get("line", 1))),
         evidence=_evidence(item),
         explanation=meta.get("message", ""),
-        suggested_fix=None,
+        suggested_fix=_rule_fix(meta),
+        references=_rule_references(meta.get("metadata")),
         rule_source="semgrep",
         cwe=parse_cwe((meta.get("metadata") or {}).get("cwe")),
     )
+    return as_audit(finding) if is_semgrep_audit(meta.get("metadata")) else finding

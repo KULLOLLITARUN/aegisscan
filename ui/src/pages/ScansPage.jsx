@@ -17,6 +17,7 @@ const short = (p) => norm(p).split('/').slice(-2).join('/')
 function summary(status, rows, targets) {
   if (status === 'loading') return 'Loading scan history'
   if (status === 'error') return 'Scan history could not be loaded'
+  if (rows === 0) return 'Every finished scan will be listed here.'
   const s = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
   return `${s(rows, 'scan')} of ${s(targets, 'target')}, newest first. Click a scan to open it.`
 }
@@ -39,10 +40,10 @@ function Severities({ row }) {
     <span className="ag-sevmini">
       <span className="ag-num">{row.total_findings}</span>
       {parts.map(([s, n]) => (
-        <span key={s} className="ag-sevmini-part" title={`${n} ${SEVERITY_LABEL[s]}`}>
+        <span key={s} className="ag-sevmini-part">
           <i className={`ag-sq s-${s}`} aria-hidden="true" />
           <span className="ag-num">{n}</span>
-          <span className="visually-hidden">{SEVERITY_LABEL[s]}</span>
+          <span>{SEVERITY_LABEL[s].toLowerCase()}</span>
         </span>
       ))}
     </span>
@@ -50,7 +51,7 @@ function Severities({ row }) {
 }
 
 export default function ScansPage() {
-  const { history, fetchHistory, historyStatus, openScan } = useScan()
+  const { history, fetchHistory, historyStatus, openScan, scanResult } = useScan()
   const { toast } = useToast()
   const navigate = useNavigate()
   useEffect(() => { fetchHistory() }, [fetchHistory])
@@ -128,7 +129,7 @@ export default function ScansPage() {
                   {target === '*' && <th scope="col">Target</th>}
                   <th scope="col">Findings</th>
                   <th scope="col">Security score</th>
-                  <th scope="col">Optimization</th>
+                  <th scope="col">Performance</th>
                   <th scope="col" className="ag-right">Files</th>
                   <th scope="col" className="ag-right">Duration</th>
                 </tr>
@@ -141,6 +142,7 @@ export default function ScansPage() {
                         title={h.has_result ? 'Open this scan' : 'Details not kept'}>
                         {h.ts ? when.format(h.ts) : '--'}
                       </button>
+                      {h.scan_id === scanResult?.scan_id && <span className="ag-tag-current">Open on Scan page</span>}
                     </td>
                     {target === '*' && <td className="ag-mono ag-loc" title={h.target_path}>{short(h.target_path)}</td>}
                     <td><Severities row={h} /></td>

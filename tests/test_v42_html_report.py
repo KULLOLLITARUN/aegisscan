@@ -1,6 +1,7 @@
 """The HTML report: plain verdict, fix-first list, filters, no network calls, safe escaping."""
 from __future__ import annotations
 
+import html
 import re
 from pathlib import Path
 
@@ -36,6 +37,7 @@ def test_verdict_names_what_needs_attention(tmp_path):
     assert "2 Critical or High findings need attention first" in _render(
         tmp_path, [_f(Severity.HIGH), _f(Severity.CRITICAL, line=20)])
     assert "No Critical or High findings. 1 Medium finding to review" in _render(tmp_path, [_f(Severity.MEDIUM)])
+    assert "1 Critical or High finding needs attention first" in _render(tmp_path, [_f(Severity.HIGH)])
     assert "No findings." in _render(tmp_path, [])
 
 
@@ -80,6 +82,11 @@ def test_only_a_plain_web_address_becomes_a_link(tmp_path):
     assert "<a href=" not in bad.split('class="lbl">Suggested fix')[1]
 
 
+def test_a_documentation_link_is_not_called_a_fix():
+    ok = _finding_row(_f(suggested_fix="https://bandit.readthedocs.io/en/1.9.4/x.html"), 0)
+    assert "Reference (documentation, not a fix)" in ok and "Suggested fix" not in ok
+
+
 def test_a_generic_tool_title_is_replaced_by_its_message():
     f = _f(title="Blacklist", explanation="Standard pseudo-random generators are not suitable. More text here.")
     assert _display_title(f) == "Standard pseudo-random generators are not suitable."
@@ -96,3 +103,41 @@ def test_light_and_dark_and_print_are_supported(tmp_path):
     page = _render(tmp_path, [_f()])
     assert "prefers-color-scheme: dark" in page and "@media print" in page and 'id="theme"' in page
     assert "@media (max-width: 640px)" in page
+
+
+def _prompt_of(page: str) -> str:
+    return html.unescape(page.split('<pre id="prompt-0">')[1].split("</pre>")[0])
+
+
+def _project(tmp_path: Path) -> Finding:
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "db.py").write_text("def find_user(name):\n    run(name)\n", encoding="utf-8")
+    return _f(path=str(tmp_path / "pkg" / "db.py"), line=2)
+
+
+def test_each_finding_has_a_collapsed_fix_prompt_with_a_copy_button(tmp_path):
+    page = _render(tmp_path, [_f(), _f(line=20)])
+    assert page.count('<details class="prompt">') == 2   # no "open" attribute: collapsed
+    assert 'data-copy="prompt-0"' in page and 'data-copy="prompt-1"' in page
+    assert _prompt_of(page).startswith("Fix one finding reported by AegisScan")
+
+
+def test_without_a_code_folder_the_prompt_reads_no_file_but_keeps_the_relative_path(tmp_path):
+    prompt = _prompt_of(_render(tmp_path, [_project(tmp_path)]))
+    assert "pkg/db.py, line 2" in prompt
+    assert "find_user" not in prompt and str(tmp_path) not in prompt and tmp_path.as_posix() not in prompt
+
+
+def test_with_the_code_folder_the_prompt_names_the_enclosing_function(tmp_path):
+    f = _project(tmp_path)
+    out = tmp_path / "r.html"
+    generate_html(ScanResult(target_path=tmp_path, findings=[f]), out, code_root=tmp_path)
+    assert "in function find_user" in _prompt_of(out.read_text(encoding="utf-8"))
+
+
+def test_the_prompt_follows_the_privacy_mode(tmp_path):
+    token = "AKIA" + "ABCDEFGHIJKLMNOP"
+    out = tmp_path / "r.html"
+    result = ScanResult(target_path=tmp_path, findings=[_f(evidence=f"connect('{token}')")])
+    generate_html(result, out, privacy_mode="strict")
+    assert token not in _prompt_of(out.read_text(encoding="utf-8"))

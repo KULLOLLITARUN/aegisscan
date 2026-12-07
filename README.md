@@ -2,7 +2,7 @@
 
 # AegisScan — AI-Driven Workspace Security & Optimization Scanner
 
-> **AegisScan** is a hybrid multi-layered security pipeline combining deterministic static analysis (Bandit, Semgrep, GitLeaks) with structured LLM AI reasoning (Groq) to analyze codebases for security vulnerabilities, secrets, and performance anti-patterns.
+> **AegisScan** is a hybrid multi-layered security pipeline combining deterministic static analysis (Bandit, Semgrep, Gitleaks, OSV-Scanner and its own performance checker) with optional structured LLM AI reasoning (Groq) to analyze codebases for security vulnerabilities, secrets, and performance anti-patterns.
 
 ---
 
@@ -11,15 +11,16 @@
 AegisScan operates through a 10-stage hybrid analysis pipeline:
 
 1. **Ingestion & Classification**: Fast workspace crawling with `.gitignore` compliance, file classifier for binary/generated/oversized files, and per-language Tree-sitter AST chunking.
-2. **Deterministic Static Analysis**: Concurrent multi-tool execution using `Bandit`, `Semgrep`, and `GitLeaks`.
+2. **Deterministic Static Analysis**: Concurrent multi-tool execution using `Bandit`, `Semgrep` (registry packs plus bundled rules), `Gitleaks` (with a built-in fallback), `OSV-Scanner` for dependency CVEs (when installed; skipped under `--privacy strict`) and the `aegis-opt` performance checker.
 3. **AI Triggering & Secret Redaction**: Selective triggering rules (risky patterns, static findings, or `--deep` pass) with regex-based multi-mode secret scrubbing (`--privacy standard|redact|strict`).
 4. **Resilient LLM Provider**: `Groq` cloud LLM with model-level failover, token-bucket rate limiting and exponential backoff, then a graceful static-only fallback.
-5. **AI Fix Patch Generator**: Automatic prompt engineering for high-confidence security findings to output production-ready unified `git diff` patches (`--generate-patches`).
+5. **AI Fix Patch Generator**: Unified `git diff` fix patches for Medium and above (`--generate-patches`). Each patch says whether the LLM wrote it or it is a generic template, and whether `git apply --check` accepts it against your file. Review every patch before applying it.
+   **Fix prompts** (`--fix-prompts FILE`): one copy-ready prompt per finding for your own coding agent (Claude Code, Copilot, Cursor). Built offline, no model is called. Each prompt carries the flagged code, the tool, CWE, the traced input path when there is one, the libraries the file imports with the versions your manifests declare, your `fix_notes`, a "false alarm: change nothing" way out, and a re-scan step. See [docs/FIX_PROMPTS_DESIGN.md](docs/FIX_PROMPTS_DESIGN.md).
 6. **Intelligence Layer**: Location & category deduplication, multi-tool correlation confidence boosting, and baseline suppression (`--save-baseline FILE` / `--baseline FILE`).
-7. **Scoring & Reporting**: "Midnight Obsidian" dark-mode HTML reports with SVG score gauges, inline AI diff patches, JSON export, and rich CLI terminal summary.
+7. **Scoring & Reporting**: Self-contained HTML report (light and dark, print styles, no network calls) with a plain verdict, "Fix these first", filters, inline patches and a copyable fix prompt per finding; SARIF, JSON export, and a rich CLI terminal summary. Every finding carries its CWE id and OWASP Top 10:2021 category.
 8. **CI/CD Integration**: Incremental Git diff scanning (`--changed-only`, or `--changed-since REF` for a clean CI checkout) and build gate enforcement (`--fail-on security:high`).
 9. **SQLite Scan History Persistence**: Automatic recording of scan results, security score trends, and score delta tracking (`aegisscan --history`).
-10. **Interactive Web Server**: Built-in zero-dependency local dashboard web server (`aegisscan --server --port 8000`).
+10. **Interactive Web Server**: Local dashboard served by a standard-library HTTP server (`aegisscan --server --port 8000`). The React UI must be built once first (see Web Dashboard).
 
 ---
 
@@ -63,6 +64,10 @@ aegisscan . --deep
 # `git apply --check` accepts it against your file)
 aegisscan . --generate-patches
 
+# Write one fix prompt per finding (most severe first) to paste into your own coding agent.
+# Offline: no model is called.
+aegisscan . --static-only --fix-prompts fix-prompts.md
+
 # Advisory AI triage: label each static finding "likely real / likely false positive / unsure"
 # with a reason. A label only: nothing is hidden and the score does not change.
 aegisscan . --triage
@@ -90,7 +95,7 @@ aegisscan . --privacy standard   # Scrub secrets, API keys, passwords
 aegisscan . --privacy redact     # standard + scrub emails & IP addresses
 aegisscan . --privacy strict     # redact + mask all string literals
 
-# Generate Midnight Obsidian HTML Report with inline AI patch diffs
+# Generate a self-contained HTML report (light and dark) with inline patches
 aegisscan . --html report.html
 
 # Output raw JSON ScanResult
@@ -118,6 +123,8 @@ repos:
 The hook (`.pre-commit-hooks.yaml`) runs `aegisscan --changed-only --static-only --privacy strict --fail-on security:high`: only the files you changed, fully local (no LLM, no dependency lookup, nothing leaves your machine), and it blocks the commit on a High or Critical security finding.
 
 **On pull requests.** `--github-annotations` prints GitHub Actions workflow commands, so each finding appears as an inline annotation on the changed line in the pull request's "Files changed" tab. It needs no token, no extra permission and no third-party action, so it also works for pull requests from forks. GitHub shows 10 annotations per level (error, warning, notice) per step, so the worst findings are printed first and a notice says how many were left out. Finding text is escaped so scanned code cannot inject further workflow commands. The repository's own workflow uses it.
+
+**Audit notes.** Some rules flag a dangerous API by its presence, whatever feeds it: `eval()`, `pickle`, `subprocess(..., shell=True)`, XML parsers, string-built SQL, and import-only notes. These are reported as *audit notes*: the tool's own severity and confidence are kept, and an "Audit note" badge (UI) or bracketed note (text) says that nothing shows attacker input reaching the call. They still count for `--fail-on`: on 28 real fixed vulnerabilities, two of the four AegisScan caught were caught only by audit rules (`yaml.load` in a CLI tool, a function argument reaching `child_process`), so demoting them would let real bugs through CI. A finding that does show attacker input reaching the call (a taint rule, or a Semgrep rule labelled `vuln`) wins over an audit note on the same line. Which rules are audit rules is fixed in `scanner/static_analysis/audit.py`: Semgrep's own `subcategory` label (`audit` or `secure default`), and a fixed list of Bandit checks.
 
 Every finding also carries its CWE id and OWASP Top 10:2021 category, shown in the web UI, the HTML report, SARIF (`properties.cwe`, `properties.owasp`, rule tags `external/cwe/cwe-N`) and the JSON export.
 
@@ -155,7 +162,7 @@ The server only scans inside the project folder plus any folders in `AEGISSCAN_A
 
 Every region has loading, empty and error states. All numbers come from the scan result or `/api/history`; nothing is estimated.
 
-**Known limits.** The API returns the findings but not the full file list, so the floor shows only files that have findings, sized by the highest line a finding reaches. Other analysed files appear as a count. The canvas draws at most the 48 most severe findings and notes how many more are in the queue. The server does not store full scan results or phase timings: after a page reload the canvas is empty until you run a scan, and the timeline is only recorded for scans run in the current browser session.
+**Known limits.** The API returns the findings but not the full file list, so the floor shows only files that have findings, sized by the highest line a finding reaches. Other analysed files appear as a count. The canvas draws at most the 48 most severe findings and notes how many more are in the queue. In local mode the server keeps the newest 30 scan results (hosted mode keeps none), so a page reload restores the last scan and History can reopen older ones. Phase timings are not stored: the timeline is only recorded for scans run in the current browser session.
 
 ### Hosting it (hosted mode)
 
@@ -193,6 +200,10 @@ The address changes each run. `-NoTunnel` starts only the local server, for test
 
 ## 🧪 Benchmark & Quality Calibration
 
+> **What these numbers are and are not.** The figures below come from a corpus the project wrote itself, partly alongside the rules it tests. They show that known rules still fire and that false positives have not crept back in (a regression suite). They are **not** a measure of how many real vulnerabilities AegisScan finds in real code. That measurement is the v2 benchmark described further down. Its first baseline has no human labels yet, so **precision and recall on real code are still unmeasured**.
+
+### Regression suite (self-authored corpus)
+
 `aegisscan --benchmark` scores the scanner against a ground-truth manifest, `examples/benchmark_labels.json`: 55 files (27 clean), 162 labelled issues, written by reading the code rather than from tool output. It includes a CVE-style Python corpus (`examples/benchmark_corpus/`: SQL injection, command injection, deserialization, weak crypto, TLS misuse, hardcoded secrets, plus safe look-alikes), a multi-language corpus (`examples/benchmark_multilang/`: Java, Go, PHP, C# and TypeScript, each a vulnerable file plus a safe twin using the standard fix), and the performance fixtures. The samples are hand-written reductions of well-documented vulnerability patterns (CWE-89, 78, 502, 611, 22, 79, 601, 327, hardcoded credentials), not code copied from real CVEs.
 
 ```bash
@@ -202,7 +213,7 @@ aegisscan --benchmark --benchmark-json metrics.json     # also write machine-rea
 
 It reports precision, recall, false-positive rate (share of clean files flagged), per-source precision, per-category recall, **confidence calibration** (reliability bins, ECE, Brier score) and, for LLM runs, JSON validity rate and latency per request. Recall is counted over the labels that an *active* tool is expected to catch, and separately over all labels.
 
-Measured with Bandit + built-in secret scanner + optimizer (Semgrep off, which is what the test suite gates on):
+Regression-suite results with Bandit + built-in secret scanner + optimizer (Semgrep off, which is what the test suite gates on). Do not read these as detection quality:
 
 | Metric | Value |
 |---|---|
@@ -214,7 +225,19 @@ Measured with Bandit + built-in secret scanner + optimizer (Semgrep off, which i
 
 With Semgrep on (static-only, 162 labels / 55 files) the benchmark gives precision 90.3%, recall 100% over the labels an active tool should catch and 95.7% over all labels, 6 of 27 clean files flagged, ECE 0.122 and Brier 0.092 (the bundled rules carry their own confidence; see `aegis_confidence` in `scanner/static_analysis/rules/`). That run is not gated by tests and depends on the Semgrep registry packs. The ECE gain is partly fitted to this corpus.
 
-Read these as a small-sample baseline, not a quality claim: the corpus is self-authored, and the false positives are mostly Bandit notes on safe code (`import subprocess`, placeholder-built `IN (?,?)` SQL, allow-listed `ORDER BY`) plus Semgrep taint rules that do not understand custom sanitisers or allow-lists (in the TypeScript safe twin). With Semgrep online (network) the last static-only run scored precision 90.3%, recall 100% over the 154 in-scope labels and 95.7% over all 162 (the remaining 7 labels need the LLM pass). The newest bundled rules are taint rules for PHP and JS/TS (`aegis-*-taint-*`: file inclusion, reflected XSS, command injection, path traversal): they follow a request value through a variable inside one file or function, and stop at casts, escaping functions and (PHP) `in_array`/`is_numeric` guards. They do not follow it across files or through function calls, so DVWA's cross-file XSS and file inclusion are still missed; on this benchmark they added one detection (the registry packs already caught the other six taint fixtures), and on Express they added one false positive (taint carried through `.slice()`). AegisScan's bundled rules, one file per language in `scanner/static_analysis/rules/` (`js`, `java`, `go`, `php`, `csharp`), supply much of that. The JS/TS ones in `scanner/static_analysis/rules/js_security.yml` cover eval, `new Function`, `vm`, `document.write`, `innerHTML`, `insertAdjacentHTML`, jQuery `.html()`, React `dangerouslySetInnerHTML`, timers given code strings, string-built SQL and request-driven file paths; the nine labels for the newest rules sit in a fixture written alongside them, so they are not an independent test. Semgrep's registry packs alone (python, javascript, owasp-top-ten, security-audit, nodejsscan) miss 10 of the 32 original labels in the Java/Go/PHP/C#/TypeScript corpus; the bundled Java, Go, PHP and C# rules catch all of those (shell commands built from input, XXE, weak ciphers and hashes, `include`/`unserialize`/`eval`/`extract` on request data, `Process.Start` with concatenated arguments, disabled TLS validation, open redirects, request-driven file paths, `template.HTML`/`HtmlString` XSS). Those 10 are an independent test, written before the rules; the 26 labels in the newest per-language fixtures (`more_sinks.*`, with `safe_more_sinks.*` twins) were written alongside the rules and show they work, not that they generalise. Two live Groq runs were recorded on an earlier, smaller corpus; none since.
+Read these as a regression check, not a quality claim: the corpus is self-authored, and the false positives are mostly Bandit notes on safe code (`import subprocess`, placeholder-built `IN (?,?)` SQL, allow-listed `ORDER BY`) plus Semgrep taint rules that do not understand custom sanitisers or allow-lists (in the TypeScript safe twin). With Semgrep online (network) the last static-only run scored precision 90.3%, recall 100% over the 154 in-scope labels and 95.7% over all 162 (the remaining 7 labels need the LLM pass). The newest bundled rules are taint rules for PHP and JS/TS (`aegis-*-taint-*`: file inclusion, reflected XSS, command injection, path traversal): they follow a request value through a variable inside one file or function, and stop at casts, escaping functions and (PHP) `in_array`/`is_numeric` guards. They do not follow it across files or through function calls, so DVWA's cross-file XSS and file inclusion are still missed; on this benchmark they added one detection (the registry packs already caught the other six taint fixtures), and on Express they added one false positive (taint carried through `.slice()`). AegisScan's bundled rules, one file per language in `scanner/static_analysis/rules/` (`js`, `java`, `go`, `php`, `csharp`), supply much of that. The JS/TS ones in `scanner/static_analysis/rules/js_security.yml` cover eval, `new Function`, `vm`, `document.write`, `innerHTML`, `insertAdjacentHTML`, jQuery `.html()`, React `dangerouslySetInnerHTML`, timers given code strings, string-built SQL and request-driven file paths; the nine labels for the newest rules sit in a fixture written alongside them, so they are not an independent test. Semgrep's registry packs alone (python, javascript, owasp-top-ten, security-audit, nodejsscan) miss 10 of the 32 original labels in the Java/Go/PHP/C#/TypeScript corpus; the bundled Java, Go, PHP and C# rules catch all of those (shell commands built from input, XXE, weak ciphers and hashes, `include`/`unserialize`/`eval`/`extract` on request data, `Process.Start` with concatenated arguments, disabled TLS validation, open redirects, request-driven file paths, `template.HTML`/`HtmlString` XSS). Those 10 are an independent test, written before the rules; the 26 labels in the newest per-language fixtures (`more_sinks.*`, with `safe_more_sinks.*` twins) were written alongside the rules and show they work, not that they generalise. Two live Groq runs were recorded on an earlier, smaller corpus; none since.
+
+### Benchmark v2 (human-labelled, in progress)
+
+v2 is built to measure real detection without being flattered by tuning: independent third-party code, labels made by a person who cannot see scanner output, separate dev and held-out sets, and clean examples so the false-positive rate is measurable. Reports show TPR, FPR, precision, recall and TPR - FPR separately, each with a 95% interval, per CWE and per language. A change between scanner versions is judged with a paired bootstrap, never by comparing two intervals.
+
+- Specification: `docs/BENCHMARK_SPEC.md`. Source list and licences: `docs/BENCHMARK_SOURCES.md`.
+- Tooling: `benchmarks/v2/tools/` (`fetch.py`, `sheet.py`, `score.py`) and a local review page, `python -m scanner.annotation` (`init`, `serve`, `summary`, `freeze`, `new-version`). Reviewers see code only; reviews and adjudications are append-only; a frozen label file is hash-checked before it is scored.
+- **Status:** the dev set (28 real vulnerability/fix pairs plus pinned third-party projects) is fetched and the review pool is built (360 locations), but labelling has barely started (2 of 360 reviewed as of 2026-12-05) and **no label file is frozen**. A 20-location practice set is described in `benchmarks/v2/annotation/SMALL_SET.md`. Labelling will be done by a single labeller who also wrote the scanner, so labelled results will carry the notes "single-labeller: labels not independently verified" and "labeller also authored the scanner". The held-out set is shortlisted (`docs/HELDOUT_SHORTLIST.md`) but not chosen.
+- **First baseline** (`benchmarks/v2/BASELINE.md`, static mode, no rule changes): a label-free *fix-region* check, which asks whether a tool flagged the lines a security fix changed (within 3 lines). In static mode AegisScan flagged the fixed lines in **4 of 28** real fixed bugs (14%, 95% interval 6-32%); Semgrep alone in 3 of 28, Bandit in 1 of the 5 Python pairs. This is not recall over all bugs and says nothing about false positives. Until labels are frozen, treat precision and recall on real code as unmeasured.
+- **After the Flask rules and audit notes** (`benchmarks/v2/BASELINE_RUN5.md`): unchanged, still the same **4 of 28**. None of the new rules, which raised the OWASP score, caught a real bug. Without audit notes it is **2 of 28** (7%, 2-23%): two of the four real bugs are caught only by presence-only audit rules. 75 more real pairs, chosen by fixed rules and never tuned on, are now a held-out set (`docs/BENCHMARK_SOURCES.md` section 5). Scored once (`benchmarks/v2/BASELINE_HELDOUT.md`): **8 of 75** (11%, 6-20%), in line with the dev pairs, and **3 of 75** (4%, 1-11%) without audit notes. Go: 0 of 15. 7 of the 8 hits name the advisory's weakness (checked by hand from rule and CWE); one is an unrelated rule near the changed lines.
+
+**OWASP BenchmarkPython (synthetic, published answer key).** `python benchmarks/v2/tools/owasp_python.py --scan --split tune --out benchmarks/v2/OWASP_PYTHON.md` scores static mode on OWASP's 1,230 generated Flask test cases (452 real, 778 safe look-alikes, 14 CWE categories) with OWASP's own method (TPR - FPR per category). First run: overall score +18 (TPR 56%, FPR 39%, CWE-family matching; +11 with exact CWE only). Strong on weak hashing and weak randomness, no better than guessing on command, code and SQL injection, XXE and cookie flags (every case flagged, safe ones too), and nothing found for XSS, XPath, LDAP or trust-boundary cases. It is synthetic single-file code, so read it next to the fix-pair baseline, never merged with it. The suite is GPL-3.0 and is fetched, not committed. The cases are split once (stratified, fixed seed, `benchmarks/v2/owasp_python_split.json`) into a tune half (624) and a held-out half (606): rule changes are judged on the tune half only, and every held-out scoring is logged in `benchmarks/v2/OWASP_PYTHON_HELDOUT_LOG.md`. Before any tuning: tune +17, held-out +19. Bundled Flask taint rules (`scanner/static_analysis/rules/python_security.yml`: reflected XSS, path traversal, XPath, LDAP, open redirect) raised the tune half to +21 (TPR 74%, FPR 53%): XSS 0 to +16, XPath 0 to +24, path traversal +4 to +12, LDAP 0 to +7, open redirect +5 to +3. They follow a request value within one file only, and Semgrep's free engine loses taint when a dict later gets a constant under another key, so such flows are missed. With audit notes not counted by the scorecard and four more Flask rules (command, code and SQL injection, unsafe deserialization) plus a cookie Secure-flag rule, the tune half reached +29 (TPR 49%, FPR 20%, down from 53%): cookie flags 0 to +100, SQL injection 0 to +33, command injection 0 to +4, XXE now flags nothing (0). Code injection went 0 to -17: its safe cases hide the request value behind a branch that never runs or an input check, which a single-file taint rule cannot see. The rule is kept because `eval` of a request value is almost always real in ordinary code.
 
 **Held-out check (unverified).** AegisScan was also run on two apps it was never tuned on (vulpy and Vulnerable-Flask-App, 122 findings). Those labels were written by an AI model, not a person, so treat the figures from it (roughly 62-68% precision, 65 of the 67 real issues found) as a first pass. Method, labels and the blank sheet for a human re-label are in `docs/heldout_eval/`.
 
@@ -222,12 +245,14 @@ Read these as a small-sample baseline, not a quality claim: the corpus is self-a
 
 ## 🧪 Automated Testing
 
-AegisScan is protected by a 382-test automated suite (4 opt-in live-provider tests are skipped without credentials) covering crawler logic, tree-sitter chunking, static analysis runners, LLM failover, scoring engines, CI build gates, SQLite persistence, and web server endpoints.
+The Python suite has about 1,400 tests covering the crawler, chunking, the static analysis runners, LLM failover and triage, scoring, the CI gate, SQLite persistence, the web server (local and hosted), the annotation module and benchmark v2 tooling. A few opt-in live-provider tests skip without credentials. CI also runs ruff, mypy, a 75% coverage floor and the UI logic tests.
 
 ```bash
-pytest tests/ -v
-# Output: 382 passed, 4 skipped in ~90-120s
+python -m pytest tests -q
+# Takes several minutes; the Semgrep tests are the slowest. Run single files while iterating.
 ```
+
+UI logic tests (from `ui/`): `node --import ./tests/register.mjs --test tests/lib.test.mjs`.
 
 ---
 
@@ -247,7 +272,9 @@ MIT License, free for open-source and commercial use. See [LICENSE](LICENSE).
 | `AEGISSCAN_MODE` | environment | `hosted` switches the web server to uploads and Git URLs behind an access token. See "Hosting it" |
 | `AEGISSCAN_TRUST_PROXY` | environment | Hosted mode only. Set to `1` when a reverse proxy sits in front of the server, so the proxy's `X-Forwarded-For` address is used to tell clients apart (rate limits and the failed-token lockout). Without it the connection's own address is used, so behind a proxy every client looks like the proxy. Render counts as a proxy automatically |
 | `AEGISSCAN_AUTH_FAIL_LIMIT` | environment | Hosted mode only. Wrong access tokens allowed per client address in 10 minutes before that address is locked out, even for the right token (default 20). Each wrong attempt is logged without the token |
+| `AEGISSCAN_SEMGREP_RULE_TIMEOUT_S` | environment | Seconds one Semgrep rule may spend on one file (Semgrep's `--timeout`; `0` = no limit). Unset: Semgrep's own 5 s. When a rule runs out of time Semgrep drops that file's results; the scan then reports "semgrep gave up on N file(s)". A higher value recovers those findings on large files at the cost of scan time |
 | `exclude_dirs` | `.aegisscan.toml` in the scan target | Directory names skipped by every static tool: Bandit, Semgrep, Gitleaks and the optimizer (tests/ and examples/ are scanned by default) |
+| `[[fix_notes]]` | `.aegisscan.toml` in the scan target | Project advice added to fix prompts: `note = "..."` plus optional scopes `cwe`, `tool` and `paths` (each a string or a list; a note with no scope applies to every finding). At most 20 notes of 500 characters; a prompt shows up to 3, inside its data block, so a note cannot override the prompt's rules |
 
 **What a scan skips.** Besides the always-skipped folders (`node_modules`, `.venv`, `dist`, …), the crawler reads, from lowest to highest priority: git's local `.git/info/exclude`, then each folder's `.gitignore`, then each folder's `.aegisscanignore`. The last one uses `.gitignore` syntax and affects only AegisScan, so it is the place to exclude vendored or third-party code (for example `.claude/skills/`) without changing what git tracks. A `!pattern` line in a later file re-includes something an earlier one excluded. Secrets found in a file excluded this way are not reported either.
 

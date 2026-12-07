@@ -295,3 +295,52 @@ def test_sarif_export_of_a_hosted_result_with_a_label_target() -> None:
     assert _status(h) == 200
     sarif = json.loads(h.wfile.getvalue())
     assert "originalUriBaseIds" not in sarif["runs"][0]
+
+
+# ------------------------------------------------------------------ fix prompt
+def _fix_prompt(body: dict) -> tuple[int, dict]:
+    h = _handler("POST", "/api/fix-prompt", json.dumps(body).encode())
+    h.do_POST()
+    return _status(h), json.loads(h.wfile.getvalue() or b"{}")
+
+
+def test_fix_prompt_uses_the_kept_scan_and_reads_its_code(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text("import os\n\ndef run(cmd):\n    os.system(cmd)\n", encoding="utf-8")
+    kept = _result()
+    kept.target_path = tmp_path
+    for f in kept.findings:
+        f.file_path, f.line_start, f.line_end = tmp_path / "app.py", 4, 4
+    results_store.save_result(kept)
+    status, data = _fix_prompt({"scan_id": kept.scan_id, "finding_id": kept.findings[0].id})
+    assert status == 200
+    assert "Where: app.py, line 4, in function run" in data["prompt"]
+    assert str(tmp_path) not in data["prompt"]
+
+
+def test_fix_prompt_from_the_browser_reads_no_file(tmp_path: Path) -> None:
+    secret_file = tmp_path / "private.py"
+    secret_file.write_text("def hidden_name():\n    os.system(x)\n", encoding="utf-8")
+    finding = Finding(file_path=secret_file, issue_type="x", category="injection", severity=Severity.HIGH,
+                      confidence=0.8, line_start=2, line_end=2, evidence="os.system(x)", explanation="why",
+                      rule_source="bandit")
+    # Unknown scan id: falls back to the finding in the body, with no file access.
+    status, data = _fix_prompt({"scan_id": "99999999-0000-0000-0000-000000000000", "finding_id": finding.id,
+                                "finding": json.loads(finding.model_dump_json())})
+    assert status == 200
+    assert "hidden_name" not in data["prompt"]
+    assert "Where: private.py, line 2" in data["prompt"]
+
+
+def test_fix_prompt_hosted_mode_ignores_kept_scans(monkeypatch, tmp_path: Path) -> None:
+    kept = _result()
+    results_store.save_result(kept)
+    monkeypatch.setattr(app.hosted, "is_hosted", lambda: True)
+    h = _handler("POST", "/api/fix-prompt")   # past the token gate: the handler itself
+    h._handle_fix_prompt({"scan_id": kept.scan_id, "finding_id": kept.findings[0].id})
+    assert _status(h) == 400   # no finding in the body, and kept scans are not used in hosted mode
+
+
+def test_fix_prompt_rejects_a_bad_body() -> None:
+    for body in ({}, {"finding": "nope"}, {"finding": {"file_path": "a.py"}}):
+        status, data = _fix_prompt(body)
+        assert status == 400 and "error" in data

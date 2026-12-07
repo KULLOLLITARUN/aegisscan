@@ -1,0 +1,3434 @@
+{
+ "sparse": {
+  "cache": "sparse dev cache (benchmarks/v2/tools/fetch.py --split dev)",
+  "pairs": [
+   "agentscope-c4cc",
+   "suricata-update-7c4h",
+   "piccolo-admin-pmww",
+   "calibre-web-h65g",
+   "powerline-gitstatus-w67g"
+  ],
+  "depths": {
+   "1": {
+    "seconds": 8.2,
+    "findings_vuln_side": 11,
+    "skipped": [],
+    "per_pair": {
+     "agentscope-c4cc": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "suricata-update-7c4h": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "piccolo-admin-pmww": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "calibre-web-h65g": {
+      "state": "scored",
+      "hit": true,
+      "hit_strict": true,
+      "silenced": false,
+      "regions_hit": 2,
+      "regions_silenced": 0
+     },
+     "powerline-gitstatus-w67g": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     }
+    },
+    "hits": [
+     "calibre-web-h65g"
+    ],
+    "findings": {
+     "agentscope-c4cc-vuln": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 772,
+       "line_end": 772,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:762",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 811,
+       "line_end": 811,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:802",
+       "hops": 0
+      }
+     ],
+     "agentscope-c4cc-fix": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 816,
+       "line_end": 816,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:807",
+       "hops": 0
+      }
+     ],
+     "suricata-update-7c4h-vuln": [],
+     "suricata-update-7c4h-fix": [],
+     "piccolo-admin-pmww-vuln": [],
+     "piccolo-admin-pmww-fix": [],
+     "calibre-web-h65g-vuln": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      }
+     ],
+     "calibre-web-h65g-fix": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      }
+     ],
+     "powerline-gitstatus-w67g-vuln": [],
+     "powerline-gitstatus-w67g-fix": []
+    }
+   },
+   "2": {
+    "seconds": 4.2,
+    "findings_vuln_side": 12,
+    "skipped": [],
+    "per_pair": {
+     "agentscope-c4cc": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "suricata-update-7c4h": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "piccolo-admin-pmww": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "calibre-web-h65g": {
+      "state": "scored",
+      "hit": true,
+      "hit_strict": true,
+      "silenced": false,
+      "regions_hit": 2,
+      "regions_silenced": 0
+     },
+     "powerline-gitstatus-w67g": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     }
+    },
+    "hits": [
+     "calibre-web-h65g"
+    ],
+    "findings": {
+     "agentscope-c4cc-vuln": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 772,
+       "line_end": 772,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:762",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 811,
+       "line_end": 811,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:802",
+       "hops": 0
+      }
+     ],
+     "agentscope-c4cc-fix": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 816,
+       "line_end": 816,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:807",
+       "hops": 0
+      }
+     ],
+     "suricata-update-7c4h-vuln": [],
+     "suricata-update-7c4h-fix": [],
+     "piccolo-admin-pmww-vuln": [],
+     "piccolo-admin-pmww-fix": [],
+     "calibre-web-h65g-vuln": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      },
+      {
+       "file": "cps/uploader.py",
+       "line_start": 208,
+       "line_end": 208,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "cps/editbooks.py:620",
+       "hops": 2
+      }
+     ],
+     "calibre-web-h65g-fix": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      },
+      {
+       "file": "cps/uploader.py",
+       "line_start": 208,
+       "line_end": 208,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "cps/editbooks.py:620",
+       "hops": 2
+      }
+     ],
+     "powerline-gitstatus-w67g-vuln": [],
+     "powerline-gitstatus-w67g-fix": []
+    }
+   },
+   "4": {
+    "seconds": 4.3,
+    "findings_vuln_side": 12,
+    "skipped": [],
+    "per_pair": {
+     "agentscope-c4cc": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "suricata-update-7c4h": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "piccolo-admin-pmww": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "calibre-web-h65g": {
+      "state": "scored",
+      "hit": true,
+      "hit_strict": true,
+      "silenced": false,
+      "regions_hit": 2,
+      "regions_silenced": 0
+     },
+     "powerline-gitstatus-w67g": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     }
+    },
+    "hits": [
+     "calibre-web-h65g"
+    ],
+    "findings": {
+     "agentscope-c4cc-vuln": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 772,
+       "line_end": 772,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:762",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 811,
+       "line_end": 811,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:802",
+       "hops": 0
+      }
+     ],
+     "agentscope-c4cc-fix": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 816,
+       "line_end": 816,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:807",
+       "hops": 0
+      }
+     ],
+     "suricata-update-7c4h-vuln": [],
+     "suricata-update-7c4h-fix": [],
+     "piccolo-admin-pmww-vuln": [],
+     "piccolo-admin-pmww-fix": [],
+     "calibre-web-h65g-vuln": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      },
+      {
+       "file": "cps/uploader.py",
+       "line_start": 208,
+       "line_end": 208,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "cps/editbooks.py:620",
+       "hops": 2
+      }
+     ],
+     "calibre-web-h65g-fix": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      },
+      {
+       "file": "cps/uploader.py",
+       "line_start": 208,
+       "line_end": 208,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "cps/editbooks.py:620",
+       "hops": 2
+      }
+     ],
+     "powerline-gitstatus-w67g-vuln": [],
+     "powerline-gitstatus-w67g-fix": []
+    }
+   },
+   "6": {
+    "seconds": 4.2,
+    "findings_vuln_side": 12,
+    "skipped": [],
+    "per_pair": {
+     "agentscope-c4cc": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "suricata-update-7c4h": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "piccolo-admin-pmww": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "calibre-web-h65g": {
+      "state": "scored",
+      "hit": true,
+      "hit_strict": true,
+      "silenced": false,
+      "regions_hit": 2,
+      "regions_silenced": 0
+     },
+     "powerline-gitstatus-w67g": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     }
+    },
+    "hits": [
+     "calibre-web-h65g"
+    ],
+    "findings": {
+     "agentscope-c4cc-vuln": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 772,
+       "line_end": 772,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:762",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 811,
+       "line_end": 811,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:802",
+       "hops": 0
+      }
+     ],
+     "agentscope-c4cc-fix": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 816,
+       "line_end": 816,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:807",
+       "hops": 0
+      }
+     ],
+     "suricata-update-7c4h-vuln": [],
+     "suricata-update-7c4h-fix": [],
+     "piccolo-admin-pmww-vuln": [],
+     "piccolo-admin-pmww-fix": [],
+     "calibre-web-h65g-vuln": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      },
+      {
+       "file": "cps/uploader.py",
+       "line_start": 208,
+       "line_end": 208,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "cps/editbooks.py:620",
+       "hops": 2
+      }
+     ],
+     "calibre-web-h65g-fix": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      },
+      {
+       "file": "cps/uploader.py",
+       "line_start": 208,
+       "line_end": 208,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "cps/editbooks.py:620",
+       "hops": 2
+      }
+     ],
+     "powerline-gitstatus-w67g-vuln": [],
+     "powerline-gitstatus-w67g-fix": []
+    }
+   }
+  }
+ },
+ "full": {
+  "cache": "D:/v2f (fetch.py --full)",
+  "pairs": [
+   "agentscope-c4cc",
+   "suricata-update-7c4h",
+   "piccolo-admin-pmww",
+   "calibre-web-h65g",
+   "powerline-gitstatus-w67g"
+  ],
+  "depths": {
+   "1": {
+    "seconds": 13.6,
+    "findings_vuln_side": 11,
+    "skipped": [],
+    "per_pair": {
+     "agentscope-c4cc": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "suricata-update-7c4h": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "piccolo-admin-pmww": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "calibre-web-h65g": {
+      "state": "scored",
+      "hit": true,
+      "hit_strict": true,
+      "silenced": false,
+      "regions_hit": 2,
+      "regions_silenced": 0
+     },
+     "powerline-gitstatus-w67g": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     }
+    },
+    "hits": [
+     "calibre-web-h65g"
+    ],
+    "findings": {
+     "agentscope-c4cc-vuln": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 772,
+       "line_end": 772,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:762",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 811,
+       "line_end": 811,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:802",
+       "hops": 0
+      }
+     ],
+     "agentscope-c4cc-fix": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 816,
+       "line_end": 816,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:807",
+       "hops": 0
+      }
+     ],
+     "suricata-update-7c4h-vuln": [],
+     "suricata-update-7c4h-fix": [],
+     "piccolo-admin-pmww-vuln": [],
+     "piccolo-admin-pmww-fix": [],
+     "calibre-web-h65g-vuln": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      }
+     ],
+     "calibre-web-h65g-fix": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      }
+     ],
+     "powerline-gitstatus-w67g-vuln": [],
+     "powerline-gitstatus-w67g-fix": []
+    }
+   },
+   "2": {
+    "seconds": 7.8,
+    "findings_vuln_side": 12,
+    "skipped": [],
+    "per_pair": {
+     "agentscope-c4cc": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "suricata-update-7c4h": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "piccolo-admin-pmww": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "calibre-web-h65g": {
+      "state": "scored",
+      "hit": true,
+      "hit_strict": true,
+      "silenced": false,
+      "regions_hit": 2,
+      "regions_silenced": 0
+     },
+     "powerline-gitstatus-w67g": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     }
+    },
+    "hits": [
+     "calibre-web-h65g"
+    ],
+    "findings": {
+     "agentscope-c4cc-vuln": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 772,
+       "line_end": 772,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:762",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 811,
+       "line_end": 811,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:802",
+       "hops": 0
+      }
+     ],
+     "agentscope-c4cc-fix": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 816,
+       "line_end": 816,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:807",
+       "hops": 0
+      }
+     ],
+     "suricata-update-7c4h-vuln": [],
+     "suricata-update-7c4h-fix": [],
+     "piccolo-admin-pmww-vuln": [],
+     "piccolo-admin-pmww-fix": [],
+     "calibre-web-h65g-vuln": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      },
+      {
+       "file": "cps/uploader.py",
+       "line_start": 208,
+       "line_end": 208,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "cps/editbooks.py:620",
+       "hops": 2
+      }
+     ],
+     "calibre-web-h65g-fix": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      },
+      {
+       "file": "cps/uploader.py",
+       "line_start": 208,
+       "line_end": 208,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "cps/editbooks.py:620",
+       "hops": 2
+      }
+     ],
+     "powerline-gitstatus-w67g-vuln": [],
+     "powerline-gitstatus-w67g-fix": []
+    }
+   },
+   "4": {
+    "seconds": 7.0,
+    "findings_vuln_side": 12,
+    "skipped": [],
+    "per_pair": {
+     "agentscope-c4cc": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "suricata-update-7c4h": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "piccolo-admin-pmww": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "calibre-web-h65g": {
+      "state": "scored",
+      "hit": true,
+      "hit_strict": true,
+      "silenced": false,
+      "regions_hit": 2,
+      "regions_silenced": 0
+     },
+     "powerline-gitstatus-w67g": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     }
+    },
+    "hits": [
+     "calibre-web-h65g"
+    ],
+    "findings": {
+     "agentscope-c4cc-vuln": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 772,
+       "line_end": 772,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:762",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 811,
+       "line_end": 811,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:802",
+       "hops": 0
+      }
+     ],
+     "agentscope-c4cc-fix": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 816,
+       "line_end": 816,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:807",
+       "hops": 0
+      }
+     ],
+     "suricata-update-7c4h-vuln": [],
+     "suricata-update-7c4h-fix": [],
+     "piccolo-admin-pmww-vuln": [],
+     "piccolo-admin-pmww-fix": [],
+     "calibre-web-h65g-vuln": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      },
+      {
+       "file": "cps/uploader.py",
+       "line_start": 208,
+       "line_end": 208,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "cps/editbooks.py:620",
+       "hops": 2
+      }
+     ],
+     "calibre-web-h65g-fix": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      },
+      {
+       "file": "cps/uploader.py",
+       "line_start": 208,
+       "line_end": 208,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "cps/editbooks.py:620",
+       "hops": 2
+      }
+     ],
+     "powerline-gitstatus-w67g-vuln": [],
+     "powerline-gitstatus-w67g-fix": []
+    }
+   },
+   "6": {
+    "seconds": 5.1,
+    "findings_vuln_side": 12,
+    "skipped": [],
+    "per_pair": {
+     "agentscope-c4cc": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "suricata-update-7c4h": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "piccolo-admin-pmww": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     },
+     "calibre-web-h65g": {
+      "state": "scored",
+      "hit": true,
+      "hit_strict": true,
+      "silenced": false,
+      "regions_hit": 2,
+      "regions_silenced": 0
+     },
+     "powerline-gitstatus-w67g": {
+      "state": "scored",
+      "hit": false,
+      "hit_strict": false,
+      "silenced": false,
+      "regions_hit": 0,
+      "regions_silenced": 0
+     }
+    },
+    "hits": [
+     "calibre-web-h65g"
+    ],
+    "findings": {
+     "agentscope-c4cc-vuln": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 772,
+       "line_end": 772,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:762",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 811,
+       "line_end": 811,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:802",
+       "hops": 0
+      }
+     ],
+     "agentscope-c4cc-fix": [
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 490,
+       "line_end": 490,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:477",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 565,
+       "line_end": 565,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:559",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 584,
+       "line_end": 584,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:577",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 600,
+       "line_end": 600,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:596",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:662",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 675,
+       "line_end": 675,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:663",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 746,
+       "line_end": 746,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:699",
+       "hops": 0
+      },
+      {
+       "file": "src/agentscope/studio/_app.py",
+       "line_start": 816,
+       "line_end": 816,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "src/agentscope/studio/_app.py:807",
+       "hops": 0
+      }
+     ],
+     "suricata-update-7c4h-vuln": [],
+     "suricata-update-7c4h-fix": [],
+     "piccolo-admin-pmww-vuln": [],
+     "piccolo-admin-pmww-fix": [],
+     "calibre-web-h65g-vuln": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      },
+      {
+       "file": "cps/uploader.py",
+       "line_start": 208,
+       "line_end": 208,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "cps/editbooks.py:620",
+       "hops": 2
+      }
+     ],
+     "calibre-web-h65g-fix": [
+      {
+       "file": "cps/helper.py",
+       "line_start": 740,
+       "line_end": 740,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-918"
+       ],
+       "issue": "ssrf",
+       "audit": false,
+       "source": "cps/editbooks.py:778",
+       "hops": 1
+      },
+      {
+       "file": "cps/uploader.py",
+       "line_start": 208,
+       "line_end": 208,
+       "tool": "aegis-taint",
+       "category": "injection",
+       "severity": "high",
+       "confidence": 0.7,
+       "cwe": [
+        "CWE-22"
+       ],
+       "issue": "path_traversal",
+       "audit": false,
+       "source": "cps/editbooks.py:620",
+       "hops": 2
+      }
+     ],
+     "powerline-gitstatus-w67g-vuln": [],
+     "powerline-gitstatus-w67g-fix": []
+    }
+   }
+  }
+ }
+}

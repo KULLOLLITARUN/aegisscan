@@ -1,4 +1,4 @@
-import { scoreLabel, verdictSentence, previousScan, scoreDelta } from '../../lib/verdict'
+import { scoreLabel, verdictSentence, startHint, previousScan, scoreDelta } from '../../lib/verdict'
 import { scoreStatus, statusVar } from '../../lib/score'
 import ScoreNumber from '../ScoreNumber'
 import { useScan } from '../../context/ScanContext'
@@ -6,6 +6,9 @@ import { useScan } from '../../context/ScanContext'
 const nf = new Intl.NumberFormat('en', { maximumFractionDigits: 1, minimumFractionDigits: 1 })
 
 const MAX_STEPS = 8
+
+// Let a long file name wrap after an underscore, dot or slash instead of in the middle of a word.
+const breakable = (text) => text.split(/(?<=[_./])/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]))
 
 function Live({ steps, liveSec }) {
   // A long scan reports many steps; show the latest ones so the list never runs into the text below it.
@@ -55,43 +58,54 @@ export default function Verdict({ result, scanning, error, history, historyStatu
   const { diff } = useScan()
   if (scanning) return <div className="ag-score"><Live steps={steps} liveSec={liveSec} /></div>
 
-  const has = result && result.security_score != null
+  // "No change since last scan" already says it, so the new/fixed line is only shown when it adds something.
+  const noScoreChange = result ? scoreDelta(result.security_score, previousScan(history, result)?.security_score) === 0 : false
+  // After a failed scan `result` can still hold an earlier scan; never show its numbers as if they were this scan's.
+  const usable = result && !error
+  const noFiles = usable && result.files_analyzed === 0
+  const has = usable && !noFiles && result.security_score != null
   const sec = has ? result.security_score : null
-  const opt = result?.optimization_score
+  const opt = usable && !noFiles ? result.optimization_score : null
+  const hint = usable && !noFiles ? startHint(result.findings) : null
 
   return (
     <div className="ag-score">
-      <div className="ag-label">Security score</div>
-      <div className="ag-hero" aria-label={has ? `Security score ${nf.format(sec)} out of 100, ${scoreLabel(sec)}` : 'No score yet'}>
-        {has ? <ScoreNumber key={result.scan_id} value={sec} /> : '--'}
-        <small>/ 100</small>
+      <p className="ag-verdict">
+        {error ? 'The scan did not finish.' : noFiles ? 'No files were analysed.' : result ? verdictSentence(result.findings) : 'Run a scan to see a verdict.'}
+      </p>
+      {noFiles && <p className="ag-start">Nothing was scored. Check that the folder holds supported source files.</p>}
+      {hint && <p className="ag-start">{breakable(hint)}</p>}
+      <div className="ag-scorerow">
+        <span className="ag-label">Security score</span>
+        <div className="ag-hero ag-hero-sm" aria-label={has ? `Security score ${nf.format(sec)} out of 100, ${scoreLabel(sec)}` : 'No score yet'}>
+          {has ? <ScoreNumber key={result.scan_id} value={sec} /> : '--'}
+          <small>/ 100</small>
+          {has && (
+            <span className="ag-status-chip" aria-hidden="true">
+              <i className="ag-dot" style={{ '--c': statusVar(scoreStatus(sec)) }} />{scoreLabel(sec)}
+            </span>
+          )}
+        </div>
       </div>
-      {has && (
-        <span className="ag-status-chip" aria-hidden="true">
-          <i className="ag-dot" style={{ '--c': statusVar(scoreStatus(sec)) }} />{scoreLabel(sec)}
-        </span>
-      )}
       <div className="ag-ruler" aria-hidden="true">
         {has && <i key={result.scan_id} style={{ '--v': Math.min(1, Math.max(0, sec / 100)), '--c': statusVar(scoreStatus(sec)) }} />}
       </div>
       <div className="ag-ruler-labels ag-mono" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
-      <p className="ag-verdict">
-        {error ? 'The scan did not finish.' : result ? verdictSentence(result.findings) : 'Run a scan to see a verdict.'}
-      </p>
       {result && !error && <DeltaLine result={result} history={history} historyStatus={historyStatus} />}
-      {result && !error && diff && (
+      {result && !error && diff && !(noScoreChange && diff.newIds.size === 0 && diff.fixed.length === 0) && (
         <span className="ag-delta ag-mono ag-newfixed">
           <b>{diff.newIds.size}</b> new, <b>{diff.fixed.length}</b> fixed since the previous scan
         </span>
       )}
       <div className="ag-opt">
-        <span className="ag-label">Optimization</span>
+        <span className="ag-label">Performance score</span>
         <span />
         <span>
           <span className="ag-num">{opt != null ? nf.format(opt) : '--'}</span>{' '}
           <span className="ag-muted" style={{ fontSize: 'var(--text-sm)' }}>{scoreLabel(opt)}</span>
         </span>
       </div>
+      {usable && !noFiles && <p className="ag-optnote">Counts performance findings only, such as slow patterns. 100 means none were found.</p>}
     </div>
   )
 }

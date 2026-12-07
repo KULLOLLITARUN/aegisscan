@@ -127,3 +127,18 @@ def test_hosted_mode_adds_hsts(base_url, monkeypatch) -> None:
     monkeypatch.setenv("AEGISSCAN_ACCESS_TOKEN", "x" * 24)
     resp = _get(base_url + "/api/health")
     assert resp.headers["Strict-Transport-Security"].startswith("max-age=")
+
+
+def test_dashboard_fonts_are_served_as_fonts(tmp_path: Path, monkeypatch, base_url) -> None:
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "f.woff2").write_bytes(b"wOF2")
+    _use_dist(monkeypatch, tmp_path)
+    resp = _get(base_url + "/assets/f.woff2")
+    assert resp.status == 200
+    assert resp.headers["Content-Type"] == "font/woff2"
+
+
+def test_csp_allows_no_third_party_font_service() -> None:
+    csp = _csp_for_html(b"<!doctype html><body></body>")
+    assert "googleapis" not in csp and "gstatic" not in csp
+    assert "font-src 'self'" in csp

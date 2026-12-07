@@ -11,6 +11,7 @@ import { ScanProvider } from './context/ScanContext'
 import { ThemeProvider } from './context/ThemeContext'
 import { ToastProvider } from './context/ToastContext'
 import './index.css'
+import './styles/fonts.css'
 import './styles/tokens.css'
 import './styles/aegis.css'
 

@@ -1,10 +1,17 @@
 import { useEffect, useRef } from 'react'
+import { useScan } from '../../context/ScanContext'
+import { shortenTarget } from '../../lib/paths'
+
+// A long absolute path (a Windows drive path) is shortened to its last two parts; the full text stays in the title.
+const shortPaths = (m) => String(m).replace(/\b[A-Za-z]:[\\/][^\s,;)]+/g, (p) => `…/${p.split(/[\\/]/).slice(-2).join('/')}`)
 
 const clock = (d) => (d instanceof Date ? d.toLocaleTimeString('en-GB', { hour12: false }) : '')
 
 /** The SSE log stream: progress lines plus backend log records, in arrival order. */
 export default function ActivityLog({ logs, scanning, nowSeconds, tall = false }) {
   const ref = useRef(null)
+  const { scanResult, targetPath } = useScan()
+  const target = scanResult?.target_path || targetPath
   useEffect(() => {
     if (scanning && ref.current) ref.current.scrollTop = ref.current.scrollHeight
   }, [logs, scanning])
@@ -30,8 +37,10 @@ export default function ActivityLog({ logs, scanning, nowSeconds, tall = false }
       {logs.map((l, i) => (
         <div key={l.id} className={i === nowIdx ? 'now' : ''} aria-current={i === nowIdx ? 'true' : undefined}>
           <span className="ts">{clock(l.ts)}</span>
-          <span className={l.level}>{l.level}</span>
-          <span>{l.message}</span>
+          <span className={l.level}>
+            {l.level === 'info' ? <><span aria-hidden="true">·</span><span className="visually-hidden">info</span></> : l.level}
+          </span>
+          <span title={l.message}>{shortPaths(shortenTarget(l.message, target))}</span>
         </div>
       ))}
     </div>

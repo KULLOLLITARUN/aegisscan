@@ -38,6 +38,15 @@ class Category(str, Enum):
     OTHER = "other"
 
 
+class FlowStep(BaseModel):
+    """One step of a data flow: where outside input enters (source), a call it passes through, or the
+    dangerous call it reaches (sink). ``file`` is relative to the scanned folder."""
+
+    file: str
+    line: int
+    role: str   # "source" | "call" | "sink"
+
+
 class Finding(BaseModel):
     """
     A single security or optimization finding, normalized from any source.
@@ -63,8 +72,16 @@ class Finding(BaseModel):
     suggested_fix: Optional[str] = None          # corrected code / guidance (V2+)
     fix_patch: Optional[str] = None              # unified git diff patch snippet (V8+)
 
+    # Documentation links (http/https only) taken from the tool's own rule metadata, e.g. Semgrep's
+    # ``references``. Never written by the LLM and never taken from the scanned code.
+    references: list[str] = Field(default_factory=list)
+
+    # The path from outside input to the flagged call, when a tool traced one (aegis-taint today).
+    # Empty when no tool traced a path: never inferred.
+    flow: list[FlowStep] = Field(default_factory=list)
+
     # Source tracking
-    rule_source: str         # "semgrep" | "bandit" | "gitleaks" | "llm" | "correlated"
+    rule_source: str         # "semgrep" | "bandit" | "gosec" | "aegis-taint" | "gitleaks" | "llm" | "correlated"
     provider: Optional[str] = None   # "groq" (V2+; Groq only per project constraint)
     model: Optional[str] = None      # e.g. "llama-3.3-70b" (V2+)
 
@@ -86,6 +103,12 @@ class Finding(BaseModel):
     # never hides a finding or changes severity or score.
     triage_verdict: Optional[str] = None
     triage_reason: Optional[str] = None
+
+    # An audit note: a rule that flags a dangerous API by its presence (eval, pickle, shell=True, an
+    # XML parser, an import) without evidence that attacker input reaches it. Reported at the tool's
+    # severity and confidence; the OWASP benchmark does not count it as "vulnerability found".
+    # Which rules are audit rules is fixed in scanner/static_analysis/audit.py.
+    audit: bool = False
 
     @computed_field  # type: ignore[prop-decorator]
     @property

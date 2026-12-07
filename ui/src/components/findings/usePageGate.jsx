@@ -39,8 +39,10 @@ export function usePageGate(title, needsFindings = true) {
     return (
       <div className="ag-state">
         <h2>{title}</h2>
-        <h3>No findings in this scan</h3>
-        <p>Nothing was reported in {scanResult.files_analyzed} analysed {scanResult.files_analyzed === 1 ? 'file' : 'files'}.</p>
+        <h3>{scanResult.files_analyzed === 0 ? 'No files were analysed' : 'No findings in this scan'}</h3>
+        <p>{scanResult.files_analyzed === 0
+          ? 'Check that the folder holds supported source files.'
+          : `Nothing was reported in ${scanResult.files_analyzed} analysed ${scanResult.files_analyzed === 1 ? 'file' : 'files'}.`}</p>
       </div>
     )
   }

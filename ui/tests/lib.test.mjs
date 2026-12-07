@@ -7,8 +7,8 @@ import { parseNotes, isDownweighted } from '../src/lib/notes.js'
 import { findingKey, triageKey, diffResults } from '../src/lib/findingKey.js'
 import { scoreStatus, formatScore } from '../src/lib/score.js'
 import { parseTs } from '../src/lib/time.js'
-import { normPath, relPath } from '../src/lib/paths.js'
-import { scoreLabel, verdictSentence, previousScan, scoreDelta } from '../src/lib/verdict.js'
+import { normPath, relPath, shortRel, shortenTarget } from '../src/lib/paths.js'
+import { scoreLabel, verdictSentence, startHint, previousScan, scoreDelta } from '../src/lib/verdict.js'
 
 const f = (over = {}) => ({
   id: Math.random().toString(36).slice(2),
@@ -21,6 +21,13 @@ test('parseNotes turns known prefixes into badges and keeps the rest of the text
   const r = parseNotes('[non-production path: test, example or docs code; severity lowered one level] [model remark about code quality or tooling; severity and confidence capped] Real text.')
   assert.deepEqual(r.notes.map((n) => n.key), ['nonprod', 'llm'])
   assert.equal(r.text, 'Real text.')
+})
+
+test('parseNotes recognises the audit note the scanner adds', () => {
+  const r = parseNotes('[audit note: dangerous API used; no evidence that attacker input reaches it] Use of eval.')
+  assert.deepEqual(r.notes.map((n) => n.key), ['audit'])
+  assert.equal(r.text, 'Use of eval.')
+  assert.equal(isDownweighted({ explanation: '[audit note: x] y' }), true)
 })
 
 test('parseNotes leaves unknown brackets and plain text alone', () => {
@@ -92,6 +99,16 @@ test('parseTs reads SQLite UTC timestamps as UTC and leaves zoned ones alone', (
   assert.equal(parseTs(null), null)
 })
 
+test('shortenTarget drops the scan folder from log lines', () => {
+  const t = 'D:\\proj\\my-app'
+  assert.equal(shortenTarget('Gitleaks: 0 secrets found in D:\\proj\\my-app', t), 'Gitleaks: 0 secrets found in my-app')
+  assert.equal(shortenTarget('Bandit: 3 findings in d:/PROJ/my-app/src/a.py', t), 'Bandit: 3 findings in src/a.py')
+  assert.equal(shortenTarget('nothing to shorten', t), 'nothing to shorten')
+  assert.equal(shortenTarget('x in C:\\other', t), 'x in C:\\other')
+  assert.equal(shortenTarget('in a', 'a'), 'in a')
+  assert.equal(shortenTarget('v1.2 (a+b) in D:\\p(1)\\x', 'D:\\p(1)\\x'), 'v1.2 (a+b) in x')
+})
+
 test('normPath and relPath', () => {
   assert.equal(normPath('C:\\a\\b\\\\'), 'C:/a/b')
   assert.equal(normPath('/'), '/')
@@ -99,7 +116,23 @@ test('normPath and relPath', () => {
   assert.equal(relPath('/elsewhere/x.py', '/a'), '/elsewhere/x.py')
 })
 
+test('shortRel keeps short paths and trims long ones to the last two parts', () => {
+  assert.equal(shortRel('a/b.py'), 'a/b.py')
+  assert.equal(shortRel('one/two/three/four/five/six/seven/eight_nine.py'), '…/seven/eight_nine.py')
+  assert.equal(shortRel('averyveryveryverylongsinglefilenamewithnoslashes_at_all_really.py'), 'averyveryveryverylongsinglefilenamewithnoslashes_at_all_really.py')
+})
+
 // ---- verdict ----
+test('startHint names the worst finding and its file', () => {
+  const hi = f({ severity: 'high', issue_type: 'Command Injection', file_path: 'C:\\proj\\ingest.py' })
+  const cr = f({ severity: 'critical', issue_type: 'SQL Injection', file_path: '/a/db.py' })
+  assert.equal(startHint([hi, cr]), 'Start with SQL Injection in db.py.')
+  assert.equal(startHint([hi]), 'Start with Command Injection in ingest.py.')
+  assert.equal(startHint([f({ severity: 'medium', issue_type: 'X', file_path: 'a.py' })]), null)
+  assert.equal(startHint([f({ severity: 'high', issue_type: '', file_path: 'a.py' })]), null)
+  assert.equal(startHint([]), null)
+})
+
 test('verdictSentence and previousScan', () => {
   assert.equal(verdictSentence([]), 'No findings in this scan.')
   assert.equal(verdictSentence([f({ severity: 'critical' }), f({ severity: 'high' }), f({ severity: 'high' })]), '1 critical and 2 high issues need fixing first.')

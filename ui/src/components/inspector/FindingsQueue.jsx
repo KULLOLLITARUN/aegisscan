@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { SEVERITIES, SEVERITY_LABEL, normSeverity, normCategory, CATEGORY_LABEL, sourceLabel } from '../../constants'
 import Count from '../Count'
-import { relPath } from '../../lib/paths'
+import { relPath, shortRel } from '../../lib/paths'
 import { sortFindings } from '../../lib/scene'
 import ScanErrorBody from '../findings/ScanErrorBody'
 import NoteBadges from '../findings/NoteBadges'
@@ -76,8 +76,10 @@ export default function FindingsQueue({ result, scanning, error, selectedId, onS
   if (!findings.length) {
     return (
       <div className="ag-state">
-        <h3>No findings in this scan</h3>
-        <p>Nothing was reported in {result.files_analyzed} analysed {result.files_analyzed === 1 ? 'file' : 'files'}. A deep scan sends every chunk to the LLM pass.</p>
+        <h3>{result.files_analyzed === 0 ? 'No files were analysed' : 'No findings in this scan'}</h3>
+        <p>{result.files_analyzed === 0
+          ? 'Check that the folder holds supported source files.'
+          : `Nothing was reported in ${result.files_analyzed} analysed ${result.files_analyzed === 1 ? 'file' : 'files'}. A deep scan sends every chunk to the LLM pass.`}</p>
       </div>
     )
   }
@@ -137,7 +139,7 @@ export default function FindingsQueue({ result, scanning, error, selectedId, onS
                   <span>
                     <span className="ag-issue">{f.issue_type}<FindingFlags finding={f} /></span>
                     <span className="ag-sub">
-                      <span className="ag-mono ag-loc">{relPath(f.file_path, result.target_path)}:{f.line_start}</span>
+                      <span className="ag-mono ag-loc" title={`${relPath(f.file_path, result.target_path)}:${f.line_start}`}>{shortRel(relPath(f.file_path, result.target_path))}:{f.line_start}</span>
                       <span>{sourceLabel(f.rule_source)}</span>
                       <NoteBadges explanation={f.explanation} compact />
                     </span>

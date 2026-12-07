@@ -19,6 +19,18 @@ export function verdictSentence(findings) {
 }
 
 /**
+ * Where to start: the first finding of the highest severity, named by its issue type and file.
+ * Null when there is nothing critical or high, or the finding has no issue type to name.
+ */
+export function startHint(findings) {
+  const list = findings ?? []
+  const pick = list.find((f) => normSeverity(f.severity) === 'critical') ?? list.find((f) => normSeverity(f.severity) === 'high')
+  if (!pick?.issue_type) return null
+  const file = String(pick.file_path || '').replace(/\\/g, '/').split('/').pop()
+  return file ? `Start with ${pick.issue_type} in ${file}.` : `Start with ${pick.issue_type}.`
+}
+
+/**
  * The most recent history row for the same target that was made BEFORE the current scan.
  * (History is newest first. Without the time check, opening an older result while a newer scan
  * exists compared it with the future one and reported a drop that never happened.)

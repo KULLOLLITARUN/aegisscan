@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { SEVERITY_LABEL, TRIAGE_LABEL, TRIAGE_VERDICT_LABEL, patchLabel, normSeverity, sourceLabel } from '../../constants'
 import CategoryTag from '../findings/CategoryTag'
 import NoteBadges from '../findings/NoteBadges'
@@ -5,8 +6,72 @@ import { parseNotes } from '../../lib/notes'
 import { useToast } from '../../context/ToastContext'
 import { useScan } from '../../context/ScanContext'
 import FindingFlags from '../findings/FindingFlags'
-import { relPath } from '../../lib/paths'
+import { relPath, baseName } from '../../lib/paths'
 import { highlight, parseDiff } from './highlight.jsx'
+import { fetchFixPrompt } from '../../lib/api'
+
+/**
+ * Copy text that is still being fetched. The clipboard write starts inside the click (a ClipboardItem
+ * fed by a promise), so browsers that demand a fresh click (Safari) still allow it; plain writeText
+ * after the fetch is the fallback. Resolves true when copied, false when the browser refused.
+ */
+async function copyPending(textPromise) {
+  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+    try {
+      const blob = textPromise.then((t) => new Blob([t], { type: 'text/plain' }))
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])
+      return true
+    } catch (err) {
+      if (err?.name !== 'NotAllowedError' && err?.name !== 'TypeError') throw err
+    }
+  }
+  const text = await textPromise
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Copy the fix prompt: the code, the proof and the steps, for the user's own coding agent. */
+function FixPromptButton({ finding, result, onBlocked }) {
+  const { token, options } = useScan()
+  const { toast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const copyPrompt = async () => {
+    setBusy(true)
+    onBlocked(null)
+    const pending = fetchFixPrompt({ scanId: result?.scan_id, finding, privacy: options?.privacy }, token)
+    try {
+      if (await copyPending(pending)) {
+        toast('Fix prompt copied. Paste it into your coding agent.')
+      } else {
+        onBlocked(await pending)
+        toast('The browser blocked copying. The prompt is shown below to copy by hand.', 'err')
+      }
+    } catch (err) {
+      toast(err?.message || 'Could not build the fix prompt', 'err')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <button type="button" className="ag-btn ag-btn--primary" onClick={copyPrompt} disabled={busy} aria-describedby="ag-fixprompt-note">
+      {busy ? 'Building prompt…' : 'Copy fix prompt'}
+    </button>
+  )
+}
+
+/** Shown only when the browser refused to copy: the prompt, selected, ready to copy by hand. */
+function BlockedPrompt({ text }) {
+  return (
+    <label className="ag-blocked-prompt">
+      <span>The browser did not allow copying. Select all and copy this prompt.</span>
+      <textarea readOnly value={text} rows={10} onFocus={(e) => e.target.select()} ref={(el) => el?.select()} />
+    </label>
+  )
+}
 
 /** Mark a finding a false positive or an accepted risk (local mode), or reopen it. */
 function TriageActions({ finding }) {
@@ -39,6 +104,8 @@ function Code({ children }) {
 
 export default function Evidence({ finding, result, scanning }) {
   const { toast } = useToast()
+  // A prompt the browser refused to copy, kept with the finding it belongs to.
+  const [blocked, setBlocked] = useState(null)
 
   if (scanning) {
     return <div className="ag-state" role="status"><h3>Scan in progress</h3><p>Evidence is available once the scan completes.</p></div>
@@ -65,7 +132,9 @@ export default function Evidence({ finding, result, scanning }) {
     })
     .filter((l, i, a) => !(embedded && l.text.trim() === '' && i === a.length - 1))
   const diff = finding.fix_patch ? parseDiff(finding.fix_patch) : null
-  const fixText = finding.fix_patch || finding.suggested_fix || ''
+  // A suggested fix that is only a web address (Bandit's documentation link) is a reference, not a fix.
+  const isReference = !finding.fix_patch && /^https?:\/\/[^\s<>"']+$/.test(String(finding.suggested_fix ?? '').trim())
+  const fixText = isReference ? '' : finding.fix_patch || finding.suggested_fix || ''
 
   const copy = async () => {
     try {
@@ -87,10 +156,10 @@ export default function Evidence({ finding, result, scanning }) {
       <h3>{finding.issue_type}<FindingFlags finding={finding} /></h3>
       <div className="ag-facts">
         <div>Confidence<b>{Math.round((finding.confidence ?? 0) * 100)}%</b></div>
-        <div>Location<b>{loc}</b></div>
+        <div>Location<b title={loc}>{baseName(relPath(finding.file_path, result?.target_path))}:{finding.line_start}</b></div>
         <div>Source<b>{sourceLabel(finding.rule_source)}</b></div>
         {(finding.cwe?.length > 0 || finding.owasp?.length > 0) && (
-          <div>Weakness
+          <div className="ag-fact-wide">Weakness
             <b>
               {finding.cwe.map((c, i) => (
                 <span key={c}>
@@ -131,7 +200,7 @@ export default function Evidence({ finding, result, scanning }) {
         ) : <p>No code snippet was captured for this finding.</p>}
       </div>
       <div>
-        <div className="ag-sub-h">Suggested fix</div>
+        <div className="ag-sub-h">{isReference ? 'Reference (documentation, not a fix)' : 'Suggested fix'}</div>
         {finding.fix_patch && (
           <p className="ag-muted" style={finding.patch_applies === false ? { color: 'var(--sev-high)' } : undefined}>
             {patchLabel(finding.patch_source, finding.patch_applies)}
@@ -147,6 +216,8 @@ export default function Evidence({ finding, result, scanning }) {
               </span>
             ))}
           </Code>
+        ) : isReference ? (
+          <p className="ag-ref"><a href={String(finding.suggested_fix).trim()} target="_blank" rel="noopener noreferrer">{String(finding.suggested_fix).trim()}</a></p>
         ) : finding.suggested_fix ? (
           <Code>
             {String(finding.suggested_fix).replace(/\r\n/g, '\n').split('\n').map((l, i) => (
@@ -156,11 +227,18 @@ export default function Evidence({ finding, result, scanning }) {
         ) : <p>No fix was suggested for this finding.</p>}
       </div>
       <div className="ag-actions">
-        <button type="button" className="ag-btn ag-btn--primary" onClick={copy} disabled={!fixText}>
-          {finding.fix_patch || !fixText ? 'Copy patch' : 'Copy fix'}
-        </button>
+        <FixPromptButton finding={finding} result={result} onBlocked={(text) => setBlocked(text ? { id: finding.id, text } : null)} />
+        {fixText ? (
+          <button type="button" className="ag-btn" onClick={copy}>
+            {finding.fix_patch ? 'Copy patch' : 'Copy fix'}
+          </button>
+        ) : null}
         <TriageActions finding={finding} />
       </div>
+      <p id="ag-fixprompt-note" className="ag-actions-note">
+        The fix prompt holds this code, the proof and the steps, for your own coding agent. It is built on this machine; no AI is called.
+      </p>
+      {blocked && blocked.id === finding.id ? <BlockedPrompt text={blocked.text} /> : null}
     </div>
   )
 }

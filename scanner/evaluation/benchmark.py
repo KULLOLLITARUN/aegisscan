@@ -126,6 +126,7 @@ class BenchmarkMetrics:
     missed: list[str] = field(default_factory=list)
     false_positive_items: list[str] = field(default_factory=list)
     llm: dict | None = None
+    tpr_minus_fpr: float = 0.0        # recall (in scope) minus file-level FPR; see the note in print_report
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -234,6 +235,7 @@ def evaluate(
         f1_score=f1,
         false_positive_rate=_ratio(len(flagged_files), clean_files, empty=0.0),
         total_duration_seconds=0.0,
+        tpr_minus_fpr=round(recall - _ratio(len(flagged_files), clean_files, empty=0.0), 4),
         labels_total=total_labels,
         labels_in_scope=in_scope,
         labels_matched=len(matched_labels),
@@ -347,6 +349,9 @@ class BenchmarkRunner:
         print(f" F1 Score                   : {m.f1_score:.2%}")
         print(f" False Positive Rate (files): {m.false_positive_rate:.2%} "
               f"({m.clean_files_flagged}/{m.clean_files} clean files flagged)")
+        print(f" TPR - FPR (file-level)     : {m.tpr_minus_fpr:+.3f}")
+        print(" NOTE: self-authored regression corpus (labels written alongside the rules). It shows known")
+        print("       rules still fire; it is not a measure of real-world detection. See docs/BENCHMARK_SPEC.md.")
         print(f" Total Evaluation Time      : {m.total_duration_seconds:.2f}s")
 
         if m.per_source:

@@ -20,6 +20,7 @@ from pathlib import Path
 from scanner.models.cwe import parse_cwe
 from scanner.models.finding import Finding, Severity
 from scanner.static_analysis import status
+from scanner.static_analysis.audit import as_audit, is_bandit_audit
 from scanner.static_analysis.scope import batches
 
 log = logging.getLogger(__name__)
@@ -195,7 +196,7 @@ def _normalize(item: dict, target: Path) -> Finding:
     line_range = item.get("line_range", [line_start])
     line_end = int(max(line_range)) if line_range else line_start
 
-    return Finding(
+    finding = Finding(
         file_path=Path(item["filename"]),
         issue_type=item.get("test_name", "unknown").replace("_", " ").title(),
         category=_infer_category(test_id),
@@ -211,3 +212,4 @@ def _normalize(item: dict, target: Path) -> Finding:
         rule_source="bandit",
         cwe=parse_cwe(item.get("issue_cwe")),
     )
+    return as_audit(finding) if is_bandit_audit(test_id) else finding

@@ -1,0 +1,836 @@
+[
+ {
+  "pair": "basic-ftp-5rq4",
+  "language": "TypeScript",
+  "regions": [
+   {
+    "file": "src/Client.ts",
+    "lines": [
+     2,
+     2
+    ],
+    "functions": [],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/Client.ts",
+    "lines": [
+     706,
+     706
+    ],
+    "functions": [
+     "Client._downloadFromWorkingDir"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "Client._downloadFromWorkingDir",
+      "file": "src/index.ts",
+      "line": 4
+     }
+    ]
+   }
+  ],
+  "skipped_files": [],
+  "yes": true
+ },
+ {
+  "pair": "node-dns-sync-wh69",
+  "language": "JavaScript",
+  "regions": [
+   {
+    "file": "lib/dns-sync.js",
+    "lines": [
+     9,
+     9
+    ],
+    "functions": [],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "lib/dns-sync.js",
+    "lines": [
+     28,
+     28
+    ],
+    "functions": [
+     "resolve"
+    ],
+    "yes": false,
+    "evidence": []
+   }
+  ],
+  "skipped_files": [],
+  "yes": false
+ },
+ {
+  "pair": "agentscope-c4cc",
+  "language": "Python",
+  "regions": [
+   {
+    "file": "src/agentscope/studio/_app.py",
+    "lines": [
+     766,
+     766
+    ],
+    "functions": [
+     "_delete_workflow"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "_delete_workflow",
+      "file": "src/agentscope/studio/_app_online.py",
+      "line": 34
+     }
+    ]
+   }
+  ],
+  "skipped_files": [],
+  "yes": true
+ },
+ {
+  "pair": "osm-static-maps-pxcf",
+  "language": "JavaScript",
+  "regions": [
+   {
+    "file": "src/server.js",
+    "lines": [
+     20,
+     20
+    ],
+    "functions": [],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/server.js",
+    "lines": [
+     43,
+     45
+    ],
+    "functions": [],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/server.js",
+    "lines": [
+     47,
+     49
+    ],
+    "functions": [],
+    "yes": false,
+    "evidence": []
+   }
+  ],
+  "skipped_files": [],
+  "yes": false
+ },
+ {
+  "pair": "suricata-update-7c4h",
+  "language": "Python",
+  "regions": [
+   {
+    "file": "suricata/update/config.py",
+    "lines": [
+     136,
+     136
+    ],
+    "functions": [
+     "init"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "init",
+      "file": "suricata/update/main.py",
+      "line": 1073
+     }
+    ]
+   },
+   {
+    "file": "suricata/update/config.py",
+    "lines": [
+     142,
+     142
+    ],
+    "functions": [
+     "init"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "init",
+      "file": "suricata/update/main.py",
+      "line": 1073
+     }
+    ]
+   },
+   {
+    "file": "suricata/update/sources.py",
+    "lines": [
+     99,
+     99
+    ],
+    "functions": [
+     "Index.reload"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "Index.reload",
+      "file": "suricata/update/main.py",
+      "line": 872
+     }
+    ]
+   },
+   {
+    "file": "suricata/update/sources.py",
+    "lines": [
+     131,
+     131
+    ],
+    "functions": [
+     "get_enabled_sources"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "get_enabled_sources",
+      "file": "suricata/update/commands/listenabledsources.py",
+      "line": 49
+     },
+     {
+      "function": "get_enabled_sources",
+      "file": "suricata/update/main.py",
+      "line": 856
+     }
+    ]
+   }
+  ],
+  "skipped_files": [],
+  "yes": true
+ },
+ {
+  "pair": "kestra-34pm",
+  "language": "TypeScript",
+  "regions": [
+   {
+    "file": "ui/src/utils/markdown_plugins/link.ts",
+    "lines": [
+     22,
+     22
+    ],
+    "functions": [
+     "linkTag"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "linkTag",
+      "file": "ui/src/utils/markdownDeps.ts",
+      "line": 11
+     }
+    ]
+   }
+  ],
+  "skipped_files": [],
+  "yes": true
+ },
+ {
+  "pair": "openclaw-f6pf",
+  "language": "TypeScript",
+  "regions": [
+   {
+    "file": "src/media/parse.ts",
+    "lines": [
+     21,
+     24
+    ],
+    "functions": [
+     "isLikelyLocalPath"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/media/parse.ts",
+    "lines": [
+     29,
+     29
+    ],
+    "functions": [
+     "isLikelyLocalPath"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/media/parse.ts",
+    "lines": [
+     54,
+     54
+    ],
+    "functions": [
+     "isValidMedia"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/media/parse.ts",
+    "lines": [
+     172,
+     172
+    ],
+    "functions": [
+     "splitMediaFromOutput"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "splitMediaFromOutput",
+      "file": "src/agents/pi-embedded-subscribe.tools.ts",
+      "line": 3
+     },
+     {
+      "function": "splitMediaFromOutput",
+      "file": "src/auto-reply/reply/reply-directives.ts",
+      "line": 1
+     },
+     {
+      "function": "splitMediaFromOutput",
+      "file": "src/auto-reply/reply/streaming-directives.ts",
+      "line": 2
+     }
+    ]
+   }
+  ],
+  "skipped_files": [],
+  "yes": true
+ },
+ {
+  "pair": "logkitty-v8v8",
+  "language": "TypeScript",
+  "regions": [
+   {
+    "file": "src/android/adb.ts",
+    "lines": [
+     1,
+     1
+    ],
+    "functions": [],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/android/adb.ts",
+    "lines": [
+     28,
+     28
+    ],
+    "functions": [
+     "spawnLogcatProcess"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/android/adb.ts",
+    "lines": [
+     52,
+     52
+    ],
+    "functions": [
+     "getApplicationPid"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "getApplicationPid",
+      "file": "src/android/AndroidFilter.ts",
+      "line": 2
+     }
+    ]
+   },
+   {
+    "file": "src/android/adb.ts",
+    "lines": [
+     54,
+     56
+    ],
+    "functions": [
+     "getApplicationPid"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "getApplicationPid",
+      "file": "src/android/AndroidFilter.ts",
+      "line": 2
+     }
+    ]
+   }
+  ],
+  "skipped_files": [],
+  "yes": true
+ },
+ {
+  "pair": "piccolo-admin-pmww",
+  "language": "Python",
+  "regions": [
+   {
+    "file": "piccolo_admin/endpoints.py",
+    "lines": [
+     32,
+     32
+    ],
+    "functions": [],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "piccolo_admin/endpoints.py",
+    "lines": [
+     669,
+     669
+    ],
+    "functions": [
+     "AdminRouter.__init__"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "piccolo_admin/endpoints.py",
+    "lines": [
+     671,
+     674
+    ],
+    "functions": [
+     "AdminRouter.__init__"
+    ],
+    "yes": false,
+    "evidence": []
+   }
+  ],
+  "skipped_files": [],
+  "yes": false
+ },
+ {
+  "pair": "calibre-web-h65g",
+  "language": "Python",
+  "regions": [
+   {
+    "file": "cps/helper.py",
+    "lines": [
+     737,
+     737
+    ],
+    "functions": [
+     "save_cover_from_url"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "save_cover_from_url",
+      "file": "cps/editbooks.py",
+      "line": 808
+     }
+    ]
+   },
+   {
+    "file": "cps/helper.py",
+    "lines": [
+     740,
+     740
+    ],
+    "functions": [
+     "save_cover_from_url"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "save_cover_from_url",
+      "file": "cps/editbooks.py",
+      "line": 808
+     }
+    ]
+   }
+  ],
+  "skipped_files": [],
+  "yes": true
+ },
+ {
+  "pair": "html2pdf-js-w8x4",
+  "language": "JavaScript",
+  "regions": [
+   {
+    "file": "src/utils.js",
+    "lines": [
+     1,
+     1
+    ],
+    "functions": [],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/utils.js",
+    "lines": [
+     17,
+     24
+    ],
+    "functions": [
+     "createElement"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "createElement",
+      "file": "src/plugin/pagebreaks.js",
+      "line": 2
+     },
+     {
+      "function": "createElement",
+      "file": "src/worker.js",
+      "line": 4
+     }
+    ]
+   }
+  ],
+  "skipped_files": [],
+  "yes": true
+ },
+ {
+  "pair": "powerline-gitstatus-w67g",
+  "language": "Python",
+  "regions": [
+   {
+    "file": "powerline_gitstatus/segments.py",
+    "lines": [
+     30,
+     30
+    ],
+    "functions": [
+     "GitStatusSegment.get_base_command"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "powerline_gitstatus/segments.py",
+    "lines": [
+     36,
+     36
+    ],
+    "functions": [
+     "GitStatusSegment.get_base_command"
+    ],
+    "yes": false,
+    "evidence": []
+   }
+  ],
+  "skipped_files": [],
+  "yes": false
+ },
+ {
+  "pair": "cyberchef-h4hv",
+  "language": "JavaScript",
+  "regions": [
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     80,
+     82
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     87,
+     89
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     94,
+     94
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     98,
+     98
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     103,
+     104
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     110,
+     112
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     117,
+     119
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     124,
+     124
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     128,
+     128
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     132,
+     133
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     139,
+     141
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     146,
+     148
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     153,
+     153
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "src/core/operations/ShowBase64Offsets.mjs",
+    "lines": [
+     157,
+     157
+    ],
+    "functions": [
+     "ShowBase64Offsets.run"
+    ],
+    "yes": false,
+    "evidence": []
+   }
+  ],
+  "skipped_files": [],
+  "yes": false
+ },
+ {
+  "pair": "framework-7fm6",
+  "language": "JavaScript",
+  "regions": [
+   {
+    "file": "utils.js",
+    "lines": [
+     6619,
+     6619
+    ],
+    "functions": [],
+    "yes": false,
+    "evidence": []
+   },
+   {
+    "file": "utils.js",
+    "lines": [
+     6624,
+     6624
+    ],
+    "functions": [
+     "set"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "set",
+      "file": "internal.js",
+      "line": 679
+     },
+     {
+      "function": "set",
+      "file": "nosql.js",
+      "line": 758
+     }
+    ]
+   },
+   {
+    "file": "utils.js",
+    "lines": [
+     6639,
+     6641
+    ],
+    "functions": [
+     "set"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "set",
+      "file": "internal.js",
+      "line": 679
+     },
+     {
+      "function": "set",
+      "file": "nosql.js",
+      "line": 758
+     }
+    ]
+   },
+   {
+    "file": "utils.js",
+    "lines": [
+     6644,
+     6644
+    ],
+    "functions": [
+     "set"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "set",
+      "file": "internal.js",
+      "line": 679
+     },
+     {
+      "function": "set",
+      "file": "nosql.js",
+      "line": 758
+     }
+    ]
+   },
+   {
+    "file": "utils.js",
+    "lines": [
+     6652,
+     6652
+    ],
+    "functions": [
+     "get"
+    ],
+    "yes": true,
+    "evidence": [
+     {
+      "function": "get",
+      "file": "flow.js",
+      "line": 36
+     },
+     {
+      "function": "get",
+      "file": "internal.js",
+      "line": 59
+     },
+     {
+      "function": "get",
+      "file": "nosql.js",
+      "line": 59
+     },
+     {
+      "function": "get",
+      "file": "websocketclient.js",
+      "line": 95
+     }
+    ]
+   }
+  ],
+  "skipped_files": [],
+  "yes": true
+ }
+]

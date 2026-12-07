@@ -4,7 +4,8 @@ HTML report: one self-contained file made from a ScanResult. No network calls, n
 Layout, top to bottom:
   - a plain-language verdict and what to fix first
   - the two scores, the severity counts and a breakdown by category and by OWASP group
-  - the findings as expandable cards with a search box and filters (severity, type, tool)
+  - the findings as expandable cards with a search box and filters (severity, type, tool), each with a
+    collapsed fix prompt for the reader's own coding agent (scanner/fix_prompts.py)
   - how the scan ran (tools, files, anything that did not finish) and earlier scans of the same folder
 
 It follows the system light or dark setting (with a switch), and prints cleanly. All text from the
@@ -18,7 +19,10 @@ from collections import Counter
 from datetime import timezone
 from pathlib import Path
 
+from scanner.config import ScanConfig, load_config
+from scanner.fix_prompts import build_fix_prompt
 from scanner.llm.patcher import patch_label
+from scanner.llm.redactor import PrivacyMode
 from scanner.models.finding import Finding, Severity
 from scanner.models.scan import ScanResult
 from scanner.reporting.html_report_assets import CSS, JS
@@ -76,10 +80,18 @@ def _display_title(f: Finding) -> str:
     return title
 
 
+_BARE_URL = re.compile(r"https?://[^\s<>\"']+")
+
+
+def _is_reference(text: str) -> bool:
+    """A suggested fix that is only a web address (Bandit's documentation link) is a reference, not a fix."""
+    return bool(_BARE_URL.fullmatch(text.strip()))
+
+
 def _link_or_text(text: str) -> str:
     """A bare http(s) address becomes a link; anything else is shown as text."""
     value = text.strip()
-    if re.fullmatch(r"https?://[^\s<>\"']+", value):
+    if _is_reference(value):
         return f'<a href="{_e(value)}" target="_blank" rel="noopener noreferrer">{_e(value)}</a>'
     return _e(value)
 
@@ -99,7 +111,17 @@ def _section(label: str, content: str) -> str:
     return f'<div><div class="lbl">{_e(label)}</div>{content}</div>'
 
 
-def _finding_row(f: Finding, idx: int, root: Path | None = None) -> str:
+def _fix_prompt(f: Finding, root: Path | None, code_root: Path | None, privacy_mode: PrivacyMode | str,
+                config: ScanConfig | None) -> str:
+    """The finding's fix prompt. Without *code_root* no file is read (the result may come from a client),
+    and the path is made relative here so the prompt still says which folder the file is in."""
+    if code_root is not None:
+        return build_fix_prompt(f, code_root, privacy_mode, config=config)
+    relative = f.model_copy(update={"file_path": Path(_rel_path(f, root))})
+    return build_fix_prompt(relative, None, privacy_mode)
+
+
+def _finding_row(f: Finding, idx: int, root: Path | None = None, prompt: str | None = None) -> str:
     """One finding as an expandable card (name kept from the old table layout)."""
     sev = _SEV_NAME[f.severity]
     title = _display_title(f)
@@ -124,7 +146,11 @@ def _finding_row(f: Finding, idx: int, root: Path | None = None) -> str:
         reason = f" {_e(f.triage_reason)}" if f.triage_reason else ""
         body.append(_section("AI triage (advisory)", f"<div><b>{_e(label)}.</b>{reason}</div>"))
     if f.suggested_fix:
-        body.append(_section("Suggested fix", f"<div>{_link_or_text(f.suggested_fix)}</div>"))
+        heading = "Reference (documentation, not a fix)" if _is_reference(f.suggested_fix) else "Suggested fix"
+        body.append(_section(heading, f"<div>{_link_or_text(f.suggested_fix)}</div>"))
+    links = [r for r in f.references if _is_reference(r) and r.strip() != (f.suggested_fix or "").strip()]
+    if links:
+        body.append(_section("References", "<div>" + "<br>".join(_link_or_text(r) for r in links) + "</div>"))
     if f.fix_patch:
         patch_id = f"patch-{idx}"
         body.append(
@@ -132,6 +158,14 @@ def _finding_row(f: Finding, idx: int, root: Path | None = None) -> str:
             f'<span class="muted">{_e(patch_label(f.patch_source, f.patch_applies))}</span>'
             f'<button type="button" class="copy" data-copy="{patch_id}">Copy</button></div>'
             f'<pre id="{patch_id}">{_e(f.fix_patch)}</pre></div>'
+        )
+    if prompt:
+        prompt_id = f"prompt-{idx}"
+        body.append(
+            '<details class="prompt"><summary>Fix prompt</summary>'
+            '<div class="patch-head"><span class="muted">Paste it into your own coding agent.</span>'
+            f'<button type="button" class="copy" data-copy="{prompt_id}">Copy</button></div>'
+            f'<pre id="{prompt_id}">{_e(prompt)}</pre></details>'
         )
 
     return f"""
@@ -173,7 +207,7 @@ def _verdict(result: ScanResult, counts: dict[Severity, int]) -> tuple[str, str,
     total = len(result.findings)
     if crit + high:
         n = crit + high
-        head, cls = f"{n} Critical or High finding{'s' if n != 1 else ''} need attention first.", "bad"
+        head, cls = f"{n} Critical or High finding{'s need' if n != 1 else ' needs'} attention first.", "bad"
     elif med:
         head, cls = f"No Critical or High findings. {med} Medium finding{'s' if med != 1 else ''} to review.", "warn"
     elif total:
@@ -221,8 +255,12 @@ def _history_html(result: ScanResult) -> str:
     )
 
 
-def generate_html(result: ScanResult, output_path: Path) -> None:
-    """Render *result* to a self-contained HTML file at *output_path*."""
+def generate_html(result: ScanResult, output_path: Path, *, code_root: Path | None = None,
+                  privacy_mode: PrivacyMode | str = PrivacyMode.STANDARD) -> None:
+    """Render *result* to a self-contained HTML file at *output_path*.
+
+    *code_root* is the scanned folder, given only by a caller that ran the scan itself: fix prompts may
+    then read the code, the manifests and .aegisscan.toml. *privacy_mode* redacts the prompts."""
     root = result.target_path
     findings = sorted(
         result.findings,
@@ -262,7 +300,11 @@ def generate_html(result: ScanResult, output_path: Path) -> None:
     )
     sources = sorted({f.rule_source for f in findings})
     source_opts = '<option value="all">All tools</option>' + "".join(f'<option value="{_e(s)}">{_e(s)}</option>' for s in sources)
-    cards = "".join(_finding_row(f, i, root) for i, f in enumerate(findings))
+    config = load_config(code_root) if code_root is not None else None
+    cards = "".join(
+        _finding_row(f, i, root, _fix_prompt(f, root, code_root, privacy_mode, config))
+        for i, f in enumerate(findings)
+    )
     tools = f"""
 <div class="tools">
   {chips}

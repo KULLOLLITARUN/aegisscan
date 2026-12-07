@@ -239,3 +239,116 @@ def test_deduplicate_scales_to_thousands_of_findings() -> None:
     start = time.perf_counter()
     deduplicate(findings)
     assert time.perf_counter() - start < 2.0      # about 0.05 s now; it took about 5 s with the old all-pairs scan
+
+
+# ---- Semgrep files that timed out are reported, not hidden -------------------------------------
+def _semgrep_output(monkeypatch, errors: list) -> dict[str, str]:
+    import json
+    monkeypatch.setattr(semgrep_runner, "_find_tool", lambda name: "semgrep")
+    payload = json.dumps({"results": [], "errors": errors})
+    monkeypatch.setattr(semgrep_runner, "_run_bounded",
+                        lambda cmd, timeout_s=None, **kw: subprocess.CompletedProcess(cmd, 0, stdout=payload, stderr=""))
+    with status.collect() as issues:
+        semgrep_runner.run_semgrep(Path("."))
+    return issues
+
+
+def test_semgrep_rule_timeouts_mark_the_run_incomplete(monkeypatch) -> None:
+    timeout = {"code": 2, "level": "warn", "type": "Timeout", "rule_id": "r", "message": "Timeout when running r"}
+    errors = [{**timeout, "path": "/proj/cps/static/js/viewer.js"}, {**timeout, "path": "/proj/cps/kobo.py"},
+              {**timeout, "path": "/proj/cps/kobo.py"}, {"level": "warn", "type": ["OutOfMemory"], "path": "big.js"}]
+    issues = _semgrep_output(monkeypatch, errors)
+    reason = issues["semgrep"]
+    assert "gave up on 3 file(s)" in reason
+    assert "big.js, kobo.py, viewer.js" in reason
+    assert "proj" not in reason   # base names only, no local folders
+
+
+def test_semgrep_other_warnings_do_not(monkeypatch) -> None:
+    issues = _semgrep_output(monkeypatch, [{"level": "warn", "type": "PartialParsing", "path": "a.js"}])
+    assert "semgrep" not in issues
+
+
+def test_semgrep_every_way_of_stopping_early_on_a_file_is_reported(monkeypatch) -> None:
+    # Run 9 lost all of one file's results with no warning: only "timeout"/"memory" types were checked.
+    # Semgrep writes these types as display names or as class names (in a list).
+    kinds = ["Stack overflow", ["StackOverflow"], "Too many matches", ["TooManyMatches_"], "Fatal error",
+             ["FatalError"], "Fixpoint timeout", "Out of memory"]
+    errors = [{"level": "warn", "type": kind, "path": f"f{i}.py"} for i, kind in enumerate(kinds)]
+    reason = _semgrep_output(monkeypatch, errors)["semgrep"]
+    assert f"gave up on {len(kinds)} file(s)" in reason
+    assert "AEGISSCAN_SEMGREP_RULE_TIMEOUT_S" not in reason   # no rule ran out of time: more time would not help
+
+
+def test_semgrep_timeout_warning_names_the_setting(monkeypatch) -> None:
+    reason = _semgrep_output(monkeypatch, [{"level": "warn", "type": "Timeout", "path": "a.js"}])["semgrep"]
+    assert "AEGISSCAN_SEMGREP_RULE_TIMEOUT_S" in reason
+
+
+def test_semgrep_per_file_errors_are_kept_for_diagnosis(monkeypatch, tmp_path) -> None:
+    import json
+    target = tmp_path / "proj"
+    target.mkdir()
+    monkeypatch.setattr(semgrep_runner, "_find_tool", lambda name: "semgrep")
+    payload = json.dumps({"results": [], "errors": [
+        {"level": "warn", "type": "PartialParsing", "path": str(target / "a.js")},
+        {"level": "warn", "type": ["StackOverflow"], "path": str(target / "web.py")},
+        {"level": "warn", "type": "Timeout", "path": str(target / "web.py")},
+        {"level": "warn", "type": "Timeout", "path": str(target / "web.py")},
+        {"level": "warn", "type": "Fatal error", "message": "a warning that names no file"}]})
+    monkeypatch.setattr(semgrep_runner, "_run_bounded",
+                        lambda cmd, timeout_s=None, **kw: subprocess.CompletedProcess(cmd, 0, stdout=payload, stderr=""))
+    with status.collect():
+        semgrep_runner.run_semgrep(target)
+        assert status.file_errors() == {"semgrep": {"(no path)": ["Fatal error"], "a.js": ["PartialParsing"],
+                                                    "web.py": ["StackOverflow", "Timeout"]}}
+        assert status.files_only() == {"semgrep": ["web.py"]}   # a warning without a file is kept, not scored
+    status.file_error("semgrep", "x.py", "Timeout")          # outside collect(): must not raise
+
+
+def test_semgrep_many_timeouts_are_summarised(monkeypatch) -> None:
+    errors = [{"level": "warn", "type": "Timeout", "path": f"f{i}.js"} for i in range(7)]
+    assert "f0.js, f1.js, f2.js and 4 more" in _semgrep_output(monkeypatch, errors)["semgrep"]
+
+
+def test_giving_up_on_files_is_kept_apart_from_whole_run_problems() -> None:
+    with status.collect() as issues:
+        status.gave_up_on("semgrep", ["a.js"], "gave up on 1 file(s)")
+        status.gave_up_on("semgrep", ["b.js"], "gave up again")
+        status.gave_up_on("bandit", ["c.py"], "gave up")
+        status.problem("bandit", "crashed")
+        assert status.files_only() == {"semgrep": ["a.js", "b.js"]}   # bandit also failed as a whole
+    assert issues == {"semgrep": "gave up on 1 file(s)", "bandit": "gave up"}
+    status.gave_up_on("semgrep", ["x"], "outside collect(): must not raise")
+
+
+def test_semgrep_gave_up_files_are_relative_to_the_scanned_folder(monkeypatch, tmp_path) -> None:
+    import json
+    target = tmp_path / "proj"
+    (target / "static").mkdir(parents=True)
+    monkeypatch.setattr(semgrep_runner, "_find_tool", lambda name: "semgrep")
+    payload = json.dumps({"results": [], "errors": [
+        {"level": "warn", "type": "Timeout", "path": str(target / "static" / "viewer.js")}]})
+    monkeypatch.setattr(semgrep_runner, "_run_bounded",
+                        lambda cmd, timeout_s=None, **kw: subprocess.CompletedProcess(cmd, 0, stdout=payload, stderr=""))
+    with status.collect() as issues:
+        semgrep_runner.run_semgrep(target)
+        assert status.files_only() == {"semgrep": ["static/viewer.js"]}
+    assert "static/viewer.js" in issues["semgrep"] and str(tmp_path) not in issues["semgrep"]
+
+
+def test_semgrep_rule_timeout_is_opt_in(monkeypatch, tmp_path) -> None:
+    seen: list[list[str]] = []
+    monkeypatch.setattr(semgrep_runner, "_find_tool", lambda name: "semgrep")
+    monkeypatch.setattr(semgrep_runner, "_run_semgrep_once", lambda cmd: seen.append(cmd) or [])
+    monkeypatch.delenv("AEGISSCAN_SEMGREP_RULE_TIMEOUT_S", raising=False)
+    semgrep_runner.run_semgrep(tmp_path)
+    assert "--timeout" not in seen[-1]                     # default: Semgrep's own limit
+    for value, expected in (("30", "30"), ("0", "0")):
+        monkeypatch.setenv("AEGISSCAN_SEMGREP_RULE_TIMEOUT_S", value)
+        semgrep_runner.run_semgrep(tmp_path)
+        assert seen[-1][seen[-1].index("--timeout") + 1] == expected
+    for bad in ("abc", "-5", ""):
+        monkeypatch.setenv("AEGISSCAN_SEMGREP_RULE_TIMEOUT_S", bad)
+        semgrep_runner.run_semgrep(tmp_path)
+        assert "--timeout" not in seen[-1]

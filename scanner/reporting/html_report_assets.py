@@ -139,6 +139,9 @@ pre { margin: 0; padding: 10px 12px; background: var(--code-bg); border: 1px sol
 .patch-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .copy { font: inherit; font-size: .75rem; padding: 2px 8px; border: 1px solid var(--line); background: var(--card);
         color: var(--ink-2); cursor: pointer; }
+.prompt > summary { cursor: pointer; font-weight: 600; font-size: .85rem; }
+.prompt .patch-head { margin: 6px 0; font-size: .82rem; }
+.prompt pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow-y: auto; }
 .empty { padding: 28px; text-align: center; color: var(--muted); background: var(--card); border: 1px dashed var(--line); }
 details.info > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: .88rem; margin-top: 8px; }
@@ -157,7 +160,7 @@ details.info > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 @media print {
   :root, :root[data-theme] { color-scheme: light; }
   body { background: #fff; color: #000; font-size: 11pt; }
-  .tools, .theme, .copy { display: none !important; }
+  .tools, .theme, .copy, .prompt { display: none !important; }
   .finding, .card, .verdict { break-inside: avoid; }
   pre { white-space: pre-wrap; }
 }
@@ -228,11 +231,14 @@ JS = """
       if (!src) return;
       var text = src.textContent;
       function done() { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done, function () { b.textContent = 'Press Ctrl+C'; });
-      } else {
+      function select() {
         var r = document.createRange(); r.selectNodeContents(src);
         var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Selected: Ctrl+C';
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, select);
+      } else {
+        select();
       }
     });
   });

@@ -661,7 +661,7 @@ def main() -> None:
         save_baseline(result.findings, args.path, args.save_baseline)
 
     if args.html:
-        generate_html(result, args.html)
+        generate_html(result, args.html, code_root=args.path, privacy_mode=args.privacy)
         print(f"  HTML report generated: {args.html}")
 
     if args.fix_prompts:

@@ -4,7 +4,7 @@ Status: **approach approved by the owner, 2026-12-06** (§1: prompts for the use
 model call to write the fix; the owner has no paid LLM plan). Built so far: the prompt builder
 (`scanner/fix_prompts.py`, tests in `tests/test_fix_prompts.py`), `Finding.flow` (filled by aegis-taint
 and kept through deduplication) the `--fix-prompts FILE` CLI option, `POST /api/fix-prompt` and the dashboard's "Copy fix prompt"
-button (with a select-and-copy box when the browser blocks the clipboard). Secret style is also chosen by
+button (with a select-and-copy box when the browser blocks the clipboard), and the HTML report's section. Secret style is also chosen by
 CWE-259/321/798, since Bandit's hardcoded-password findings are not in the `secrets` category. Items 1–2 of the fix-guidance plan; items 3–7
 are listed at the end so the whole plan is in one place. Item 3 (keep Semgrep's `fix` and
 `references`) is done.
@@ -109,7 +109,9 @@ without changing this structure.
 
 - **Dashboard:** a "Copy fix prompt" button in the finding panel, next to "Copy fix"/"Copy patch".
 - **CLI:** `--fix-prompts <file.md>` writes one prompt per finding to a Markdown file.
-- **HTML report:** a collapsed "Fix prompt" section per finding with a Copy button.
+- **HTML report:** a collapsed "Fix prompt" section per finding with a Copy button (left out when printing).
+  `--html` builds it from the scanned folder; a report exported from the dashboard reads no file, so its
+  prompts have no enclosing function, path code, library versions or fix notes.
 - **Server:** `POST /api/fix-prompt` with `{scan_id, finding_id, finding, privacy}`. Local mode builds from
   the scan the server kept (and may read that scan's code); otherwise from the finding in the body, with
   no file read at all, so request data never decides which file is opened.

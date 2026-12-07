@@ -182,6 +182,8 @@ def scan_source(cache: Path, src: Source) -> dict:
         with status.collect() as issues:
             findings, tools_run = run_all_tools(base, privacy="standard")
             gave_up = status.files_only()
+            # What each tool reported per file (diagnosis only): explains results that vanish between runs.
+            rec["tool_file_errors"] = status.file_errors()
         # A tool that only gave up on some files (a Semgrep rule timeout) is not incomplete for the whole
         # checkout: pair_analysis counts it incomplete only when one of those files is a fix-region file.
         rec["tool_issues"] = {tool: why for tool, why in issues.items() if tool not in gave_up}
@@ -425,7 +427,7 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
     a("6. Known weaknesses: a hit near a changed line is not proof the finding is about the fixed bug; a fix that also refactors makes regions large (see the *share* column); and a correct finding more than the tolerance away from the changed line is missed.\n")
     a("### Counting rules for cases that are not misses\n")
     a("- **Unsupported language:** a pair whose listed files a tool cannot analyse (Bandit reads Python only; Semgrep is limited to the languages its packs and local rules cover) is `n/a` for that tool and left out of its denominator. It is not a false negative.")
-    a("- **Failed or incomplete scan:** if a tool timed out, was missing, or produced an unreadable report on either side of a pair, the pair is `incomplete` for that tool and left out. A failed source scan removes the pair from every row and is listed in section 6. A tool that only gave up on some files (a Semgrep rule timeout or memory limit) makes the pair incomplete for that tool only when one of those files is a fix-region file; the files are listed in section 6.")
+    a("- **Failed or incomplete scan:** if a tool timed out, was missing, or produced an unreadable report on either side of a pair, the pair is `incomplete` for that tool and left out. A failed source scan removes the pair from every row and is listed in section 6. A tool that only gave up on some files (a Semgrep rule timeout, memory or stack limit, a rule cut off after too many matches, or an engine failure on the file) makes the pair incomplete for that tool only when one of those files is a fix-region file; the files are listed in section 6.")
     a("- **Unreviewed findings:** a finding in code the fix did not touch is neither a false positive nor a true positive. It stays unlabelled until a person reviews it.\n")
     a(f"## 3. Fix-region detection on the {n_pairs} vulnerability/fix pairs\n")
     d = summ["pair_detection"]
@@ -602,6 +604,11 @@ def main_baseline(argv: Sequence[str] | None = None) -> int:
         env = environment(a.manifest, run_dir, a.cache.resolve()) | {"split": a.split}
         if a.cross_file_taint:
             env["mode"] += ", cross-file taint tracker on (aegis-taint)"
+        # Scan-time limits change what Semgrep reports, so a run states the ones it used.
+        for var, label in (("AEGISSCAN_SEMGREP_RULE_TIMEOUT_S", "Semgrep per-rule timeout"),
+                           ("AEGISSCAN_SEMGREP_TIMEOUT_S", "Semgrep run timeout")):
+            if os.environ.get(var, "").strip():
+                env["mode"] += f", {label} {os.environ[var].strip()} s ({var})"
         env_path.write_text(json.dumps(env, indent=1), encoding="utf-8")
 
     if a.resume and ("cross-file taint" in env.get("mode", "")) != a.cross_file_taint:

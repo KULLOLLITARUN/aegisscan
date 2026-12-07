@@ -201,3 +201,22 @@ def test_a_tool_that_gave_up_on_other_files_still_scores_the_pair(tmp_path):
     assert state({}, {"semgrep": ["app.py"]}, "bandit") == "scored"      # Bandit itself was complete
     old = pair_analysis(cache, sources, {"p-vuln": _rec([_row("semgrep", "app.py", 2)]), "p-fix": _rec([])})
     assert old["pairs"][0]["tools"]["semgrep"]["state"] == "scored"
+
+
+def test_scan_records_keep_the_error_types_tools_reported_per_file(tmp_path, monkeypatch):
+    """Run 9 lost one file's Semgrep results with no warning; the raw record now says what Semgrep
+    reported for each file, so such a loss can be explained afterwards. It changes no score."""
+    import scanner.evaluation.v2_baseline as vb
+    from scanner.static_analysis import status
+    _write(tmp_path, "s1", "web.py", "x = 1\n")
+
+    def fake_tools(base, privacy):
+        status.file_error("semgrep", "web.py", "Stack overflow")
+        status.file_error("semgrep", "a.js", "PartialParsing")
+        status.gave_up_on("semgrep", ["web.py"], "gave up on 1 file(s)")
+        return [], ["bandit"]
+
+    monkeypatch.setattr("scanner.static_analysis.runner.run_all_tools", fake_tools)   # imported inside scan_source
+    rec = vb.scan_source(tmp_path, _src("s1", ("web.py",)))
+    assert rec["tool_file_errors"] == {"semgrep": {"a.js": ["PartialParsing"], "web.py": ["Stack overflow"]}}
+    assert rec["tool_gave_up"] == {"semgrep": ["web.py"]} and rec["status"] == "ok"

@@ -117,6 +117,21 @@ def _infer_category(rule_id: str, metadata: object = None) -> str:
     return "best_practices"
 
 
+def _rule_timeout_args() -> list[str]:
+    """``--timeout N`` when AEGISSCAN_SEMGREP_RULE_TIMEOUT_S is set: seconds one rule may spend on one file.
+
+    Unset (the default), Semgrep keeps its own limit (5 s), after which it drops that rule's results for
+    the file (and the whole file after a few such timeouts). Large source files can exceed it; a higher
+    value trades scan time for those findings. 0 means no limit, as in Semgrep.
+    """
+    raw = os.environ.get("AEGISSCAN_SEMGREP_RULE_TIMEOUT_S", "").strip()
+    try:
+        seconds = int(raw)
+    except ValueError:
+        return []
+    return ["--timeout", str(seconds)] if seconds >= 0 else []
+
+
 def _semgrep_timeout() -> int:
     """Seconds Semgrep may run. Shorter in hosted mode so a slow Semgrep cannot use up the whole scan limit."""
     try:
@@ -189,6 +204,7 @@ def run_semgrep(
         # Pinning the root to the scanned folder keeps it there and also avoids creating any files.
         *(["--project-root", str(target)] if Path(target).is_dir() else []),
         "--metrics=off",
+        *_rule_timeout_args(),
         *(arg for d in sorted(exclude_dirs) for arg in ("--exclude", d)),
     ]
 
@@ -223,26 +239,48 @@ def _relative(path: str, root: Path | None) -> str:
     return p.name
 
 
+# Error types (lower case, spaces and underscores removed) after which Semgrep has dropped some or all of
+# a file's results: a rule or the data-flow analysis ran out of time, memory or stack, a rule matched too
+# often and was cut off, or the engine failed on the file. Parse errors are not here: Semgrep still scans
+# the parts it could read, and they repeat identically on every run.
+_STOPPED_EARLY = ("timeout", "memory", "stackoverflow", "toomanymatches", "fatalerror")
+
+
+def _stopped_early(err: dict) -> bool:
+    kind = _error_type(err).replace(" ", "").replace("_", "")
+    return any(word in kind for word in _STOPPED_EARLY)
+
+
 def _report_gave_up(errors: list, root: Path | None) -> None:
-    """Report files where Semgrep stopped early (a rule timed out, or it ran out of memory).
+    """Report files where Semgrep stopped early (see ``_STOPPED_EARLY``), and keep every per-file error.
 
     Semgrep files these as warnings, not errors, and drops that file's results for the rule (after a
     few timeouts, for the whole file), while the scan still "succeeds". Two runs of the same folder
     then differ by whichever files happened to time out, and a partial scan looked complete. Users
     see a warning; the benchmark counts a pair incomplete only when one of these is a fix-region file.
+    Every per-file warning's type is also recorded (``status.file_error``), so a file whose results
+    vanish between two runs can be explained afterwards.
     """
-    files = sorted({
-        _relative(str(err.get("path")), root)
-        for err in errors
-        if isinstance(err, dict) and err.get("path") and err.get("level") != "error"
-        and any(word in _error_type(err) for word in ("timeout", "memory"))
-    })
+    warnings = [err for err in errors if isinstance(err, dict) and err.get("level") != "error"]
+    for err in warnings:
+        kind = err.get("type")
+        if isinstance(kind, list):
+            kind = kind[0] if kind else ""
+        # A warning that names no file is kept too: it may explain results missing from any file.
+        where = _relative(str(err["path"]), root) if err.get("path") else "(no path)"
+        status.file_error("semgrep", where, str(kind or "unknown"))
+    stopped = [err for err in warnings if err.get("path") and _stopped_early(err)]
+    files = sorted({_relative(str(err["path"]), root) for err in stopped})
     if not files:
         return
     shown = ", ".join(files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
-    log.warning("Semgrep gave up on %d file(s) (rule timeout or memory limit): %s", len(files), shown)
-    status.gave_up_on("semgrep", files, f"gave up on {len(files)} file(s) (a rule timed out or ran out of "
-                                        f"memory), so results for them may be missing: {shown}")
+    log.warning("Semgrep gave up on %d file(s) (rule timeout, memory or other limit): %s", len(files), shown)
+    # Only a rule timeout is helped by more time per rule; say so only then.
+    hint = ("; AEGISSCAN_SEMGREP_RULE_TIMEOUT_S gives each rule more time"
+            if any(_error_type(err) == "timeout" for err in stopped) else "")
+    status.gave_up_on("semgrep", files, f"gave up on {len(files)} file(s) (a rule timed out, ran out of "
+                                        f"memory or stopped early), so results for them may be missing: "
+                                        f"{shown}{hint}")
 
 
 def _project_root(cmd: list[str]) -> Path | None:

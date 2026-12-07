@@ -158,6 +158,13 @@ def test_no_local_folder_names(tmp_path: Path) -> None:
     assert "someone" not in fp.build_fix_prompt(outside, tmp_path, marker=MARK)
 
 
+@pytest.mark.parametrize("path", ["C:/Users/someone/proj/x.py", r"C:\Users\someone\proj\x.py",
+                                  "/home/someone/proj/x.py", r"\\host\someone\proj\x.py"])
+def test_no_local_folder_names_whichever_system_wrote_the_path(path: str) -> None:
+    prompt = fp.build_fix_prompt(_finding(Path(path)), None, marker=MARK)
+    assert "someone" not in prompt and "x.py" in prompt
+
+
 def test_links_only_from_known_sources(tmp_path: Path) -> None:
     f = _finding(tmp_path / "a.py", evidence="see https://evil.example/x", explanation="https://evil.example/y",
                  references=["javascript:alert(1)", "https://semgrep.dev/r/rule"])

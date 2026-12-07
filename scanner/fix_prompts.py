@@ -18,7 +18,7 @@ from __future__ import annotations
 import ast
 import re
 import secrets
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from scanner.config import ScanConfig, load_config
 from scanner.llm.redactor import PrivacyMode, redact
@@ -206,7 +206,10 @@ def _rel(path: object, root: Path | None) -> str:
             return _one_line(p.resolve().relative_to(root.resolve()).as_posix(), _MAX_PATH_CHARS)
         except (ValueError, OSError):
             pass
-    return _one_line(p.name if p.is_absolute() else p.as_posix(), _MAX_PATH_CHARS)
+    # The path may come from another system (a result made on Windows, rendered on Linux, or the reverse).
+    text = str(path)
+    absolute = PureWindowsPath(text).is_absolute() or PurePosixPath(text.replace("\\", "/")).is_absolute()
+    return _one_line(PureWindowsPath(text).name if absolute else p.as_posix(), _MAX_PATH_CHARS)
 
 
 def _source_path(path: object, root: Path | None) -> Path:

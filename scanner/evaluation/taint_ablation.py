@@ -12,7 +12,7 @@ import json
 import sys
 import time
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Sequence
 
 from scanner.evaluation.v2_baseline import pair_analysis
 from scanner.evaluation.v2_tools import V2_DIR, load_manifest
@@ -38,7 +38,7 @@ def run(cache: Path, manifest: Path, depths: Sequence[int], split: str = "dev") 
         t0 = time.monotonic()
         recs = {}
         for sid in ids:
-            rec = {"status": "ok", "tool_issues": {}, "tools_run": [TOOL], "raw": [], "combined": [],
+            rec: dict[str, Any] = {"status": "ok", "tool_issues": {}, "tools_run": [TOOL], "raw": [], "combined": [],
                    "seconds": 0.0, "code_files": 0, "code_lines": 0}
             if not (cache / sid).is_dir():
                 # Never scored as a miss (design s. 6.8): pair_analysis skips a pair with a failed side.

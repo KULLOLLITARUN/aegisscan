@@ -19,10 +19,10 @@ Nothing here changes a detection rule. The scan is the same ``run_all_tools`` +
 from __future__ import annotations
 
 import argparse
-import os
 import difflib
 import hashlib
 import json
+import os
 import platform
 import subprocess
 import sys

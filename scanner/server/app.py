@@ -569,7 +569,8 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
         from scanner.fix_prompts import build_fix_prompt
         from scanner.models.finding import Finding
 
-        privacy = body.get("privacy") if body.get("privacy") in ("standard", "redact", "strict") else "standard"
+        requested = body.get("privacy")
+        privacy = str(requested) if requested in ("standard", "redact", "strict") else "standard"
         kept = None if hosted.is_hosted() else _kept_finding(body.get("scan_id"), body.get("finding_id"))
         if kept is not None:
             self._send_json({"prompt": build_fix_prompt(kept[0], kept[1], privacy)})

@@ -28,6 +28,7 @@ import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from scanner.chunking.tree_sitter_chunker import _load_grammar
 from scanner.intelligence.context import is_non_production
@@ -171,9 +172,9 @@ def _text(node, src: bytes) -> str:
 class _Module:
     rel: str
     src: bytes
-    root: object
+    root: Any   # tree-sitter nodes: the grammar ships without type stubs
     imports: dict[str, tuple[str, str | None]] = field(default_factory=dict)   # name -> (dotted, relative base)
-    functions: dict[str, object] = field(default_factory=dict)                 # "f" or "Class.m" -> node
+    functions: dict[str, Any] = field(default_factory=dict)                    # "f" or "Class.m" -> node
     classes: dict[str, str] = field(default_factory=dict)                      # "Class.m" -> "Class"
 
 

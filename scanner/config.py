@@ -104,8 +104,8 @@ def _fix_notes(raw: object, path: Path) -> tuple[FixNote, ...]:
         notes.append(FixNote(
             note=text if len(text) <= MAX_NOTE_CHARS else text[: MAX_NOTE_CHARS - 1] + "…",
             cwe=frozenset(cwe),
-            tools=frozenset(t.strip().lower() for t in scopes["tool"]),
-            paths=tuple(scopes["paths"]),
+            tools=frozenset(t.strip().lower() for t in scopes["tool"] or []),
+            paths=tuple(scopes["paths"] or []),
         ))
     return tuple(notes)
 

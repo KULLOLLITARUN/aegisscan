@@ -19,6 +19,7 @@ import ast
 import json
 import re
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -140,7 +141,7 @@ def _python_declared(folder: Path, root: Path) -> tuple[str, dict[str, str]] | N
             if m and not line.lstrip().startswith(("-", "#")) and "://" not in line:
                 declared.setdefault(_norm(m.group(1)), (m.group(2) or "").replace(" ", ""))
         manifest = manifest or req.name
-    if not declared:
+    if not declared or manifest is None:   # a manifest is always named when something was declared
         return None
     for lock in ("poetry.lock", "uv.lock"):
         text = _read(folder / lock, root, _MAX_LOCK_BYTES)
@@ -243,6 +244,7 @@ def _nearest(file: Path, root: Path, reader) -> tuple[Path, tuple[str, dict[str,
 def libraries_for(file: Path, root: Path) -> Libraries | None:
     """The libraries *file* imports, with the versions declared by the nearest manifest; None when unknown."""
     suffix = file.suffix.lower()
+    match: Callable[[list[str], dict[str, str]], list[tuple[str, str]]]
     if suffix in _PY:
         reader, parse, match = _python_declared, _python_imports, _py_match
     elif suffix in _JS:

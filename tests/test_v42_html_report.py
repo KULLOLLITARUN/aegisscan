@@ -37,6 +37,7 @@ def test_verdict_names_what_needs_attention(tmp_path):
     assert "2 Critical or High findings need attention first" in _render(
         tmp_path, [_f(Severity.HIGH), _f(Severity.CRITICAL, line=20)])
     assert "No Critical or High findings. 1 Medium finding to review" in _render(tmp_path, [_f(Severity.MEDIUM)])
+    assert "1 Critical or High finding needs attention first" in _render(tmp_path, [_f(Severity.HIGH)])
     assert "No findings." in _render(tmp_path, [])
 
 

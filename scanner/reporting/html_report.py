@@ -207,7 +207,7 @@ def _verdict(result: ScanResult, counts: dict[Severity, int]) -> tuple[str, str,
     total = len(result.findings)
     if crit + high:
         n = crit + high
-        head, cls = f"{n} Critical or High finding{'s' if n != 1 else ''} need attention first.", "bad"
+        head, cls = f"{n} Critical or High finding{'s need' if n != 1 else ' needs'} attention first.", "bad"
     elif med:
         head, cls = f"No Critical or High findings. {med} Medium finding{'s' if med != 1 else ''} to review.", "warn"
     elif total:

@@ -6,3 +6,6 @@
 # Accuracy-evaluation data: quotes snippets from other projects (including sample passwords) for labelling
 docs/accuracy_eval/
 docs/heldout_eval/
+
+# Benchmark split: test case names plus the answer-key file name and checksum, which Gitleaks reads as API keys
+benchmarks/v2/owasp_python_split.json

@@ -257,3 +257,11 @@ def test_dedup_keeps_the_traced_path(tmp_path: Path) -> None:
     other_kind = _finding(tmp_path / "a.py", rule_source="aegis-taint", category="crypto", flow=flow)
     assert _keep_flow(kept, [kept, taint]).flow == flow
     assert _keep_flow(kept, [kept, other_kind]).flow == []
+
+
+def test_the_rescan_step_does_not_take_a_missing_finding_as_proof(tmp_path: Path) -> None:
+    p = tmp_path / "app.py"
+    p.write_text("x = 1\n", encoding="utf-8")
+    prompt = fp.build_fix_prompt(_finding(p), tmp_path)
+    assert "A finding that disappears is not proof on its own" in prompt
+    assert "incomplete" in prompt.split("Steps")[1]

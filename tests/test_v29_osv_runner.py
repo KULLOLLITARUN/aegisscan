@@ -158,3 +158,32 @@ def test_run_all_tools_includes_osv_and_strict_privacy_skips_it(project: Path) -
         assert "osv-scanner" in tools and osv.call_count == 1
         _, tools = run_all_tools(project, privacy="strict")
         assert "osv-scanner" not in tools and osv.call_count == 1  # not called again
+
+
+def _advisory_report(*affected: dict, name: str = "axios", ids: tuple[str, ...] = ("GHSA-aaaa",)) -> dict:
+    vulns = [{"id": i, "summary": "bad", "affected": list(affected)} for i in ids]
+    return {"results": [{"source": {"path": "package-lock.json"}, "packages": [
+        {"package": {"name": name, "version": "1.6.2", "ecosystem": "npm"},
+         "vulnerabilities": vulns, "groups": [{"ids": list(ids)}]}]}]}
+
+
+def _affected(*fixed: str, name: str = "axios", kind: str = "SEMVER") -> dict:
+    return {"package": {"name": name, "ecosystem": "npm"},
+            "ranges": [{"type": kind, "events": [{"introduced": "0"}, {"fixed": v}]} for v in fixed]}
+
+
+def test_the_suggested_fix_names_the_fixed_version(tmp_path: Path) -> None:
+    [f] = parse_report(_advisory_report(_affected("1.16.0")), tmp_path)
+    assert f.suggested_fix == "Upgrade axios to 1.16.0 or later, which fixes GHSA-aaaa (see https://osv.dev/GHSA-aaaa)."
+
+
+def test_several_release_lines_are_all_listed_in_version_order(tmp_path: Path) -> None:
+    [f] = parse_report(_advisory_report(_affected("1.16.0", "0.30.0"), _affected("1.16.0")), tmp_path)
+    assert "to a fixed version: 0.30.0 or 1.16.0 (one per release line)" in f.suggested_fix
+
+
+def test_other_packages_commit_hashes_and_odd_text_are_not_offered_as_versions(tmp_path: Path) -> None:
+    report = _advisory_report(_affected("9.9.9", name="other"), _affected("abc123def", kind="GIT"),
+                              _affected("1.0; rm -rf /"))
+    [f] = parse_report(report, tmp_path)
+    assert f.suggested_fix == "Upgrade axios to a version that fixes GHSA-aaaa (see https://osv.dev/GHSA-aaaa)."

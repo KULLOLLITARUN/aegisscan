@@ -38,6 +38,9 @@ LOCKFILE_NAMES = frozenset({
 })
 
 _MAX_PER_FILE_RUNS = 25
+_MAX_FIXED = 4
+# What a version string may look like: the advisory database is outside input.
+_VERSION = re.compile(r"v?\d[0-9A-Za-z.+_!~-]{0,39}")
 _TIMEOUT = 180
 
 
@@ -78,6 +81,38 @@ def _locate(lockfile: Path, name: str) -> tuple[int, str]:
     return 1, name
 
 
+def _same_package(a: str, b: str) -> bool:
+    def norm(name: str) -> str:
+        return re.sub(r"[-_.]+", "-", name.lower())   # PyPI treats these as the same name
+    return norm(a) == norm(b)
+
+
+def _fixed_versions(advisories: list[dict], name: str) -> list[str]:
+    """Versions the advisories list as fixing *name*, oldest first. GIT ranges hold commit ids, not versions."""
+    found: set[str] = set()
+    for advisory in advisories:
+        for affected in advisory.get("affected") or []:
+            if not _same_package(str((affected.get("package") or {}).get("name", "")), name):
+                continue
+            for span in affected.get("ranges") or []:
+                if span.get("type") == "GIT":
+                    continue
+                found.update(str(e["fixed"]) for e in span.get("events") or [] if "fixed" in e)
+    versions = [v for v in found if _VERSION.fullmatch(v)]
+    return sorted(versions, key=lambda v: ([int(n) for n in re.findall(r"\d+", v)], v))
+
+
+def _upgrade_advice(name: str, advisory_id: str, fixed: list[str]) -> str:
+    link = f"(see https://osv.dev/{advisory_id})."
+    if not fixed:
+        return f"Upgrade {name} to a version that fixes {advisory_id} {link}"
+    if len(fixed) == 1:
+        return f"Upgrade {name} to {fixed[0]} or later, which fixes {advisory_id} {link}"
+    shown = fixed[-_MAX_FIXED:]
+    choice = ", ".join(shown[:-1]) + f" or {shown[-1]}"
+    return f"Upgrade {name} to a fixed version: {choice} (one per release line), for {advisory_id} {link}"
+
+
 def parse_report(data: object, target: Path) -> list[Finding]:
     """Turn OSV-Scanner's ``--format json`` document into Findings (one per package + advisory group)."""
     if not isinstance(data, dict):
@@ -112,7 +147,7 @@ def parse_report(data: object, target: Path) -> list[Finding]:
                     line_end=line,
                     evidence=evidence,
                     explanation=f"{name} {version} is affected by {', '.join(aliases)}. {summary}".strip(),
-                    suggested_fix=f"Upgrade {name} to a version that fixes {ids[0]} (see https://osv.dev/{ids[0]}).",
+                    suggested_fix=_upgrade_advice(name, ids[0], _fixed_versions([vulns[i] for i in ids], name)),
                     rule_source=RULE_SOURCE,
                     cwe=parse_cwe((primary.get("database_specific") or {}).get("cwe_ids")),
                 ))

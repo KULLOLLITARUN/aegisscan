@@ -1,0 +1,79 @@
+# Why the dev pairs are missed (run 11, before any rule change)
+
+Recorded 2026-12-08. Dev pairs only; no held-out pair was opened or scored. Default settings: cross-file tracker
+off, Semgrep per-rule limit 5 s. Numbers: `BASELINE_RUN11.md`. Reasons below come from reading each fix diff and
+the findings near it. They are a reading of the code, not human labels, and no new rule has been tried.
+
+## Baseline
+
+| Scope | Hits |
+|---|---:|
+| Combined | 6 of 27 scored (1 incomplete) |
+| Without audit notes | 4 of 27 |
+
+The 6 hits, checked against the advisory by rule message and CWE: basic-ftp, goutil, logkitty and html2pdf-js name
+the fixed weakness. suricata-update (unsafe YAML load) names it too but is an audit note. oras-g5v4 is an audit note
+("file inclusion via variable") 3 lines from the fix: the weakest of the six.
+
+## The 22 pairs not counted
+
+| Pair | Language | CWE | Why |
+|---|---|---|---|
+| agentscope-c4cc | Python | 22 | **Reported, outside the window**: right rule at `os.remove`, 5 lines below the fix |
+| node-dns-sync-wh69 | JS | 77, 94 | **Reported, outside the window**: right rule at `shell.exec`, 5 lines below the fix |
+| calibre-web-h65g | Python | 918 | Crosses files. Found by the cross-file tracker, which is off by default |
+| framework-7fm6 | JS | 94 | Tool gave up (Semgrep rule limit), so the pair is incomplete. See weakness 3 |
+| dpanel-vh2x | Go | 22 | Source not seen: gin request bound through the project's own `Validate` wrapper |
+| skipper-f2rj | Go | 918 | Source and sink unknown: request header parsed into the proxy URL |
+| oras-go-jxpm | Go | 918 | Source unknown: server's `Location` header used for an upload with credentials |
+| osm-static-maps-pxcf | JS | 79 | Crosses files into a Handlebars `{{{ }}}` template |
+| cyberchef-h4hv | JS | 79 | Sink unknown: HTML built by string joining and returned |
+| yeswiki-wphc | PHP | 79 | Source not seen: object property echoed into HTML |
+| powerline-gitstatus-w67g | Python | 77, 94 | Needs tool knowledge: `git` run in an untrusted folder without `core.fsmonitor=` |
+| xwiki-commons-pv7v | Java | 79 | Regex checked with `find()` instead of `matches()` |
+| elfinder-7q88 | PHP | 22 | Logic: path normalisation is wrong |
+| vertx-web-vjw7 | Java | 22 | Logic: backslashes not normalised on Windows |
+| laravel-mediable-xv8g | PHP | 22 | Logic: the sanitiser keeps `..` |
+| openclaw-f6pf | TS | 22 | Logic: the path check accepts `..` |
+| rclone-2m8m | Go | 78 | Logic: escaping misses PowerShell's other quote characters |
+| codeigniter4-2gr4 | PHP | 434 | Logic: extension check uses the guessed type only |
+| kestra-34pm | TS | 79 | Logic: markdown plugin keeps every attribute |
+| nebula-mesh-7rx3 | Go | 862, 918 | Missing permission check |
+| gogs-r7j8 | Go | 22 | Missing symlink check |
+| piccolo-admin-pmww | Python | 79 | Missing Content-Security-Policy on served uploads |
+
+| Group | Pairs |
+|---|---:|
+| Reported but outside the 3-line window | 2 |
+| Found only with the opt-in tracker | 1 |
+| Tool gave up | 1 |
+| A rule might see it (each needs a different pattern) | 8 |
+| Logic error or missing check: not practical for static rules | 10 |
+
+No language is uncovered: Semgrep read every listed file's language.
+
+## Proposal
+
+There is no large cheap group. The 8 reachable bugs are 8 different patterns, and a rule written to match one dev
+example would raise this number without helping anyone.
+
+1. **Recommended: one general change, Go data-flow rules.** The bundled Go rules are 4 literal patterns with no data
+   flow, and Go is the largest language here (8 pairs). Add taint rules from `net/http` and gin request values
+   (including headers) to file paths and outbound URLs, with fixtures. Expected dev gain: 0 to 2 (skipper, maybe
+   dpanel). Judge it on those fixtures, on dev, and on the new findings it adds across all 64 checkouts.
+2. **Not now:** a JavaScript tracker (one dev candidate, and its sink is in a template); nested functions in the
+   Python tracker (helps OWASP, but the tracker is off by default); Java rules (both Java dev bugs are logic errors
+   or need a one-off rule); one-off rules for powerline, xwiki, yeswiki or cyberchef.
+
+## About the scoring window
+
+The two "outside the window" cases are real reports scored as misses, because a fix often adds its check above the
+dangerous call. The window was fixed before measuring and is unchanged. A second column ("same function, same CWE
+family") could be added next to it, never replacing it. That changes how results are reported, so it is the owner's
+decision. Whether held-out results have the same effect is not known: they were not examined.
+
+## Variation seen between runs
+
+Compared with run 9, the differences are OSV (live database), the tracker being on there, and Semgrep on
+calibre-web and framework. This run gave up on more files in those two projects than run 10 did. Some light
+reading scripts ran on the machine during the scan, which may have added to the timeouts.

@@ -4,7 +4,7 @@
 # This file exists so OSV-Scanner can check the exact versions; pyproject.toml stays the source of truth.
 # Windows-only packages (pywin32, colorama) are left out: they do not apply on Linux and OSV cannot resolve pywin32.
 ast_serialize==0.13.1
-coverage==7.17.5
+coverage==7.18.0
 iniconfig==2.3.1
 librt==0.17.0
 mypy==2.4.1

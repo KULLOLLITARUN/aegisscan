@@ -77,3 +77,13 @@ decision. Whether held-out results have the same effect is not known: they were 
 Compared with run 9, the differences are OSV (live database), the tracker being on there, and Semgrep on
 calibre-web and framework. This run gave up on more files in those two projects than run 10 did. Some light
 reading scripts ran on the machine during the scan, which may have added to the timeouts.
+
+## Result of the Go data-flow rules (proposal 1)
+
+Written after the numbers above: a taint rule for file paths (replacing the literal one) and one for outbound URLs,
+with fixtures in `tests/test_v49_go_taint.py`. Semgrep with the old and the new `go_security.yml` alone, over the 64
+checkouts: the same 4 findings both times, all from the unchanged template rule. **Dev gain: 0. New findings: 0.**
+
+This says little about noise on real code: by a text search, only 18 of the non-test Go files (9 on each side of the
+pairs) contain both a request value and one of the sinks. The full baseline was not rerun, since the only rule file
+that changed gave identical results.

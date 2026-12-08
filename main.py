@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 import time
 from collections import Counter
@@ -609,13 +610,20 @@ log = logging.getLogger(__name__)
 
 
 def _make_console_safe() -> None:
-    """Findings carry arbitrary text; never let a legacy console codepage (cp1252) crash a report."""
+    """Findings carry arbitrary text; never let a legacy console codepage (cp1252) crash a report.
+
+    Redirected or piped output is written as UTF-8: on Windows it would otherwise use the code page, and
+    `--json > out.json` could not be read back. A console, or an explicit PYTHONIOENCODING, is left alone.
+    """
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)   # absent on non-text streams (e.g. pytest capture)
         if reconfigure is None:
             continue
+        options = {"errors": "replace"}
+        if not stream.isatty() and not os.environ.get("PYTHONIOENCODING"):
+            options["encoding"] = "utf-8"
         try:
-            reconfigure(errors="replace")
+            reconfigure(**options)
         except ValueError:
             pass
 

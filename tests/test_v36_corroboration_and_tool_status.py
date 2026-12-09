@@ -280,6 +280,37 @@ def test_semgrep_every_way_of_stopping_early_on_a_file_is_reported(monkeypatch) 
     assert "AEGISSCAN_SEMGREP_RULE_TIMEOUT_S" not in reason   # no rule ran out of time: more time would not help
 
 
+def test_semgrep_sys_error_on_a_file_is_reported(monkeypatch) -> None:
+    err = {"level": "warn", "type": "Other", "path": "/proj/cps/web.py", "message": "Sys_error: web.py: Permission denied"}
+    reason = _semgrep_output(monkeypatch, [err])["semgrep"]
+    assert "gave up on 1 file(s)" in reason and "web.py" in reason
+    assert "AEGISSCAN_SEMGREP_RULE_TIMEOUT_S" not in reason   # more time per rule would not help
+
+
+def test_semgrep_sys_error_without_a_file_is_still_reported(monkeypatch) -> None:
+    err = {"level": "warn", "type": "Other", "message": "Sys_error: No such file or directory"}
+    assert "Sys_error" in _semgrep_output(monkeypatch, [err])["semgrep"]
+
+
+def test_semgrep_syntax_error_with_no_results_is_reported(monkeypatch) -> None:
+    err = {"level": "warn", "type": "Other syntax error", "path": "/proj/cps/web.py"}
+    reason = _semgrep_output(monkeypatch, [err])["semgrep"]
+    assert "gave up on 1 file(s)" in reason and "web.py" in reason
+
+
+def test_semgrep_syntax_error_with_results_is_not(monkeypatch) -> None:
+    import json
+    monkeypatch.setattr(semgrep_runner, "_find_tool", lambda name: "semgrep")
+    payload = json.dumps({"results": [{"check_id": "r", "path": "a.js", "start": {"line": 1}, "end": {"line": 1},
+                                       "extra": {"message": "m", "severity": "WARNING", "metadata": {}}}],
+                          "errors": [{"level": "warn", "type": "Syntax error", "path": "a.js"}]})
+    monkeypatch.setattr(semgrep_runner, "_run_bounded", lambda cmd, timeout_s=None, **kw:
+                        subprocess.CompletedProcess(cmd, 0, stdout=payload, stderr=""))
+    with status.collect() as issues:
+        semgrep_runner.run_semgrep(Path("."))
+    assert "semgrep" not in issues
+
+
 def test_semgrep_timeout_warning_names_the_setting(monkeypatch) -> None:
     reason = _semgrep_output(monkeypatch, [{"level": "warn", "type": "Timeout", "path": "a.js"}])["semgrep"]
     assert "AEGISSCAN_SEMGREP_RULE_TIMEOUT_S" in reason

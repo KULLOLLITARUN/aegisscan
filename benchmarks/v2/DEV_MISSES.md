@@ -87,3 +87,23 @@ checkouts: the same 4 findings both times, all from the unchanged template rule.
 This says little about noise on real code: by a text search, only 18 of the non-test Go files (9 on each side of the
 pairs) contain both a request value and one of the sinks. The full baseline was not rerun, since the only rule file
 that changed gave identical results.
+
+## Semgrep repeat runs on calibre-web (vulnerable side)
+
+Recorded 2026-12-09. Five runs on one checkout, default rule timeout, nothing else running.
+
+| Run | Seconds | Total findings | `admin.py` | `web.py` | `admin.py` line 455 | `web.py` lines 857, 859, 1609 |
+|---|---|---|---|---|---|---|
+| 1 | 74 | 125 | 9 | 15 | present | all present |
+| 2 | 109 | 127 | 7 | 15 | present | all present |
+| 3 | 120 | 128 | 9 | 14 | present | 1609 missing |
+| 4 | 77 | 123 | 9 | 15 | present | all present |
+| 5 | 94 | 125 | 9 | 15 | present | all present |
+
+- Same code, same settings: totals 123 to 128, time 74 to 120 s. Treat about 3 findings of drift as normal.
+- `web.py` reported a timeout in all five runs and still kept 14 or 15 findings. A timeout costs some findings, not all.
+- 8 or 9 other files time out each run, and the set changes a little between runs.
+- Run 2 lost two `admin.py` findings; which two was not recorded.
+- Decisions: no retry on timeout (losses vary run to run, so a retry gives no guarantee), and `--timeout-threshold 0` is not made
+  the default (no evidence for it, and runs already took up to 120 s).
+- A single missed line on `web.py` or `admin.py` should not be read as a rule regression.

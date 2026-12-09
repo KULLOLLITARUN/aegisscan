@@ -1,6 +1,6 @@
 # Benchmark v2: held-out shortlist (draft)
 
-Status: draft for the owner to choose from. Nothing here is pinned, fetched or scanned. Nothing is in `benchmarks/v2/MANIFEST.toml`.
+Status: superseded (2026-12-05). These candidates needed human labels, and no labelling is planned. The held-out set in use is the 75 fix pairs in [BENCHMARK_SOURCES.md](BENCHMARK_SOURCES.md) section 5. Kept for the record. Nothing here is pinned, fetched or scanned. Nothing is in `benchmarks/v2/MANIFEST.toml`.
 
 Rules this list follows (from [BENCHMARK_SPEC.md](BENCHMARK_SPEC.md)):
 - The held-out set is **chosen and labelled before any scanner run on it**, and is not opened during development. Metadata in this file (licence, activity, size) was read from the GitHub API on 2026-12-03. No file from any candidate was fetched, read or scanned.

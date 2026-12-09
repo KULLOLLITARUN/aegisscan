@@ -103,7 +103,7 @@ When the LLM is used, code is redacted first (`--privacy standard|redact|strict`
 
 ## Benchmarks
 
-`aegisscan --benchmark` runs a regression suite on a corpus the project wrote itself. It checks that known rules still fire. It does **not** measure detection quality on real code. A separate v2 benchmark built from real vulnerability and fix pairs is in progress. Its first baseline (`benchmarks/v2/BASELINE.md`, static mode) is label-free: AegisScan flagged the lines a fix changed in 4 of 28 real fixed bugs (14%). Precision and recall need human labels, which are not frozen yet, so detection quality on real code is still unmeasured.
+`aegisscan --benchmark` runs a regression suite on a corpus the project wrote itself. It checks that known rules still fire. It does **not** measure detection quality on real code. A separate v2 benchmark built from real vulnerability and fix pairs is in progress. Its first baseline (`benchmarks/v2/BASELINE.md`, static mode) is label-free: AegisScan flagged the lines a fix changed in 4 of 28 real fixed bugs (14%). Precision and recall would need human labels, and no human labelling is planned, so detection quality on real code is unmeasured. False alarms are measured only on OWASP BenchmarkPython, which ships its own answer key.
 
 ---
 

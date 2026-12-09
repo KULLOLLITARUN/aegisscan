@@ -107,3 +107,30 @@ Recorded 2026-12-09. Five runs on one checkout, default rule timeout, nothing el
 - Decisions: no retry on timeout (losses vary run to run, so a retry gives no guarantee), and `--timeout-threshold 0` is not made
   the default (no evidence for it, and runs already took up to 120 s).
 - A single missed line on `web.py` or `admin.py` should not be read as a rule regression.
+
+## Second scoring column: same function, CWE family (run 11 rescored)
+
+Added 2026-12-09 (owner's decision), next to the +/-3 line window and never replacing it. Rule, fixed before
+scoring: a finding counts when it sits in the innermost function around a changed hunk and one of its CWE ids
+is in the advisory's CWE family (`cwes` in `MANIFEST.toml`, read from the GitHub advisory; groups in
+`_CWE_GROUPS`, `scanner/evaluation/v2_baseline.py`). Run 11's stored findings were rescored, not rescanned; the
+first column reproduces run 11 exactly.
+
+| Scope | Line window (+/-3) | Same function, CWE family |
+|---|---:|---:|
+| combined | 6 of 27 (4 gone in fixed code) | 4 of 27 (2 gone in fixed code) |
+| combined without audit notes | 4 of 27 | 4 of 27 |
+
+Where the two columns differ:
+
+| Pair | Line window | Same function, CWE family | Why |
+|---|---|---|---|
+| agentscope-c4cc | - | hit, gone in fixed code | the right rule at `os.remove`, 5 lines below the fix, in the same function |
+| oras-g5v4 | hit, gone | - | an audit note for file inclusion near the change; not the path-traversal family |
+| logkitty-v8v8 | hit, gone | - | advisory says code injection (CWE-94); the tool reports command injection (CWE-78) |
+| suricata-update-7c4h | hit, gone | - | Bandit tags `yaml.load` as CWE-20, not CWE-502 (unsafe deserialization) |
+
+- node-dns-sync-wh69 stays a miss in both: its `shell.exec` report (line 34) is outside the function the fix
+  changed (lines 25-32).
+- Two of the losses are CWE-tagging differences, not wrong findings. Bandit's CWE for `yaml.load` is a scanner
+  mapping question; changing it would be its own change, judged on its own, not made for this column.

@@ -1,4 +1,4 @@
-"""Cross-file taint, phase 2: the aegis-taint tool in the scanner and in the benchmark (opt-in, off by default)."""
+"""Cross-file taint, phase 2: the aegis-taint tool in the scanner and in the benchmark (on by default)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -26,25 +26,28 @@ def _comparable(findings):
     return [f.model_dump(exclude={"id"}) for f in findings]
 
 
-def test_off_by_default_and_switched_on_by_the_environment(monkeypatch):
+def test_on_by_default_and_switched_off_by_the_environment(monkeypatch):
     monkeypatch.delenv(ENV_SWITCH, raising=False)
-    assert not enabled()
-    monkeypatch.setenv(ENV_SWITCH, "1")
     assert enabled()
-    monkeypatch.setenv(ENV_SWITCH, "0")
-    assert not enabled()
+    for off in ("0", "false", "No", " off "):
+        monkeypatch.setenv(ENV_SWITCH, off)
+        assert not enabled(), off
+    for on in ("1", "true", "", "yes"):
+        monkeypatch.setenv(ENV_SWITCH, on)
+        assert enabled(), on
 
 
-def test_the_scanner_runs_it_only_when_switched_on(tmp_path, monkeypatch):
+def test_the_scanner_runs_it_unless_switched_off(tmp_path, monkeypatch):
     _app(tmp_path)
     _stub_all(monkeypatch)
     monkeypatch.delenv(ENV_SWITCH, raising=False)
     found, tools_run = runner.run_all_tools(tmp_path)
-    assert "aegis-taint" not in tools_run and not any(f.rule_source == "aegis-taint" for f in found)
-    monkeypatch.setenv(ENV_SWITCH, "1")
-    found, tools_run = runner.run_all_tools(tmp_path)
     assert "aegis-taint" in tools_run
     assert [f.rule_source for f in found] == ["aegis-taint"]
+    monkeypatch.setenv(ENV_SWITCH, "0")
+    found, tools_run = runner.run_all_tools(tmp_path)
+    assert "aegis-taint" not in tools_run
+    assert not any(f.rule_source == "aegis-taint" for f in found)
 
 
 def test_finding_carries_the_path_as_evidence(tmp_path):

@@ -306,8 +306,8 @@ def _hint(finding: Finding) -> str:
 
 def _rescan(finding: Finding) -> str:
     if finding.rule_source == "aegis-taint":
-        return ("Re-run the scan from the scanned folder with the environment variable "
-                "AEGISSCAN_CROSS_FILE_TAINT=1 set: `aegisscan --static-only .`")
+        return ("Re-run the scan from the scanned folder: `aegisscan --static-only .` (this finding came from "
+                "the cross-file tracker, which is on unless AEGISSCAN_CROSS_FILE_TAINT=0 is set)")
     if finding.rule_source == "llm":
         return ("Re-run the scan from the scanned folder: `aegisscan .` (this finding came from the AI "
                 "reviewer, so the result can vary between runs)")

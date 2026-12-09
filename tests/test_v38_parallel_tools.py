@@ -90,7 +90,7 @@ def test_results_come_back_in_fixed_order(tmp_path: Path, monkeypatch) -> None:
     _stub_all(monkeypatch, run_bandit=slow_bandit, run_semgrep=lambda *a, **k: [f_semgrep])
     findings, tools_run = runner.run_all_tools(tmp_path)
     assert findings == [f_bandit, f_semgrep], "Bandit finishes last but still comes first"
-    assert tools_run == ["bandit", "semgrep", "gitleaks", "gosec", "osv-scanner", "aegis-optimizer"]
+    assert tools_run == ["bandit", "semgrep", "gitleaks", "gosec", "aegis-taint", "osv-scanner", "aegis-optimizer"]
 
 
 def test_callbacks_are_never_concurrent(tmp_path: Path, monkeypatch) -> None:

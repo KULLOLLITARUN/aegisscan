@@ -69,7 +69,7 @@ def test_data_flow_prompt_has_context_and_proof(repo: Path) -> None:
     assert "What: SQL injection (CWE-89)" in outside
     assert "Found by: aegis-taint; also found by: semgrep" in outside
     assert "Language: Python" in outside
-    assert "AEGISSCAN_CROSS_FILE_TAINT=1" in outside
+    assert "cross-file tracker, which is on unless AEGISSCAN_CROSS_FILE_TAINT=0" in outside
     assert "query parameters" in outside
     assert "source app/routes.py:2  uid = request.args['id']" in data
     assert "sink   app/db.py:3" in data

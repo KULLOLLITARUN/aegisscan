@@ -1,9 +1,10 @@
 """
 aegis-taint: the cross-file taint tracker as a scanner tool (docs/CROSS_FILE_TAINT_DESIGN.md, s. 5).
 
-Off by default. It is switched on with ``AEGISSCAN_CROSS_FILE_TAINT=1`` and stays opt-in unless the
-pre-registered evaluation (design s. 6.9) shows it adds dev fix-region hits without making the OWASP tune
-half worse. Static only: no LLM, no network, nothing from the scanned repository is executed.
+On by default since 2026-12-09 (the owner's decision, after the pre-registered evaluation in
+benchmarks/v2/CROSSFILE_PHASE3.md did not fire its stop condition). ``AEGISSCAN_CROSS_FILE_TAINT=0`` (or
+``false``/``no``/``off``) switches it off. Static only: no LLM, no network, nothing from the scanned repository
+is executed.
 
 A finding sits at the sink; its explanation lists the request source and every call hop (file:line) so a
 reviewer can check the path. A run that exceeds its wall-clock budget is reported as incomplete, never as
@@ -34,7 +35,8 @@ _SEVERITY = {SQL: Severity.HIGH, CMD: Severity.HIGH, PATH: Severity.MEDIUM, SSRF
 
 
 def enabled() -> bool:
-    return os.environ.get(ENV_SWITCH, "").strip().lower() in ("1", "true", "yes", "on")
+    """On unless the environment switches it off. Any value other than an explicit "off" word keeps it on."""
+    return os.environ.get(ENV_SWITCH, "").strip().lower() not in ("0", "false", "no", "off")
 
 
 def budget_s() -> float:

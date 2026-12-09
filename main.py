@@ -481,7 +481,7 @@ def run(
                 if trigger.should_analyze(c, static_findings, deep=deep)
             ]
             llm_chunks_analyzed = len(triggered)
-            auditor = LLMAuditor(pm, privacy_mode=privacy, generate_patches=generate_patches)
+            auditor = LLMAuditor(pm, privacy_mode=privacy, generate_patches=generate_patches, root=path.resolve())
             _progress("LLM analysis", 50, f"0/{llm_chunks_analyzed} chunks")
             llm_findings = auditor.analyze_chunks(
                 all_chunks, static_findings, deep=deep,

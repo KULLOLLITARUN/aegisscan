@@ -6,6 +6,7 @@ rate limiting, exponential backoff with jitter, and aggregate telemetry tracking
 """
 from __future__ import annotations
 
+import inspect
 import logging
 import os
 import threading
@@ -17,6 +18,13 @@ from scanner.providers.groq_provider import DEFAULT_MODEL, GroqProvider
 from scanner.providers.rate_limiter import RateLimiter, execute_with_backoff
 
 log = logging.getLogger(__name__)
+
+
+def _accepts_response_format(provider: LLMProvider) -> bool:
+    try:
+        return "response_format" in inspect.signature(provider.complete).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 class ProviderManager:
@@ -84,9 +92,13 @@ class ProviderManager:
         model: str | None = None,
         max_tokens: int = 2048,
         temperature: float = 0.0,
+        response_format: dict | None = None,
     ) -> LLMResponse:
         """
         Send chat completion request using the fallback chain with backoff and rate limiting.
+
+        *response_format* (a JSON schema or JSON object mode) is passed only to providers whose ``complete``
+        accepts it; others get the request without it, so the caller must still parse defensively.
         """
         avail = self.available_providers
         if not avail:
@@ -114,6 +126,8 @@ class ProviderManager:
                         model=model or getattr(provider, "default_model", None) or resolved_model,
                         max_tokens=max_tokens,
                         temperature=temperature,
+                        **({"response_format": response_format}
+                           if response_format is not None and _accepts_response_format(provider) else {}),
                     )
 
                 response = execute_with_backoff(

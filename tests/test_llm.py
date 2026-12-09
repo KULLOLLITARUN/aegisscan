@@ -14,6 +14,7 @@ Covers:
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -235,7 +236,14 @@ def test_auditor_returns_empty_when_no_key(monkeypatch) -> None:
 # LLMAuditor — mocked provider
 # ---------------------------------------------------------------------------
 
-GOOD_JSON = '{"findings": [{"issue_type": "SQL Injection", "category": "injection", "severity": "high", "confidence": 0.95, "line_start": 1, "line_end": 3, "evidence": "query += user_id", "explanation": "SQL injection risk."}]}'
+# Evidence-backed: every quoted line is in GOOD_CODE, so the auditor keeps the finding.
+GOOD_CODE = "def get(user_id):\n    query = 'SELECT * FROM users WHERE id = ' + user_id\n    cursor.execute(query)\n"
+GOOD_JSON = json.dumps({"findings": [{"kind": "sql", "issue_type": "SQL Injection", "severity": "high", "confidence": 0.95,
+                                      "source_code": "def get(user_id):",
+                                      "path_code": ["query = 'SELECT * FROM users WHERE id = ' + user_id"],
+                                      "sink_code": "cursor.execute(query)", "why_unsafe": "concatenated, not bound",
+                                      "explanation": "SQL injection risk.", "suggested_fix": None}],
+                        "need_context": []})
 
 EMPTY_JSON = '{"findings": []}'
 
@@ -245,7 +253,7 @@ INVALID_JSON = "I found one issue with the code. There is SQL injection."
 def test_auditor_returns_findings_from_mock(monkeypatch) -> None:
     pm = _make_provider_manager(GOOD_JSON)
     auditor = LLMAuditor(provider_manager=pm)
-    chunk = _make_chunk("query = 'SELECT * FROM users WHERE id = ' + user_id\n")
+    chunk = _make_chunk(GOOD_CODE)
     result = auditor.analyze_chunks([chunk], [], deep=True)
 
     assert len(result) == 1

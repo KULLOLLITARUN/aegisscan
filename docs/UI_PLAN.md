@@ -1,6 +1,6 @@
 # Dashboard plan: fix-first view and Files map (draft for approval)
 
-Drafted 2026-12-10 on `reduce-weaknesses`. **Status 2026-12-10: steps 0 to 3 are done on `ui-fix-first`** (see the end of this file). Step 4 (small CSS motion) is not started. Based on the plan approved on 2026-12-05 and a read of `ui/src` (no
+Drafted 2026-12-10 on `reduce-weaknesses`. **Status 2026-12-10: steps 0 to 3 are done on `ui-fix-first`** (see the end of this file). Step 4 (small CSS motion) was skipped by the owner. Based on the plan approved on 2026-12-05 and a read of `ui/src` (no
 screenshots yet; step 0 takes them). Nothing is built. Project rules for the dashboard are in
 `.claude/skills/aegis-human-ui/SKILL.md`: no invented data, severity is colour plus shape, no request to another
 origin, no new dependency without vetting, no change to scoring, detection or API output for looks.
@@ -95,5 +95,6 @@ map shows files with findings only; start now.
   height is the finding count; list stays the default; lazy-loaded; WebGL check and error fallback.
 - **Not tested by hand:** hover, click and drag on the map (the screenshot tool cannot send mouse input to a canvas).
   The map has no keyboard control; the list is the keyboard path and the page says so.
-- **Not done:** Step 4 (CSS motion). Showing clean files on the map needs the file list in the API.
+- **Skipped by the owner:** Step 4 (CSS motion).
+- **Not done:** showing clean files on the map needs the file list in the API.
 

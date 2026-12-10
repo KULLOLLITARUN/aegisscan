@@ -23,6 +23,26 @@ updates:
     groups:
       python-dependencies:
         patterns: ["*"]
+    # Semgrep pins these packages to narrow ranges (semgrep 1.187.0 needs boltons~=21.0, click~=8.4.2,
+    # exceptiongroup~=1.2.0, jsonschema~=4.25.1, mcp==1.29.0, opentelemetry~=1.37 / 0.58b0, peewee~=3.14,
+    # tomli~=2.4.0 and wcmatch~=8.3). The pinned OpenTelemetry 1.37 packages in turn cap protobuf<7, wrapt<2 and
+    # importlib-metadata<8.8. A pull request that raises them cannot be installed (pip reports
+    # ResolutionImpossible), and it would break the pinned file OSV-Scanner reads. They move when Semgrep moves,
+    # and a Semgrep upgrade is done by hand because it can change what the scanner finds (re-run the benchmark).
+    # When Semgrep is upgraded, check this list against its new requirements and remove what no longer applies.
+    ignore:
+      - dependency-name: "boltons"
+      - dependency-name: "click"
+      - dependency-name: "exceptiongroup"
+      - dependency-name: "jsonschema"
+      - dependency-name: "mcp"
+      - dependency-name: "opentelemetry-*"
+      - dependency-name: "importlib_metadata"
+      - dependency-name: "peewee"
+      - dependency-name: "protobuf"
+      - dependency-name: "tomli"
+      - dependency-name: "wcmatch"
+      - dependency-name: "wrapt"
   - package-ecosystem: npm
     directory: /ui
     schedule:

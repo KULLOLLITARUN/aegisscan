@@ -134,6 +134,15 @@ test('startHint names the worst finding and its file', () => {
   assert.equal(startHint([]), null)
 })
 
+test('startHint skips audit notes while a claimed critical or high finding exists', () => {
+  const audit = f({ severity: 'critical', issue_type: 'Subprocess Shell', file_path: '/a/run.py', explanation: '[audit note] shell=True' })
+  const claimed = f({ severity: 'high', issue_type: 'Hashlib', file_path: '/a/crypto.py' })
+  assert.equal(startHint([audit, claimed]), 'Start with Hashlib in crypto.py.')
+  assert.equal(startHint([audit]), 'Start with Subprocess Shell in run.py.')
+  const test = f({ severity: 'high', issue_type: 'Eval', explanation: '[non-production path: test] x' })
+  assert.equal(startHint([test]), null)
+})
+
 test('verdictSentence and previousScan', () => {
   assert.equal(verdictSentence([]), 'No findings in this scan.')
   assert.equal(verdictSentence([f({ severity: 'critical' }), f({ severity: 'high' }), f({ severity: 'high' })]), '1 critical and 2 high issues need fixing first.')

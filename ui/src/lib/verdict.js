@@ -1,5 +1,6 @@
 import { normSeverity } from '../constants'
 import { parseTs } from './time'
+import { pickFixFirst } from './fixfirst'
 
 const norm = (p) => String(p || '').replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '')
 
@@ -19,12 +20,13 @@ export function verdictSentence(findings) {
 }
 
 /**
- * Where to start: the first finding of the highest severity, named by its issue type and file.
+ * Where to start: the first critical or high finding in the "fix these first" order (claimed findings before
+ * audit notes, test code and AI remarks left out), named by its issue type and file.
  * Null when there is nothing critical or high, or the finding has no issue type to name.
  */
 export function startHint(findings) {
-  const list = findings ?? []
-  const pick = list.find((f) => normSeverity(f.severity) === 'critical') ?? list.find((f) => normSeverity(f.severity) === 'high')
+  const list = pickFixFirst(findings, () => false, Infinity)
+  const pick = list.find((f) => ['critical', 'high'].includes(normSeverity(f.severity)))
   if (!pick?.issue_type) return null
   const file = String(pick.file_path || '').replace(/\\/g, '/').split('/').pop()
   return file ? `Start with ${pick.issue_type} in ${file}.` : `Start with ${pick.issue_type}.`

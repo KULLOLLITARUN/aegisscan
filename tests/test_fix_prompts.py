@@ -307,3 +307,15 @@ def test_secret_in_a_docs_file_asks_for_placeholder_check(tmp_path: Path) -> Non
                                tmp_path, marker=MARK)
     assert ".gitignore" in code and "documentation file" not in code
 
+
+def test_every_hint_is_one_plain_line_and_common_cwes_have_one() -> None:
+    for cwe, hint in fp._CWE_HINT.items():
+        assert cwe.startswith("CWE-") and "\n" not in hint and hint == hint.strip() and not hint.endswith(".")
+    for cwe in ("CWE-250", "CWE-276", "CWE-377", "CWE-400", "CWE-703", "CWE-943", "CWE-1204", "CWE-353"):
+        assert cwe in fp._CWE_HINT
+
+
+def test_hint_reaches_the_prompt_for_a_new_cwe(tmp_path: Path) -> None:
+    prompt = fp.build_fix_prompt(_finding(tmp_path / "a.py", cwe=["CWE-377"]), tmp_path, marker=MARK)
+    assert "tempfile module" in prompt
+

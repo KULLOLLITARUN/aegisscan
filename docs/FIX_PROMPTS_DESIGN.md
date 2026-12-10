@@ -118,8 +118,11 @@ without changing this structure.
 
 ## 6. Later steps (the rest of the plan)
 
-4. Mitigation lines per CWE: a small extract of MITRE CWE "Potential Mitigations" for the CWEs we
-   report (with MITRE's copyright notice), plus our own short lines; OWASP cheat sheets linked, not copied.
+4. **Done (option A, 2026-12-10).** Mitigation lines per CWE, written by us: `_CWE_HINT` now covers the code
+   CWEs our tools report most (fixed Dockerfile user, file permissions, temp files, timeouts, bind address, NoSQL
+   queries, GitHub Actions pinning, and more). MITRE "Potential Mitigations" text is not copied, so no MITRE
+   notice is needed; the MITRE and OWASP pages are linked. Reasoning and the option not taken (B) are in
+   `docs/MITRE_CWE_VETTING.md`. Dependency findings do not use these lines.
 5. **Done.** The libraries the flagged file imports, with the versions the project declares
    (`scanner/project_libs.py`, tests in `tests/test_project_libs.py`). Only imported libraries are listed
    (at most 8), from the manifest nearest to the file inside the scanned folder: Python

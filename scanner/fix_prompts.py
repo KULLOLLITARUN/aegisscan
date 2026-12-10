@@ -104,7 +104,8 @@ _CWE_NAME = {
     "CWE-732": "Incorrect permission assignment",
 }
 
-# Our own one-line fix direction per CWE (design item 4 adds MITRE mitigation lines later).
+# Our own one-line fix direction per CWE, written by us (design item 4, option A in docs/MITRE_CWE_VETTING.md:
+# no MITRE text is copied, so no MITRE notice is needed). Dependency findings do not use these lines.
 _CWE_HINT = {
     "CWE-22": "resolve the full path and check that it stays inside the allowed folder before using it",
     "CWE-77": "pass the program and its arguments as a list without a shell; never build a command string from input",
@@ -134,6 +135,22 @@ _CWE_HINT = {
     "CWE-614": "set the cookie's Secure flag",
     "CWE-1004": "set the cookie's HttpOnly flag",
     "CWE-1321": "reject keys such as __proto__, constructor and prototype, or use objects without a prototype",
+    "CWE-20": "check the input against what is expected (type, length, allowed values) before using it",
+    "CWE-185": "write the pattern without nested or overlapping repetition, and limit the length of the input it runs on",
+    "CWE-250": "add a non-root USER before the final command and give it only the files it needs",
+    "CWE-269": "run with the least privilege the program needs; in a container, add a non-root USER",
+    "CWE-276": "use stricter permissions (0750 or less for directories, 0600 or less for files)",
+    "CWE-732": "create the file with restrictive permissions (for example 0600), never world-writable",
+    "CWE-353": "pin the action to a full commit SHA instead of a tag or branch name",
+    "CWE-1357": "pin the action to a full commit SHA instead of a tag or branch name",
+    "CWE-377": "create temporary files with the tempfile module (mkstemp, NamedTemporaryFile), not a fixed path in /tmp",
+    "CWE-400": "set a timeout on the call, and a size limit where the input can be large",
+    "CWE-605": "bind to 127.0.0.1 unless the service must be reachable from other machines; if it must, put authentication in front",
+    "CWE-668": "bind to 127.0.0.1 unless the service must be reachable from other machines; if it must, put authentication in front",
+    "CWE-673": "do not build absolute URLs from the request's Host header; use a configured server name",
+    "CWE-703": "catch the specific exception and handle or log it; do not swallow every error silently",
+    "CWE-943": "build the query from fixed operators and convert values to the expected type; never pass a whole input object or string into it",
+    "CWE-1204": "use the current API (for example createCipheriv) with a new random IV for every message",
 }
 
 # Hardcoded password, hardcoded crypto key, hardcoded credentials: the secret style, whatever the category.

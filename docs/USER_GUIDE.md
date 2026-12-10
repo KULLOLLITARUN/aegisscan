@@ -23,10 +23,10 @@ You need two things from whoever is hosting it: a **link** (it looks like `https
 - **The floor:** each tile is a file that has findings, and each pin is one finding. A taller pin means the scanner is more confident. Drag to turn the floor, scroll to zoom, or use the arrow keys. Click a pin to open it.
 - **Severity is shown by shape as well as colour:** diamond is critical, square is high, triangle is medium, hollow square is low, circle is info.
 - **Right panel:**
-  - **Findings:** every issue, with search, severity filters and sorting.
-  - **Evidence:** the code, why it was flagged, and a suggested fix you can copy.
+  - **Findings:** starts with **Fix these first**, the five issues to look at first, each with where it is and a short hint on how to fix it. Below it is every issue, with search, severity filters and sorting.
+  - **Evidence:** the code, why it was flagged, a suggested fix you can copy, and **Copy fix prompt**: a ready-made instruction for your own coding assistant (nothing is sent anywhere).
   - **Activity:** a live log of what the scanner did.
-- **Left menu:** Findings and Files show the same results as tables, and Logs shows the full log.
+- **Left menu:** Findings and Files show the same results as tables, and Logs shows the full log. On Files, **Map** shows one building per file with findings: taller means more findings, and the colour and the shape on top show the worst severity. Click a building to open its findings. The map needs a browser with WebGL; **List** always works.
 
 ## Limits
 

@@ -1,6 +1,6 @@
 # Dashboard plan: fix-first view and Files map (draft for approval)
 
-Drafted 2026-12-10 on `reduce-weaknesses`. Based on the plan approved on 2026-12-05 and a read of `ui/src` (no
+Drafted 2026-12-10 on `reduce-weaknesses`. **Status 2026-12-10: steps 0 to 3 are done on `ui-fix-first`** (see the end of this file). Step 4 (small CSS motion) is not started. Based on the plan approved on 2026-12-05 and a read of `ui/src` (no
 screenshots yet; step 0 takes them). Nothing is built. Project rules for the dashboard are in
 `.claude/skills/aegis-human-ui/SKILL.md`: no invented data, severity is colour plus shape, no request to another
 origin, no new dependency without vetting, no change to scoring, detection or API output for looks.
@@ -78,3 +78,22 @@ UI tests (`node --import ./tests/register.mjs --test tests/lib.test.mjs`), the b
 2. May the server add the fix direction line to what the findings return (an addition, no change to scores)?
 3. Code city: files with findings only for now, or do you want clean files too (needs the API addition)?
 4. Is testing finished enough to start? (The LLM held-out check is planned for next week.)
+
+## What was built (2026-12-10, branch `ui-fix-first`)
+
+Decisions taken: the block goes on the Scan page (in the inspector's Findings tab, not under the verdict: the score
+block floats over the 3D floor and the legend, with no room for five items); the server adds the fix direction; the
+map shows files with findings only; start now.
+
+- **Step 0:** before and after screenshots of a real scan of `examples/benchmark_corpus` (11 files, 43 findings).
+- **Step 1:** "Fix these first" (`ui/src/components/findings/FixFirst.jsx`, `ui/src/lib/fixfirst.js`), the table served
+  by `GET /api/fix-hints`, and the "Start with" line following the same order. The server change adds an endpoint
+  only; findings and scores are unchanged.
+- **Step 2:** `docs/UI_3D_VETTING.md`. The owner chose option A: `three` and `@react-three/fiber` only, no drei, no
+  HDRI, exact versions, install scripts off (`ui/.npmrc`).
+- **Step 3:** the Files map (`ui/src/components/files/CodeCity.jsx`, `ui/src/lib/city.js`). Files with findings only;
+  height is the finding count; list stays the default; lazy-loaded; WebGL check and error fallback.
+- **Not tested by hand:** hover, click and drag on the map (the screenshot tool cannot send mouse input to a canvas).
+  The map has no keyboard control; the list is the keyboard path and the page says so.
+- **Not done:** Step 4 (CSS motion). Showing clean files on the map needs the file list in the API.
+

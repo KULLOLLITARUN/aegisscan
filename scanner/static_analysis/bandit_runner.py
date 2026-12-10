@@ -73,6 +73,7 @@ _BANDIT_CATEGORY_OVERRIDE: dict[str, str] = {
     "B307": "injection",         # eval()
     "B301": "deserialization",   # pickle
     "B302": "deserialization",   # marshal
+    "B506": "deserialization",   # yaml.load (CWE-502, see _BANDIT_CWE_OVERRIDE)
 }
 
 

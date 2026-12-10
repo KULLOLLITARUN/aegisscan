@@ -9,6 +9,7 @@ import { scoreStatus, formatScore } from '../src/lib/score.js'
 import { parseTs } from '../src/lib/time.js'
 import { normPath, relPath, shortRel, shortenTarget } from '../src/lib/paths.js'
 import { pickFixFirst, fixDirection } from '../src/lib/fixfirst.js'
+import { buildCity, MAX_BUILDINGS } from '../src/lib/city.js'
 import { scoreLabel, verdictSentence, startHint, previousScan, scoreDelta } from '../src/lib/verdict.js'
 
 const f = (over = {}) => ({
@@ -266,5 +267,27 @@ test('fixDirection uses the first CWE with a hint and none for dependency findin
   assert.equal(fixDirection(f({ cwe: ['CWE-1'] }), hints), '')
   assert.equal(fixDirection(f({ cwe: ['CWE-22'], category: 'dependencies' }), hints), '')
   assert.equal(fixDirection(f({ cwe: ['CWE-22'] }), null), '')
+})
+
+// ---- Files map layout ----
+test('buildCity: height follows the finding count, tallest is scaled to the top, cells do not overlap', () => {
+  const files = [['a.py', [1, 2, 3, 4]], ['b.py', [1, 2]], ['c.py', [1]]]
+  const city = buildCity(files, () => 'high')
+  assert.equal(city.maxCount, 4)
+  assert.deepEqual(city.cells.map((c) => c.count), [4, 2, 1])
+  assert.ok(city.cells[0].h > city.cells[1].h && city.cells[1].h > city.cells[2].h)
+  assert.ok(Math.abs(city.cells[0].h - 6) < 1e-9)
+  const spots = new Set(city.cells.map((c) => `${c.x.toFixed(2)},${c.z.toFixed(2)}`))
+  assert.equal(spots.size, 3)
+  assert.equal(city.hidden, 0)
+})
+
+test('buildCity caps the buildings, says how many are hidden, and survives no files', () => {
+  const many = Array.from({ length: MAX_BUILDINGS + 7 }, (_, i) => [`f${i}.py`, [1]])
+  const city = buildCity(many, () => 'low')
+  assert.equal(city.cells.length, MAX_BUILDINGS)
+  assert.equal(city.hidden, 7)
+  assert.deepEqual(buildCity([], () => 'info').cells, [])
+  assert.equal(buildCity([['a', [1]]], () => 'nonsense').cells[0].worst, 'info')
 })
 

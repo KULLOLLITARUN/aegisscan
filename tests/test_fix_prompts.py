@@ -272,3 +272,26 @@ def test_the_rescan_step_does_not_take_a_missing_finding_as_proof(tmp_path: Path
     prompt = fp.build_fix_prompt(_finding(p), tmp_path)
     assert "A finding that disappears is not proof on its own" in prompt
     assert "incomplete" in prompt.split("Steps")[1]
+
+
+def test_config_file_audit_note_has_no_code_wording(tmp_path: Path) -> None:
+    prompt = fp.build_fix_prompt(_finding(tmp_path / "Dockerfile", audit=True), tmp_path, marker=MARK)
+    assert "audit note" in prompt and "this setting is present" in prompt
+    assert "block around it" in prompt and "function around it" not in prompt
+    assert "First find where the values" not in prompt and "this API is used" not in prompt
+    assert "shell commands" not in prompt
+
+
+def test_code_file_keeps_code_wording(tmp_path: Path) -> None:
+    prompt = fp.build_fix_prompt(_finding(tmp_path / "a.py", audit=True), tmp_path, marker=MARK)
+    assert "function around it" in prompt and "First find where the values" in prompt
+
+
+def test_long_message_is_cut_at_a_sentence_end() -> None:
+    text = "Short first. " + "word " * 12 + "Real end of the second sentence. And a third that gets cut off here"
+    assert fp._cap_text(text, 120) == "Short first. " + "word " * 12 + "Real end of the second sentence. \u2026"
+    # No sentence end in the second half of the limit: cut at a word end, never inside a word.
+    words = "alpha " * 40
+    out = fp._cap_text(words, 50)
+    assert out.endswith("alpha\u2026") and len(out) <= 50
+    assert fp._cap_text("short", 140) == "short"

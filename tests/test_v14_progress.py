@@ -61,7 +61,7 @@ def test_run_all_tools_reports_each_tool(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(runner, "run_optimizer", lambda *a, **k: [])
     seen: list[str] = []
     runner.run_all_tools(tmp_path, progress=seen.append)
-    assert seen == ["Bandit", "Semgrep", "Gitleaks", "gosec", "OSV-Scanner", "Optimizer"]
+    assert seen == ["Bandit", "Semgrep", "Gitleaks", "gosec", "Cross-file taint", "OSV-Scanner", "Optimizer"]
 
 
 def test_auditor_reports_per_chunk_progress(monkeypatch) -> None:

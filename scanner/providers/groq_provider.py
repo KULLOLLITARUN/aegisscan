@@ -52,6 +52,10 @@ def _is_model_unavailable(exc_str: str) -> bool:
     )
 
 
+def _is_rate_limit(exc_str: str) -> bool:
+    return "429" in exc_str or "rate_limit" in exc_str.lower()
+
+
 class GroqProvider(LLMProvider):
     """Groq cloud LLM provider with automatic rate-limit model failover."""
 
@@ -63,6 +67,7 @@ class GroqProvider(LLMProvider):
         self._served: set[str] | None = None        # ids from models.list(); None = unknown
         self._served_checked = False
         self.rate_limit_hits = 0                    # 429s seen; the manager adds these to its telemetry
+        self._no_format: set[str] = set()           # models that rejected response_format: sent plain after that
 
         if not self._api_key:
             log.warning(
@@ -126,7 +131,10 @@ class GroqProvider(LLMProvider):
         model: str | None = None,
         max_tokens: int = 2048,
         temperature: float = 0.0,
+        response_format: dict | None = None,
     ) -> LLMResponse:
+        """*response_format* (Groq structured outputs) is sent when given; a model that rejects it is retried
+        once without it and is then always sent plain, so the caller still has to parse defensively."""
         model = model or self.default_model
         if not self.is_available:
             return LLMResponse(content="", model=model, provider=self.name)
@@ -136,12 +144,31 @@ class GroqProvider(LLMProvider):
 
         for current_model in models_to_try:
             try:
-                resp = client.chat.completions.create(
-                    model=current_model,
-                    messages=messages,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
-                )
+                extra: dict = {}
+                with self._lock:
+                    if response_format is not None and current_model not in self._no_format:
+                        extra["response_format"] = response_format
+                try:
+                    resp = client.chat.completions.create(
+                        model=current_model,
+                        messages=messages,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        **extra,
+                    )
+                except Exception as fmt_exc:
+                    if not extra or _is_rate_limit(str(fmt_exc)) or _is_model_unavailable(str(fmt_exc)):
+                        raise
+                    with self._lock:
+                        self._no_format.add(current_model)
+                    log.warning("Groq model %s rejected the response format (%s); retrying without it",
+                                current_model, str(fmt_exc)[:200])
+                    resp = client.chat.completions.create(
+                        model=current_model,
+                        messages=messages,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                    )
                 content = resp.choices[0].message.content or ""
                 usage = resp.usage
                 return LLMResponse(
@@ -153,7 +180,7 @@ class GroqProvider(LLMProvider):
                 )
             except Exception as exc:
                 exc_str = str(exc)
-                if "429" in exc_str or "rate_limit" in exc_str.lower():
+                if _is_rate_limit(exc_str):
                     with self._lock:
                         self.rate_limit_hits += 1
                     log.warning("Groq rate limit on model %s — failing over to next model...", current_model)

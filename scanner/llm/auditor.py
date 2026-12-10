@@ -6,11 +6,15 @@ Pipeline per chunk:
   2. Secret redactor scrubs sensitive values (plan §2 rule 8)
   3. Prompt is built with code + existing static findings as context
   4. ProviderManager sends to Groq
-  5. JSON response is validated with Pydantic (LLMResponseSchema)
+  5. JSON response is validated with Pydantic (LLMResponseSchema); Groq is asked for strict JSON
   6. On invalid JSON → one repair retry
-  7. Confidence bucketing applied (≥0.90 confirmed, etc.)
-  8. Findings below SUPPRESSION_THRESHOLD are dropped (not in output by default)
-  9. Surviving findings are returned as typed Finding objects
+  7. If the model asks for functions it was not shown (need_context), they are looked up in the
+     repository's chunks and sent once, redacted and fenced like the chunk
+  8. Each security finding's quoted source, path and sink are checked against the code that was sent
+     (scanner/llm/evidence.py); a finding whose trace does not match is dropped
+  9. Confidence bucketing applied (≥0.90 confirmed, etc.)
+ 10. Findings below SUPPRESSION_THRESHOLD are dropped (not in output by default)
+ 11. Surviving findings are returned as typed Finding objects
 
 The auditor NEVER imports a provider directly — only ProviderManager.
 """
@@ -19,16 +23,20 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from pydantic import ValidationError
 
-from scanner.llm.prompts import REPAIR_PROMPT, SYSTEM_PROMPT, build_user_prompt
+from scanner.llm.evidence import KIND_CWE, Shown, verify
+from scanner.llm.prompts import MAX_CONTEXT_CHARS, REPAIR_PROMPT, SYSTEM_PROMPT, build_context_prompt, build_user_prompt
 from scanner.llm.redactor import redact
-from scanner.llm.schemas import LLMFindingDraft, LLMResponseSchema
-from scanner.llm.trigger import TriggerEngine
+from scanner.llm.schemas import RESPONSE_FORMAT, LLMFindingDraft, LLMResponseSchema
+from scanner.llm.trigger import MAX_CHUNK_CHARS, TriggerEngine
 from scanner.models.chunk import CodeChunk
 from scanner.models.finding import Finding, Severity
 from scanner.providers.manager import ProviderManager
@@ -108,6 +116,31 @@ def _locate_lines(draft: LLMFindingDraft, chunk: CodeChunk, texts: list[str]) ->
     return start, max(start, end)
 
 
+# Room for gpt-oss's reasoning tokens as well as the JSON answer (they share the completion budget).
+MAX_TOKENS = 4096
+_CONTEXT_PER_NAME = 4            # definitions plus callers sent for one requested name
+
+
+class ContextIndex:
+    """Functions of the scanned repository, for answering ``need_context``. Built from the chunks the scan
+    already made: nothing is read or run beyond them."""
+
+    def __init__(self, chunks: list[CodeChunk]) -> None:
+        self._chunks = [c for c in chunks if c.code.strip() and len(c.code) <= MAX_CHUNK_CHARS]
+        self._by_name: dict[str, list[CodeChunk]] = defaultdict(list)
+        for c in self._chunks:
+            if c.symbol_name and c.symbol_type in ("function", "method"):
+                self._by_name[c.symbol_name].append(c)
+
+    def lookup(self, name: str, asking: CodeChunk) -> list[CodeChunk]:
+        """Up to two definitions of *name*, then up to two functions that call it (never the asking chunk)."""
+        defs = [c for c in self._by_name.get(name, []) if c is not asking][:2]
+        call = re.compile(rf"(?<![\w$]){re.escape(name)}\s*\(")
+        callers = [c for c in self._chunks
+                   if c is not asking and c not in defs and c.symbol_type in ("function", "method") and call.search(c.code)]
+        return (defs + callers[:2])[:_CONTEXT_PER_NAME]
+
+
 def _max_workers() -> int:
     """Worker threads for the LLM pass (env AEGISSCAN_LLM_WORKERS, default 4)."""
     try:
@@ -131,11 +164,17 @@ class LLMAuditor:
         provider_manager: ProviderManager | None = None,
         privacy_mode: str = "standard",
         generate_patches: bool = False,
+        root: Path | None = None,
     ) -> None:
         self._manager = provider_manager or ProviderManager()
         self._trigger = TriggerEngine()
         self._privacy_mode = privacy_mode
         self._generate_patches = generate_patches
+        self._root = root                       # scanned folder: flow steps are written relative to it
+        self._index: ContextIndex | None = None
+        # Evidence telemetry: findings dropped because their trace did not match, by reason, and context rounds
+        self.dropped: Counter[str] = Counter()
+        self.context_rounds = 0
         # JSON-contract telemetry (plan section 7): responses valid first try / after repair / never
         self._json_lock = threading.Lock()
         self.json_valid_count = 0
@@ -168,6 +207,7 @@ class LLMAuditor:
 
         all_llm_findings: list[Finding] = []
         suppressed = 0
+        self._index = ContextIndex(chunks)
 
         work: list[tuple[CodeChunk, list[Finding]]] = []
         for chunk in chunks:
@@ -216,8 +256,9 @@ class LLMAuditor:
             suppressed += n_suppressed
 
         log.info(
-            "LLMAuditor: %d chunks triggered, %d skipped, %d LLM findings kept, %d suppressed",
-            triggered, skipped, len(all_llm_findings), suppressed,
+            "LLMAuditor: %d chunks triggered, %d skipped, %d LLM findings kept, %d suppressed, "
+            "%d dropped for evidence that did not match, %d context round(s)",
+            triggered, skipped, len(all_llm_findings), suppressed, sum(self.dropped.values()), self.context_rounds,
         )
         return all_llm_findings
 
@@ -234,6 +275,7 @@ class LLMAuditor:
 
         # Step 1: redact before transmission (plan §2 rule 8)
         redacted_code = redact(chunk.code, mode=self._privacy_mode)
+        shown = [Shown(chunk.file_path, chunk.line_start, redacted_code, chunk.code)]
 
         # Step 2: build messages
         user_msg = build_user_prompt(chunk, static_findings, redacted_code, self._privacy_mode)
@@ -242,17 +284,30 @@ class LLMAuditor:
             {"role": "user",   "content": user_msg},
         ]
 
-        # Step 3: call provider
-        response = self._manager.complete(messages, max_tokens=2048, temperature=0.0)
+        # Step 3: call provider, then parse + validate JSON (with one repair retry)
+        response = self._manager.complete(messages, max_tokens=MAX_TOKENS, temperature=0.0,
+                                          response_format=RESPONSE_FORMAT)
         if not response.content:
             return []
-
-        # Step 4: parse + validate JSON (with one repair retry)
         parsed = self._parse_response(response.content, messages)
         if parsed is None:
             return []
 
-        # Step 5: convert drafts → Finding
+        # Step 4: one round of requested context (functions the model was not shown)
+        if parsed.need_context and self._index is not None:
+            pieces, missing, extra = self._context_for(parsed.need_context, chunk)
+            follow = messages + [{"role": "assistant", "content": response.content},
+                                 {"role": "user", "content": build_context_prompt(pieces, missing, self._privacy_mode)}]
+            with self._json_lock:
+                self.context_rounds += 1
+            second = self._manager.complete(follow, max_tokens=MAX_TOKENS, temperature=0.0,
+                                            response_format=RESPONSE_FORMAT)
+            reparsed = self._parse_response(second.content, follow) if second.content else None
+            if reparsed is not None:
+                parsed, response = reparsed, second
+                shown += extra
+
+        # Step 5: convert drafts → Finding (security findings only when their evidence matches)
         findings: list[Finding] = []
         for draft in parsed.findings:
             finding = self._draft_to_finding(
@@ -261,11 +316,43 @@ class LLMAuditor:
                 provider=response.provider,
                 model=response.model,
                 sent_code=redacted_code,
+                shown=shown,
+                root=self._root,
+                dropped=self._note_drop,
             )
             if finding is not None:
                 findings.append(finding)
 
         return findings
+
+    def _note_drop(self, reason: str) -> None:
+        with self._json_lock:
+            self.dropped[reason] += 1
+
+    def _context_for(self, names: list[str], chunk: CodeChunk) -> tuple[list[tuple[str, int, int, str]], list[str], list[Shown]]:
+        """Look up the requested functions; redact each piece; stay within MAX_CONTEXT_CHARS."""
+        assert self._index is not None
+        pieces: list[tuple[str, int, int, str]] = []
+        shown: list[Shown] = []
+        missing: list[str] = []
+        used = 0
+        seen: set[int] = set()
+        for name in names:
+            found = self._index.lookup(name, chunk)
+            if not found:
+                missing.append(name)
+            for c in found:
+                if id(c) in seen:
+                    continue
+                text = redact(c.code, mode=self._privacy_mode)
+                if used + len(text) > MAX_CONTEXT_CHARS:
+                    break
+                seen.add(id(c))
+                used += len(text)
+                label = f"{c.file_path.name}: {c.symbol_type or 'code'} {c.symbol_name or ''}".strip()
+                pieces.append((label, c.line_start, c.line_end, text))
+                shown.append(Shown(c.file_path, c.line_start, text, c.code))
+        return pieces, missing, shown
 
     def _parse_response(
         self,
@@ -321,13 +408,49 @@ class LLMAuditor:
         provider: str,
         model: str,
         sent_code: str | None = None,
+        shown: list[Shown] | None = None,
+        root: Path | None = None,
+        dropped: Callable[[str], None] | None = None,
     ) -> Finding | None:
         """Convert a validated LLMFindingDraft into a Finding.
 
-        *sent_code* is the (redacted) text the model actually saw; evidence it quotes is matched
-        against that first, then against the original chunk.
+        A security finding (a ``kind`` with a CWE, see scanner/llm/evidence.py) is kept only when its quoted
+        source, path and sink are found in *shown*, the code that was sent; it is placed at the real sink line
+        and carries the path as ``flow``. A finding with no recognised kind is dropped, except a performance
+        remark or a prompt-injection attempt, which keep the older rule: *sent_code* is the (redacted) text
+        the model saw, and the evidence it quotes is matched against that first, then the original chunk.
         """
+        def drop(reason: str) -> None:
+            log.debug("LLM finding dropped (%s): %s", reason, draft.issue_type)
+            if dropped is not None:
+                dropped(reason)
+
         severity = _SEVERITY_MAP.get(draft.severity, Severity.LOW)
+        if draft.kind in KIND_CWE:
+            verdict = verify(draft, shown or [Shown(chunk.file_path, chunk.line_start, sent_code or chunk.code, chunk.code)], root)
+            if not verdict.ok or verdict.sink is None:
+                drop(verdict.reason)
+                return None
+            why = f" Why it is not safe: {draft.why_unsafe.strip()}" if draft.why_unsafe.strip() else ""
+            try:
+                return Finding(
+                    file_path=verdict.sink.file_path, issue_type=draft.issue_type, category=verdict.category,
+                    severity=severity, confidence=draft.confidence, line_start=verdict.sink.line,
+                    line_end=verdict.sink.line, evidence=verdict.sink.text, explanation=(draft.explanation + why).strip(),
+                    suggested_fix=draft.suggested_fix, rule_source="llm", provider=provider, model=model,
+                    cwe=list(verdict.cwe), flow=list(verdict.flow),
+                )
+            except Exception as exc:
+                log.debug("Failed to build Finding from draft: %s", exc)
+                return None
+        prompt_injection = draft.kind == "prompt_injection" or (
+            draft.kind is None and draft.category == "other" and "prompt injection" in draft.issue_type.lower())
+        if not (prompt_injection or draft.kind == "performance" or (draft.kind is None and draft.category == "performance")):
+            drop("no recognised kind" if draft.kind is None else f"{draft.kind} is not reported by the LLM")
+            return None
+        if not draft.evidence and draft.sink_code:
+            draft = draft.model_copy(update={"evidence": draft.sink_code})
+        category = "other" if prompt_injection else "performance"
         line_start, line_end = _locate_lines(
             draft, chunk, [sent_code, chunk.code] if sent_code else [chunk.code],
         )
@@ -341,7 +464,7 @@ class LLMAuditor:
             return Finding(
                 file_path=chunk.file_path,
                 issue_type=draft.issue_type,
-                category=draft.category,
+                category=category,
                 severity=severity,
                 confidence=draft.confidence,
                 line_start=line_start,

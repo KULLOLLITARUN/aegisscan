@@ -6,6 +6,7 @@ import { sortFindings } from '../../lib/scene'
 import ScanErrorBody from '../findings/ScanErrorBody'
 import NoteBadges from '../findings/NoteBadges'
 import FindingFlags from '../findings/FindingFlags'
+import FixFirst from '../findings/FixFirst'
 import { useScan } from '../../context/ScanContext'
 import { isDownweighted } from '../../lib/notes'
 
@@ -87,6 +88,7 @@ export default function FindingsQueue({ result, scanning, error, selectedId, onS
   const shown = rows.slice(0, ROW_CAP)
   return (
     <>
+      <FixFirst result={result} selectedId={selectedId} onSelect={onSelect} />
       <div className="ag-qtools">
         <div className="ag-row">
           <label className="visually-hidden" htmlFor="ag-q">Search findings</label>

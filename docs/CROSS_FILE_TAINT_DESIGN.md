@@ -81,6 +81,8 @@ No precision, recall or false-positive rate is claimed: there are no human label
 9. **Pre-registered stop condition:** `aegis-taint` is reported as not helpful and is not enabled by default if
    (a) it adds no dev fix-region hit, on sparse or full checkouts, beyond what the existing tools already hit,
    or (b) the OWASP tune half gets worse. Either way the result is published.
+   **Outcome (2026-12-09):** the condition did not fire (benchmarks/v2/CROSSFILE_PHASE3.md), and the owner
+   turned the tracker on by default. `AEGISSCAN_CROSS_FILE_TAINT=0` switches it off.
 
 ## 7. Risks
 

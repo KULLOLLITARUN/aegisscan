@@ -28,6 +28,7 @@ Static mode runs the whole pipeline except the LLM. No code leaves your machine,
 |---|---|---|
 | **Bandit** | Python security issues: injection, unsafe `eval`/`pickle`, weak crypto, TLS misuse, insecure defaults | Python |
 | **Semgrep** (registry rules plus the project's own rules in `scanner/static_analysis/rules/`) | Injection (SQL, command, XSS), path traversal, open redirect, XXE, unsafe deserialization, weak hashes and ciphers, disabled TLS validation. Includes taint-tracking rules. | JavaScript/TypeScript, Java, Go, PHP, C#, and more |
+| **Cross-file taint tracker** (`aegis-taint`, built in, on by default; `AEGISSCAN_CROSS_FILE_TAINT=0` turns it off) | A request value that reaches SQL, a shell command, a file path or an outgoing URL through calls into other files. Reports the whole path | Python |
 | **Gitleaks** (with a built-in regex fallback if the binary is missing) | Hardcoded secrets: API keys, tokens, passwords, private keys. A `gitleaks:allow` comment skips a line. | All text files |
 | **OSV-Scanner** (when installed) | Known CVEs in dependencies, found by reading lockfiles and manifests (`requirements.txt`, `package-lock.json`, `go.mod`, and others) | Dependency files |
 | **Aegis optimizer** (`aegis-opt`) | Performance anti-patterns, listed below | Python (AST), JavaScript/TypeScript (tree-sitter) |
@@ -102,7 +103,7 @@ When the LLM is used, code is redacted first (`--privacy standard|redact|strict`
 
 ## Benchmarks
 
-`aegisscan --benchmark` runs a regression suite on a corpus the project wrote itself. It checks that known rules still fire. It does **not** measure detection quality on real code. A separate v2 benchmark built from real vulnerability and fix pairs is in progress. Its first baseline (`benchmarks/v2/BASELINE.md`, static mode) is label-free: AegisScan flagged the lines a fix changed in 4 of 28 real fixed bugs (14%). Precision and recall need human labels, which are not frozen yet, so detection quality on real code is still unmeasured.
+`aegisscan --benchmark` runs a regression suite on a corpus the project wrote itself. It checks that known rules still fire. It does **not** measure detection quality on real code. A separate v2 benchmark built from real vulnerability and fix pairs is in progress. Its first baseline (`benchmarks/v2/BASELINE.md`, static mode) is label-free: AegisScan flagged the lines a fix changed in 4 of 28 real fixed bugs (14%). Precision and recall would need human labels, and no human labelling is planned, so detection quality on real code is unmeasured. False alarms are measured only on OWASP BenchmarkPython, which ships its own answer key.
 
 ---
 

@@ -51,6 +51,7 @@ class Source:
     split: str
     redistributable: bool = False
     files: tuple[str, ...] = ()       # when set, only the directories of these files are checked out
+    cwes: tuple[str, ...] = ()        # a vulnerable pair side: the advisory's CWE ids (from the GitHub advisory)
 
 
 def load_manifest(path: Path) -> list[Source]:
@@ -62,6 +63,7 @@ def load_manifest(path: Path) -> list[Source]:
             license=str(raw.get("license", "")).strip(), split=str(raw.get("split", "")),
             redistributable=bool(raw.get("redistributable", False)),
             files=tuple(str(f) for f in raw.get("files", [])),
+            cwes=tuple(str(c) for c in raw.get("cwes", [])),
         )
         _validate(src)
         out.append(src)
@@ -84,6 +86,9 @@ def _validate(s: Source) -> None:
         raise ValueError(f"{s.id}: split must be one of {_SPLITS}")
     for f in s.files:
         _validate_path(s.id, f)
+    for c in s.cwes:
+        if not re.fullmatch(r"CWE-[1-9]\d*", c):
+            raise ValueError(f"{s.id}: bad CWE id {c!r} in cwes (use the form CWE-79)")
 
 
 def _validate_path(source_id: str, f: str) -> None:

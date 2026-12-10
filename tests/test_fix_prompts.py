@@ -69,7 +69,7 @@ def test_data_flow_prompt_has_context_and_proof(repo: Path) -> None:
     assert "What: SQL injection (CWE-89)" in outside
     assert "Found by: aegis-taint; also found by: semgrep" in outside
     assert "Language: Python" in outside
-    assert "AEGISSCAN_CROSS_FILE_TAINT=1" in outside
+    assert "cross-file tracker, which is on unless AEGISSCAN_CROSS_FILE_TAINT=0" in outside
     assert "query parameters" in outside
     assert "source app/routes.py:2  uid = request.args['id']" in data
     assert "sink   app/db.py:3" in data
@@ -272,3 +272,50 @@ def test_the_rescan_step_does_not_take_a_missing_finding_as_proof(tmp_path: Path
     prompt = fp.build_fix_prompt(_finding(p), tmp_path)
     assert "A finding that disappears is not proof on its own" in prompt
     assert "incomplete" in prompt.split("Steps")[1]
+
+
+def test_config_file_audit_note_has_no_code_wording(tmp_path: Path) -> None:
+    prompt = fp.build_fix_prompt(_finding(tmp_path / "Dockerfile", audit=True), tmp_path, marker=MARK)
+    assert "audit note" in prompt and "this setting is present" in prompt
+    assert "block around it" in prompt and "function around it" not in prompt
+    assert "First find where the values" not in prompt and "this API is used" not in prompt
+    assert "shell commands" not in prompt
+
+
+def test_code_file_keeps_code_wording(tmp_path: Path) -> None:
+    prompt = fp.build_fix_prompt(_finding(tmp_path / "a.py", audit=True), tmp_path, marker=MARK)
+    assert "function around it" in prompt and "First find where the values" in prompt
+
+
+def test_long_message_is_cut_at_a_sentence_end() -> None:
+    text = "Short first. " + "word " * 12 + "Real end of the second sentence. And a third that gets cut off here"
+    assert fp._cap_text(text, 120) == "Short first. " + "word " * 12 + "Real end of the second sentence. \u2026"
+    # No sentence end in the second half of the limit: cut at a word end, never inside a word.
+    words = "alpha " * 40
+    out = fp._cap_text(words, 50)
+    assert out.endswith("alpha\u2026") and len(out) <= 50
+    assert fp._cap_text("short", 140) == "short"
+
+
+def test_secret_in_a_docs_file_asks_for_placeholder_check(tmp_path: Path) -> None:
+    f = _finding(tmp_path / "README.md", category="secrets", cwe=["CWE-798"], rule_source="gitleaks")
+    prompt = fp.build_fix_prompt(f, tmp_path, marker=MARK)
+    assert "documentation file" in prompt and "placeholder" in prompt
+    assert "environment variable holds the real one" in prompt
+    assert ".gitignore" not in prompt and "read it from an environment variable" not in prompt
+    code = fp.build_fix_prompt(_finding(tmp_path / "a.py", category="secrets", cwe=["CWE-798"], rule_source="gitleaks"),
+                               tmp_path, marker=MARK)
+    assert ".gitignore" in code and "documentation file" not in code
+
+
+def test_every_hint_is_one_plain_line_and_common_cwes_have_one() -> None:
+    for cwe, hint in fp._CWE_HINT.items():
+        assert cwe.startswith("CWE-") and "\n" not in hint and hint == hint.strip() and not hint.endswith(".")
+    for cwe in ("CWE-250", "CWE-276", "CWE-377", "CWE-400", "CWE-703", "CWE-943", "CWE-1204", "CWE-353"):
+        assert cwe in fp._CWE_HINT
+
+
+def test_hint_reaches_the_prompt_for_a_new_cwe(tmp_path: Path) -> None:
+    prompt = fp.build_fix_prompt(_finding(tmp_path / "a.py", cwe=["CWE-377"]), tmp_path, marker=MARK)
+    assert "tempfile module" in prompt
+

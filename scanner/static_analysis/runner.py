@@ -145,7 +145,7 @@ def _run_all_tools(
         # Go code only; returns at once when there is none.
         ("gosec", "gosec", lambda: run_gosec(target, files, config.exclude_dirs)),
     ]
-    # Cross-file taint tracker: opt-in (AEGISSCAN_CROSS_FILE_TAINT=1) until its evaluation says otherwise.
+    # Cross-file taint tracker (Python): on by default; AEGISSCAN_CROSS_FILE_TAINT=0 switches it off.
     # Imported here: scanner.taint.runner uses this package's status module, so a top-level import would loop.
     from scanner.taint import runner as taint  # noqa: PLC0415
 

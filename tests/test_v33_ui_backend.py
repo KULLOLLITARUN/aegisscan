@@ -344,3 +344,16 @@ def test_fix_prompt_rejects_a_bad_body() -> None:
     for body in ({}, {"finding": "nope"}, {"finding": {"file_path": "a.py"}}):
         status, data = _fix_prompt(body)
         assert status == 400 and "error" in data
+
+
+def test_fix_hints_are_a_fixed_table_of_one_liners() -> None:
+    h = _handler("GET", "/api/fix-hints")
+    h.do_GET()
+    assert _status(h) == 200
+    hints = json.loads(h.wfile.getvalue())["hints"]
+    assert hints["CWE-22"].startswith("resolve the full path")
+    assert all(k.startswith("CWE-") and "\n" not in v for k, v in hints.items())
+    from scanner.fix_prompts import cwe_fix_hints
+    cwe_fix_hints()["CWE-22"] = "changed"            # a copy: the table the prompts use is untouched
+    assert cwe_fix_hints()["CWE-22"].startswith("resolve the full path")
+

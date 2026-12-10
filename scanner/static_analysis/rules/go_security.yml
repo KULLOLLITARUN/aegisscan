@@ -45,21 +45,135 @@ rules:
       - pattern-not: template.HTMLAttr("...")
       - pattern-not: template.URL("...")
 
+  # ---------------------------------------------------------------------------------------------
+  # Taint rules: a net/http or gin request value, headers included, reaches a sink through variables
+  # inside one function. Values bound through a project's own wrapper are not seen, and neither is
+  # custom validation. URL.Path is not a source: ServeMux cleans it and proxies forward it routinely.
+  # ---------------------------------------------------------------------------------------------
   - id: aegis-go-path-traversal-request
     languages: [go]
     severity: WARNING
     message: "A request value reaches a filesystem path without a containment check (path traversal)"
-    metadata: {aegis_category: path_traversal, aegis_confidence: "0.80", cwe: "CWE-22"}
-    pattern-either:
-      - pattern: os.ReadFile(<... $REQ.URL.Query().Get(...) ...>)
-      - pattern: os.ReadFile(<... $REQ.FormValue(...) ...>)
-      - pattern: os.Open(<... $REQ.URL.Query().Get(...) ...>)
-      - pattern: os.Open(<... $REQ.FormValue(...) ...>)
-      - pattern: os.Create(<... $REQ.URL.Query().Get(...) ...>)
-      - pattern: os.Create(<... $REQ.FormValue(...) ...>)
-      - pattern: os.Remove(<... $REQ.URL.Query().Get(...) ...>)
-      - pattern: os.Remove(<... $REQ.FormValue(...) ...>)
-      - pattern: ioutil.ReadFile(<... $REQ.URL.Query().Get(...) ...>)
-      - pattern: ioutil.ReadFile(<... $REQ.FormValue(...) ...>)
-      - pattern: http.ServeFile($W, $R, <... $REQ.URL.Query().Get(...) ...>)
-      - pattern: http.ServeFile($W, $R, <... $REQ.FormValue(...) ...>)
+    metadata: {aegis_category: path_traversal, aegis_confidence: "0.75", cwe: "CWE-22"}
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.URL.Query()
+      - pattern: $REQ.FormValue(...)
+      - pattern: $REQ.PostFormValue(...)
+      - pattern: "($REQ : *http.Request).URL.RawQuery"
+      - pattern: "($REQ : *http.Request).Form"
+      - pattern: "($REQ : *http.Request).PostForm"
+      - pattern: "($REQ : *http.Request).Header.Get(...)"
+      - pattern: "($REQ : *http.Request).PathValue(...)"
+      - pattern: "($REQ : *http.Request).Cookie(...)"
+      - pattern: mux.Vars(...)
+      - pattern: "($C : *gin.Context).Query(...)"
+      - pattern: "($C : *gin.Context).DefaultQuery(...)"
+      - pattern: "($C : *gin.Context).QueryArray(...)"
+      - pattern: "($C : *gin.Context).Param(...)"
+      - pattern: "($C : *gin.Context).PostForm(...)"
+      - pattern: "($C : *gin.Context).DefaultPostForm(...)"
+      - pattern: "($C : *gin.Context).GetHeader(...)"
+      - patterns:
+          - pattern-either:
+              - pattern: "($C : *gin.Context).$BIND(&$V)"
+          - metavariable-regex: {metavariable: $BIND, regex: '^(ShouldBind|Bind)(JSON|Query|Uri|Header|XML|YAML)?$'}
+          - focus-metavariable: $V
+        by-side-effect: true
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: filepath.Base(...)
+          - pattern: path.Base(...)
+          - pattern: filepath.Clean("/" + $X)
+          - pattern: path.Clean("/" + $X)
+          - pattern: securejoin.SecureJoin(...)
+          - pattern: strconv.Atoi(...)
+          - pattern: strconv.ParseInt(...)
+          - pattern: strconv.ParseUint(...)
+      - patterns:
+          - pattern: filepath.IsLocal($X)
+          - focus-metavariable: $X
+        by-side-effect: true
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: os.Open($P)
+              - pattern: os.OpenFile($P, ...)
+              - pattern: os.Create($P)
+              - pattern: os.ReadFile($P)
+              - pattern: os.WriteFile($P, ...)
+              - pattern: os.ReadDir($P)
+              - pattern: os.Mkdir($P, ...)
+              - pattern: os.MkdirAll($P, ...)
+              - pattern: os.Remove($P)
+              - pattern: os.RemoveAll($P)
+              - pattern: os.Rename($P, $OTHER)
+              - pattern: os.Rename($OTHER, $P)
+              - pattern: ioutil.ReadFile($P)
+              - pattern: ioutil.WriteFile($P, ...)
+              - pattern: ioutil.ReadDir($P)
+              - pattern: http.ServeFile($W, $R, $P)
+              - pattern: "($C : *gin.Context).File($P)"
+              - pattern: "($C : *gin.Context).FileAttachment($P, ...)"
+          - focus-metavariable: $P
+
+  - id: aegis-go-ssrf-request
+    languages: [go]
+    severity: WARNING
+    message: "A request value chooses where the server connects (SSRF); allow-list the host before connecting"
+    metadata: {aegis_category: injection, aegis_confidence: "0.75", cwe: "CWE-918"}
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.URL.Query()
+      - pattern: $REQ.FormValue(...)
+      - pattern: $REQ.PostFormValue(...)
+      - pattern: "($REQ : *http.Request).URL.RawQuery"
+      - pattern: "($REQ : *http.Request).Form"
+      - pattern: "($REQ : *http.Request).PostForm"
+      - pattern: "($REQ : *http.Request).Header.Get(...)"
+      - pattern: "($REQ : *http.Request).PathValue(...)"
+      - pattern: "($REQ : *http.Request).Cookie(...)"
+      - pattern: mux.Vars(...)
+      - pattern: "($C : *gin.Context).Query(...)"
+      - pattern: "($C : *gin.Context).DefaultQuery(...)"
+      - pattern: "($C : *gin.Context).QueryArray(...)"
+      - pattern: "($C : *gin.Context).Param(...)"
+      - pattern: "($C : *gin.Context).PostForm(...)"
+      - pattern: "($C : *gin.Context).DefaultPostForm(...)"
+      - pattern: "($C : *gin.Context).GetHeader(...)"
+      - patterns:
+          - pattern-either:
+              - pattern: "($C : *gin.Context).$BIND(&$V)"
+          - metavariable-regex: {metavariable: $BIND, regex: '^(ShouldBind|Bind)(JSON|Query|Uri|Header|XML|YAML)?$'}
+          - focus-metavariable: $V
+        by-side-effect: true
+    pattern-sanitizers:
+      # A literal scheme and host in front of the value: the request only picks the path or the query
+      - pattern-either:
+          - pattern: '"=~/^https?:\/\/[^\/]+[\/?]/" + $X'
+          - pattern: 'fmt.Sprintf("=~/^https?:\/\/[^\/%]+[\/?]/", ...)'
+          - pattern: strconv.Atoi(...)
+          - pattern: strconv.ParseInt(...)
+          - pattern: strconv.ParseUint(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: http.Get($U)
+              - pattern: http.Head($U)
+              - pattern: http.Post($U, ...)
+              - pattern: http.PostForm($U, ...)
+              - pattern: http.NewRequest($METHOD, $U, $BODY)
+              - pattern: http.NewRequestWithContext($CTX, $METHOD, $U, $BODY)
+              - pattern: http.DefaultClient.Get($U)
+              - pattern: http.DefaultClient.Head($U)
+              - pattern: http.DefaultClient.Post($U, ...)
+              - pattern: "($CL : *http.Client).Get($U)"
+              - pattern: "($CL : *http.Client).Head($U)"
+              - pattern: "($CL : *http.Client).Post($U, ...)"
+              - pattern: httputil.NewSingleHostReverseProxy($U)
+              - pattern: net.Dial($NETWORK, $U)
+              - pattern: net.DialTimeout($NETWORK, $U, $T)
+          - focus-metavariable: $U
+      - patterns:
+          - pattern: "($OUT : *http.Request).URL.Host = $U"
+          - focus-metavariable: $U

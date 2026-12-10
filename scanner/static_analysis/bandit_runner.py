@@ -73,6 +73,16 @@ _BANDIT_CATEGORY_OVERRIDE: dict[str, str] = {
     "B307": "injection",         # eval()
     "B301": "deserialization",   # pickle
     "B302": "deserialization",   # marshal
+    "B506": "deserialization",   # yaml.load (CWE-502, see _BANDIT_CWE_OVERRIDE)
+}
+
+
+# Individual checks whose CWE, as Bandit reports it, names a broader class than the weakness the call is.
+# B506 (yaml.load without a safe loader) arrives as CWE-20 (improper input validation); what an unsafe
+# YAML load allows is deserialization of untrusted data, CWE-502. Replaced, not added, so the finding
+# does not carry both. This is a reporting fix judged on its own, never a way to raise a benchmark column.
+_BANDIT_CWE_OVERRIDE: dict[str, str] = {
+    "B506": "CWE-502",           # yaml.load
 }
 
 
@@ -210,6 +220,6 @@ def _normalize(item: dict, target: Path) -> Finding:
         explanation=item.get("issue_text", ""),
         suggested_fix=item.get("more_info"),   # Bandit provides a doc URL
         rule_source="bandit",
-        cwe=parse_cwe(item.get("issue_cwe")),
+        cwe=parse_cwe(_BANDIT_CWE_OVERRIDE.get(test_id.upper()) or item.get("issue_cwe")),
     )
     return as_audit(finding) if is_bandit_audit(test_id) else finding

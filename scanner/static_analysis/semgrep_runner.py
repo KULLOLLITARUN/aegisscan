@@ -248,10 +248,17 @@ _STOPPED_EARLY = ("timeout", "memory", "stackoverflow", "toomanymatches", "fatal
 
 def _stopped_early(err: dict) -> bool:
     kind = _error_type(err).replace(" ", "").replace("_", "")
-    return any(word in kind for word in _STOPPED_EARLY)
+    # Semgrep's OCaml engine can fail on a file with a system error (Sys_error: a file it could not
+    # open or read) under a type that is not one of the words above; the message is the only sign.
+    return any(word in kind for word in _STOPPED_EARLY) or "sys_error" in str(err.get("message", "")).lower()
 
 
-def _report_gave_up(errors: list, root: Path | None) -> None:
+def _unreadable(err: dict) -> bool:
+    """A syntax-error warning (Semgrep could not parse the file)."""
+    return "syntaxerror" in _error_type(err).replace(" ", "").replace("_", "")
+
+
+def _report_gave_up(errors: list, root: Path | None, with_results: set[str] | None = None) -> None:
     """Report files where Semgrep stopped early (see ``_STOPPED_EARLY``), and keep every per-file error.
 
     Semgrep files these as warnings, not errors, and drops that file's results for the rule (after a
@@ -269,7 +276,18 @@ def _report_gave_up(errors: list, root: Path | None) -> None:
         # A warning that names no file is kept too: it may explain results missing from any file.
         where = _relative(str(err["path"]), root) if err.get("path") else "(no path)"
         status.file_error("semgrep", where, str(kind or "unknown"))
-    stopped = [err for err in warnings if err.get("path") and _stopped_early(err)]
+    # A system error that names no file still means some file's results are missing: say so.
+    if any(not err.get("path") and "sys_error" in str(err.get("message", "")).lower() for err in errors
+           if isinstance(err, dict)):
+        log.warning("Semgrep hit a system error (Sys_error) on a file it does not name")
+        status.problem("semgrep", "hit a system error (Sys_error) on a file it did not name, so results for "
+                                  "some files may be missing")
+    # A syntax error normally leaves the readable parts scanned, so it only counts when the file has no
+    # results at all (run 11: a valid web.py reported "Other syntax error" once and lost every result).
+    # ``with_results`` None means the caller cannot tell, so none are counted.
+    stopped = [err for err in errors if isinstance(err, dict) and err.get("path")
+               and (_stopped_early(err) or (_unreadable(err) and with_results is not None
+                                           and _relative(str(err["path"]), root) not in with_results))]
     files = sorted({_relative(str(err["path"]), root) for err in stopped})
     if not files:
         return
@@ -326,7 +344,9 @@ def _run_semgrep_once(cmd: list[str]) -> list[Finding]:
             message = str(err.get("message", ""))[:200]
             log.warning("Semgrep error (exit %d): %s", proc.returncode, message)
             status.problem("semgrep", f"reported an error, results may be incomplete: {message}")
-    _report_gave_up(data.get("errors", []), _project_root(cmd))
+    root = _project_root(cmd)
+    _report_gave_up(data.get("errors", []), root,
+                    {_relative(str(r["path"]), root) for r in data.get("results", []) if r.get("path")})
 
     findings: list[Finding] = []
     seen: set[tuple] = set()

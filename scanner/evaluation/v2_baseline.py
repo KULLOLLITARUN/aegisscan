@@ -252,6 +252,63 @@ def _gave_up_on_region(scope: str, recs: Sequence[dict], region_files: set[str])
                for rec in recs for k in _TOOL_ISSUE_KEYS[scope])
 
 
+# --------------------------------------------------------------------------- second column: same function, CWE family
+# A wider second column, shown next to the line-window rate and never replacing it (owner's decision, 2026-12-09).
+# Everything below was fixed before any run was scored with it; change it only for a reason that is not a score.
+# Groups: OWASP BenchmarkPython's CWE_FAMILY (scanner/evaluation/owasp_python.py) plus the MITRE child ids that
+# GitHub advisories use for the same weakness. A CWE in no group is its own family.
+_CWE_GROUPS: tuple[frozenset[str], ...] = tuple(frozenset(f"CWE-{n}" for n in g) for g in (
+    (22, *range(23, 37), 73),          # path traversal: CWE-22 and its relative/absolute traversal children
+    (77, 78, 88),                      # command and argument injection
+    (94, 95),                          # code / eval injection
+    (79, 80, 83, 86, 87),              # cross-site scripting
+    (327, 328, 916),                   # weak hash or cipher
+    (330, 338),                        # weak randomness
+    (611, 776),                        # XXE / entity expansion
+    (614, 1004),                       # cookie flags
+))
+_FUNCTION_SYMBOLS = frozenset({"function", "method"})
+
+
+def cwe_family(cwes: Sequence[str]) -> frozenset[str]:
+    """The advisory's CWE ids plus every id in a group with one of them."""
+    out: set[str] = set()
+    for c in cwes:
+        out |= next((g for g in _CWE_GROUPS if c in g), frozenset({c}))
+    return frozenset(out)
+
+
+def function_spans(path: Path) -> list[tuple[int, int]]:
+    """Line ranges of every function and method tree-sitter finds in *path* (nested ones included)."""
+    from scanner.chunking.dispatcher import chunk_file
+    from scanner.ingestion.classifier import FileClassifier
+    try:
+        chunks = chunk_file(FileClassifier().classify(path))
+    except Exception:   # noqa: BLE001 - no grammar or unreadable: the caller falls back to the line window
+        return []
+    return [(c.line_start, c.line_end) for c in chunks if c.symbol_type in _FUNCTION_SYMBOLS]
+
+
+def enclosing_span(spans: Sequence[tuple[int, int]], region: tuple[int, int], tol: int) -> tuple[int, int]:
+    """The innermost functions overlapping *region*, as one line range. Outside any function: the region
+    widened by *tol*, the same window the first column uses."""
+    lo, hi = region
+    over = [s for s in spans if s[0] <= hi and s[1] >= lo]
+    inner = [s for s in over if not any(o != s and s[0] <= o[0] and o[1] <= s[1] for o in over)]
+    if not inner:
+        return (lo - tol, hi + tol)
+    return (min(s[0] for s in inner), max(s[1] for s in inner))
+
+
+def _hits_function(rows: Sequence[dict], rel: str, span: tuple[int, int], family: frozenset[str], tool: str | None) -> bool:
+    for r in rows:
+        if r["file"] != rel or (tool is not None and r["tool"] != tool) or r["category"] in _NOT_SECURITY_CATEGORIES:
+            continue
+        if r["line_start"] <= span[1] and r["line_end"] >= span[0] and family & set(r.get("cwe") or ()):
+            return True
+    return False
+
+
 def pair_analysis(cache: Path, sources: Sequence[Source], recs: dict[str, dict]) -> dict:
     """Per pair, per tool: did the tool flag the fix's changed lines in the vulnerable code, and not in the fixed code."""
     by_id = {s.id: s for s in sources}
@@ -286,7 +343,13 @@ def pair_analysis(cache: Path, sources: Sequence[Source], recs: dict[str, dict])
             continue
         entry: dict = {"pair": s.id[: -len("-vuln")], "language": language_of(s.files[0]) if s.files else "other",
                        "regions": len(regions), "region_line_share": round(in_region_lines / max(1, file_lines), 3),
-                       "tools": {}}
+                       "cwes": list(s.cwes), "tools": {}}
+        family = cwe_family(s.cwes)
+        vspans = {rel: function_spans(cache / s.id / rel) for rel in {rel for rel, _ in regions}}
+        fspans = {rel: function_spans(cache / fix.id / rel) for rel in vspans}
+        # Per hunk: (file, function around the vulnerable lines, function around the matching fixed lines).
+        funcs = [(rel, enclosing_span(vspans[rel], r.vuln, REGION_TOLERANCE), enclosing_span(fspans[rel], r.fixed, REGION_TOLERANCE))
+                 for rel, r in regions]
         for scope in DETECTION_SCOPES:
             vrows, frows = _scope_rows(vrec, scope), _scope_rows(frec, scope)
             tool = None if scope in ("combined", "combined_vuln") else scope
@@ -306,6 +369,12 @@ def pair_analysis(cache: Path, sources: Sequence[Source], recs: dict[str, dict])
             silenced = [(rel, r) for rel, r in hit if not _hits_region(frows, rel, r.fixed, REGION_TOLERANCE, tool)]
             entry["tools"][scope] = {"state": "scored", "hit": bool(hit), "hit_strict": bool(strict), "silenced": bool(silenced),
                                       "regions_hit": len(hit), "regions_silenced": len(silenced)}
+            if family:   # second column; None when the advisory names no CWE
+                fhit = [(rel, fs) for rel, vs, fs in funcs if _hits_function(vrows, rel, vs, family, tool)]
+                fsil = [x for x in fhit if not _hits_function(frows, x[0], x[1], family, tool)]
+                entry["tools"][scope].update(func_cwe_hit=bool(fhit), func_cwe_silenced=bool(fsil))
+            else:
+                entry["tools"][scope].update(func_cwe_hit=None, func_cwe_silenced=None)
         pairs.append(entry)
     return {"pairs": pairs, "skipped": skipped, "tolerance_lines": REGION_TOLERANCE}
 
@@ -334,7 +403,12 @@ def summarise(sources: Sequence[Source], recs: dict[str, dict], pairs: dict) -> 
         strict = sum(t["hit_strict"] for t in sc)
         sil = sum(t["silenced"] for t in sc)
         ci = [round(x, 3) for x in wilson(hits, n)] if n else None
-        detection[scope] = {"pairs": n,
+        fc = [t for t in sc if t.get("func_cwe_hit") is not None]
+        fhits = sum(t["func_cwe_hit"] for t in fc)
+        detection[scope] = {"func_cwe_pairs": len(fc), "func_cwe_hit": fhits,
+                            "func_cwe_silenced": sum(t["func_cwe_silenced"] for t in fc),
+                            "func_cwe_ci95": [round(x, 3) for x in wilson(fhits, len(fc))] if fc else None,
+                            "pairs": n,
                             "not_applicable": sum(p["tools"][scope]["state"] == "not_applicable" for p in pl),
                             "tool_incomplete": sum(p["tools"][scope]["state"] == "tool_incomplete" for p in pl),
                             "not_run": sum(p["tools"][scope]["state"] == "not_run" for p in pl), "region_hit": hits, "region_hit_strict": strict, "silenced": sil,
@@ -407,9 +481,8 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
         a("> **WARNING: the sources were scanned inside a folder the repository's .gitignore excludes.** OSV-Scanner then skips every dependency manifest, "
           "so its row below reads 0 for a reason that has nothing to do with the code. Do not quote the OSV or combined dependency figures from this run.\n")
     a("## 1. What this baseline is, and is not\n")
-    a("- **Precision, recall and false-positive rate against human labels are NOT reported.** No label file is frozen: "
-      "`benchmarks/v2/labels/` holds only the schema and guide, and the annotation database has 360 pooled locations with 0 reviews. "
-      "The spec requires a person to decide every label, so nothing was labelled for this run (an AI-written label set was the weakness of the earlier held-out check).")
+    a("- **Precision, recall and false-positive rate against human labels are NOT reported.** Human labelling was dropped (2026-12-05: "
+      "no independent labeller), and AI-written labels are not used as ground truth (they were the weakness of the earlier held-out check).")
     a(f"- What *is* measured: (a) raw output of every tool on all {n_src} pinned checkouts, (b) a label-free **fix-region detection rate** from the {n_pairs} advisory patches, (c) tool failures and timing.")
     a("- A **fix-region hit** means a tool reported a security finding on, or within "
       f"{pairs['tolerance_lines']} lines of, a line the fix commit changed. It is a detection rate on {n_pairs} known, since-fixed bugs. It is not recall over all bugs, "
@@ -424,22 +497,32 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
     a("4. **Line shifts.** Once earlier hunks add or remove lines, the fixed file's line numbers differ from the vulnerable file's, so fixed-side regions are not found by reusing vulnerable-side numbers. "
       "Each hunk carries its own fixed-side range from the same diff, and 'gone in fixed code' looks for a same-tool finding at that range (same widening). Moved code appears as a deletion plus an insertion, so a finding that merely followed moved code can read as 'gone'.")
     a("5. Only security findings count (not `performance` or `dependencies`). `combined` uses the pipeline output after deduplication and correlation; a single tool uses that tool's raw findings.")
-    a("6. Known weaknesses: a hit near a changed line is not proof the finding is about the fixed bug; a fix that also refactors makes regions large (see the *share* column); and a correct finding more than the tolerance away from the changed line is missed.\n")
+    a("6. Known weaknesses: a hit near a changed line is not proof the finding is about the fixed bug; a fix that also refactors makes regions large (see the *share* column); and a correct finding more than the tolerance away from the changed line is missed.")
+    a("7. **Second column: same function, CWE family.** Shown next to the line-window hit, never replacing it. A finding counts when it sits anywhere in the innermost function or method "
+      "(tree-sitter) that overlaps a changed hunk, **and** one of its CWE ids is in the family of the advisory's CWEs (`cwes` in the manifest, from the GitHub advisory). "
+      "A hunk outside any function uses the same +/-3 line window. A finding with no CWE never counts. Families are fixed groups in `scanner/evaluation/v2_baseline.py` (`_CWE_GROUPS`): "
+      "OWASP BenchmarkPython's groups plus MITRE child ids (path traversal 22-36 and 73; command 77, 78, 88; code 94, 95; XSS 79, 80, 83, 86, 87); any other CWE is its own family. "
+      "It catches a correct report a few lines above a check the fix added, and it rejects an unrelated finding that happens to be near a changed line. "
+      "'Gone in fixed code' for this column means no same-tool finding of the family remains in the matching function of the fixed file.\n")
     a("### Counting rules for cases that are not misses\n")
     a("- **Unsupported language:** a pair whose listed files a tool cannot analyse (Bandit reads Python only; Semgrep is limited to the languages its packs and local rules cover) is `n/a` for that tool and left out of its denominator. It is not a false negative.")
     a("- **Failed or incomplete scan:** if a tool timed out, was missing, or produced an unreadable report on either side of a pair, the pair is `incomplete` for that tool and left out. A failed source scan removes the pair from every row and is listed in section 6. A tool that only gave up on some files (a Semgrep rule timeout, memory or stack limit, a rule cut off after too many matches, or an engine failure on the file) makes the pair incomplete for that tool only when one of those files is a fix-region file; the files are listed in section 6.")
     a("- **Unreviewed findings:** a finding in code the fix did not touch is neither a false positive nor a true positive. It stays unlabelled until a person reviews it.\n")
     a(f"## 3. Fix-region detection on the {n_pairs} vulnerability/fix pairs\n")
     d = summ["pair_detection"]
-    a("| Scope | Pairs scored | Not applicable | Tool incomplete | Region hit (+/-3 lines) | Hit rate (95% Wilson) | Hit, exact lines only | Hit and gone in fixed code |")
-    a("|---|---:|---:|---:|---:|---:|---:|---:|")
+    a("| Scope | Pairs scored | Not applicable | Tool incomplete | Region hit (+/-3 lines) | Hit rate (95% Wilson) | Hit, exact lines only | Hit and gone in fixed code "
+      "| Same function, CWE family (95% Wilson) | Same function, CWE family, gone in fixed code |")
+    a("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for scope in DETECTION_SCOPES:
         x = d[scope]
         if not x["pairs"] and x.get("not_run"):
-            a(f"| {scope} | off: not run in this baseline (opt-in tool) | | | | | | |")
+            a(f"| {scope} | off: not run in this baseline | | | | | | | | |")
             continue
         ci = f"{x['hit_rate']:.0%} ({x['hit_ci95'][0]:.0%}-{x['hit_ci95'][1]:.0%})" if x["hit_rate"] is not None else "n/a"
-        a(f"| {scope} | {x['pairs']} | {x['not_applicable']} | {x['tool_incomplete']} | {x['region_hit']} | {ci} | {x['region_hit_strict']} | {x['silenced']} |")
+        fn = x.get("func_cwe_pairs", 0)
+        fcell = (f"{x['func_cwe_hit']} of {fn} ({x['func_cwe_ci95'][0]:.0%}-{x['func_cwe_ci95'][1]:.0%})" if fn else "n/a")
+        a(f"| {scope} | {x['pairs']} | {x['not_applicable']} | {x['tool_incomplete']} | {x['region_hit']} | {ci} | {x['region_hit_strict']} | {x['silenced']} "
+          f"| {fcell} | {x.get('func_cwe_silenced', 0) if fn else 'n/a'} |")
     a("\n`Hit and gone in fixed code` counts pairs where the tool flagged the vulnerable lines and no same-tool finding remains at the matching fixed lines. "
       "That is the strongest label-free evidence that a finding was about the fixed bug. Gitleaks and OSV are not expected to find these bugs (secrets and known-CVE dependencies). "
       "`combined_vuln` is `combined` without audit notes (a dangerous API flagged by its presence, `scanner/static_analysis/audit.py`): "
@@ -456,8 +539,8 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
         a(f"| {lang} | {c['pairs']} | {c['region_hit']} | {rate(c)} | {v['region_hit']} | {rate(v)} |")
     a("")
     a("### Per pair\n")
-    a("| Pair | Changed hunks | Share of listed-file lines inside a hunk | " + " | ".join(DETECTION_SCOPES) + " |")
-    a("|---|---:|---:|" + ":--:|" * len(DETECTION_SCOPES))
+    a("| Pair | Advisory CWE | Changed hunks | Share of listed-file lines inside a hunk | " + " | ".join(DETECTION_SCOPES) + " | combined, same function + CWE family |")
+    a("|---|---|---:|---:|" + ":--:|" * (len(DETECTION_SCOPES) + 1))
 
     def mark(t: dict) -> str:
         if t["state"] == "not_applicable":
@@ -467,9 +550,16 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
         if t["state"] == "not_run":
             return "off"
         return "hit, fixed" if t["silenced"] else ("hit" if t["hit"] else "-")
+    def mark_func(t: dict) -> str:
+        if t["state"] != "scored":
+            return mark(t)
+        if t.get("func_cwe_hit") is None:
+            return "no CWE"
+        return "hit, fixed" if t["func_cwe_silenced"] else ("hit" if t["func_cwe_hit"] else "-")
     for p in pairs["pairs"]:
         t = p["tools"]
-        a(f"| {p['pair']} | {p['regions']} | {p['region_line_share']:.0%} | " + " | ".join(mark(t[s]) for s in DETECTION_SCOPES if s in t) + " |")
+        a(f"| {p['pair']} | {', '.join(p.get('cwes', [])) or '-'} | {p['regions']} | {p['region_line_share']:.0%} | "
+          + " | ".join(mark(t[s]) for s in DETECTION_SCOPES if s in t) + f" | {mark_func(t['combined'])} |")
     a("\nA high share means the fix rewrote much of the listed files, so a hit there is weaker evidence.\n")
     a(f"## 4. Findings per tool (all {n_src} checkouts)\n")
     a("| Tool | Findings | Critical | High | Medium | Low | Info |")
@@ -540,7 +630,9 @@ def render_markdown(env: dict, sources: Sequence[Source], recs: dict[str, dict],
         "No human labels, so no precision, recall or false-positive rate. The fix-region rate above is a different quantity and must not be quoted as either.",
         "Pair checkouts are sparse: only the directories of each advisory's listed files were fetched. Cross-file flows that leave those directories cannot be seen, so these pairs under-test cross-file analysis.",
         f"{n_pairs} pairs is a small sample: the Wilson interval on a hit rate is wide, and the advisories skew to the languages that have GitHub advisories with a clean fix commit.",
-        "Region hits count any security finding near a changed line. They do not check the CWE, and a nearby but unrelated finding would count.",
+        "Region hits count any security finding near a changed line. They do not check the CWE, and a nearby but unrelated finding would count. "
+        "The second column checks the CWE family but accepts any line of the enclosing function, so a long function makes it easier to hit; "
+        "and an advisory whose CWE differs from the one a tool reports for the same bug (for example code injection, CWE-94, reported as command injection, CWE-78) is a miss there.",
         "Semgrep is not deterministic. Three consecutive Semgrep runs on the same folder (calibre-web-h65g-vuln, rules and versions unchanged) returned 85, 89 and 93 findings, "
         "with individual findings appearing and disappearing between runs. Differences between two baseline runs in section 8 other than OSV are of this kind. "
         "Treat small Semgrep differences (a few findings in a file) as noise, and repeat a run several times before claiming that a rule change moved a number.",
@@ -584,12 +676,16 @@ def main_baseline(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--out-md", type=Path, default=None, help="default: BASELINE.md (dev) or BASELINE_HELDOUT.md (heldout)")
     p.add_argument("--split", choices=SPLITS, default="dev",
                    help="which manifest split to scan (default dev). heldout is scored rarely and every run is logged")
-    p.add_argument("--cross-file-taint", action="store_true",
-                   help="also run the opt-in cross-file taint tracker (aegis-taint) and record that in the environment")
+    taint_flag = p.add_mutually_exclusive_group()
+    taint_flag.add_argument("--cross-file-taint", action="store_true",
+                            help="force the cross-file taint tracker (aegis-taint) on (it is on by default)")
+    taint_flag.add_argument("--no-cross-file-taint", action="store_true",
+                            help="switch the tracker off, to compare with runs from before it was on by default")
     a = p.parse_args(argv)
-    if a.cross_file_taint:
-        from scanner.taint.runner import ENV_SWITCH
-        os.environ[ENV_SWITCH] = "1"
+    from scanner.taint.runner import ENV_SWITCH, enabled
+    if a.cross_file_taint or a.no_cross_file_taint:
+        os.environ[ENV_SWITCH] = "0" if a.no_cross_file_taint else "1"
+    tracker_on = enabled()
     out_md = a.out_md or V2_DIR / ("BASELINE_HELDOUT.md" if a.split == "heldout" else "BASELINE.md")
 
     sources = [s for s in load_manifest(a.manifest) if s.split == a.split]
@@ -602,8 +698,8 @@ def main_baseline(argv: Sequence[str] | None = None) -> int:
         env = json.loads(env_path.read_text(encoding="utf-8"))
     else:
         env = environment(a.manifest, run_dir, a.cache.resolve()) | {"split": a.split}
-        if a.cross_file_taint:
-            env["mode"] += ", cross-file taint tracker on (aegis-taint)"
+        if tracker_on:
+            env["mode"] = env.get("mode", "") + ", cross-file taint tracker on (aegis-taint)"
         # Scan-time limits change what Semgrep reports, so a run states the ones it used.
         for var, label in (("AEGISSCAN_SEMGREP_RULE_TIMEOUT_S", "Semgrep per-rule timeout"),
                            ("AEGISSCAN_SEMGREP_TIMEOUT_S", "Semgrep run timeout")):
@@ -611,9 +707,9 @@ def main_baseline(argv: Sequence[str] | None = None) -> int:
                 env["mode"] += f", {label} {os.environ[var].strip()} s ({var})"
         env_path.write_text(json.dumps(env, indent=1), encoding="utf-8")
 
-    if a.resume and ("cross-file taint" in env.get("mode", "")) != a.cross_file_taint:
-        raise SystemExit(f"{run_dir} was recorded with the tracker {'on' if a.cross_file_taint is False else 'off'}; "
-                         "--resume it with the same --cross-file-taint setting")
+    if a.resume and ("cross-file taint" in env.get("mode", "")) != tracker_on:
+        raise SystemExit(f"{run_dir} was recorded with the tracker {'off' if tracker_on else 'on'}; resume it with "
+                         + ("--no-cross-file-taint" if tracker_on else "the tracker on (the default)"))
     if env.get("split", "dev") != a.split:
         raise SystemExit(f"{run_dir} was a {env.get('split', 'dev')} run; --resume it with that --split")
     todo = [s for s in sources if not a.only or s.id in a.only]

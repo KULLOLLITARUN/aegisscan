@@ -111,8 +111,9 @@ class _WrongLines(LLMProvider):
 
     def complete(self, messages, model=None, max_tokens=2048, temperature=0.0):
         body = {"findings": [{
-            "issue_type": "Command injection via os.system", "category": "injection", "severity": "high",
-            "confidence": 0.95, "line_start": 2, "line_end": 2,
+            "kind": "command", "issue_type": "Command injection via os.system", "category": "injection",
+            "severity": "high", "confidence": 0.95, "line_start": 2, "line_end": 2,
+            "source_code": "def ping(host):", "sink_code": 'os.system("ping -c 1 " + host)',
             "evidence": 'os.system("ping -c 1 " + host)', "explanation": "concatenated into a shell",
         }]}
         return LLMResponse(content=json.dumps(body), model="fake-1", provider="fake")

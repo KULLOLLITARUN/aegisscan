@@ -4,7 +4,7 @@ Status: a measurement of what the rules **can** report, taken on 2026-12-03. It 
 
 ## 1. How to read it
 
-- A "Y" means at least one rule in that tool carries that CWE tag for that language. It does **not** mean the rule finds every case, or that its findings are correct. Detection quality needs frozen human labels (see [BENCHMARK_SPEC.md](BENCHMARK_SPEC.md)), which do not exist yet.
+- A "Y" means at least one rule in that tool carries that CWE tag for that language. It does **not** mean the rule finds every case, or that its findings are correct. Detection quality on real code is measured only by the label-free fix-pair check (see [BENCHMARK_SPEC.md](BENCHMARK_SPEC.md)); no human labels exist or are planned.
 - A "-" means no rule with that tag exists in the tools we run, so the scanner cannot report that weakness in that language. That is a real gap, not a low score.
 - Rule tags are what the rule authors wrote, and some are loose.
 

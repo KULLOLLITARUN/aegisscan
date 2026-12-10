@@ -19,8 +19,10 @@ V4 pipeline:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
+import os
 import sys
 import time
 from collections import Counter
@@ -479,7 +481,7 @@ def run(
                 if trigger.should_analyze(c, static_findings, deep=deep)
             ]
             llm_chunks_analyzed = len(triggered)
-            auditor = LLMAuditor(pm, privacy_mode=privacy, generate_patches=generate_patches)
+            auditor = LLMAuditor(pm, privacy_mode=privacy, generate_patches=generate_patches, root=path.resolve())
             _progress("LLM analysis", 50, f"0/{llm_chunks_analyzed} chunks")
             llm_findings = auditor.analyze_chunks(
                 all_chunks, static_findings, deep=deep,
@@ -609,13 +611,20 @@ log = logging.getLogger(__name__)
 
 
 def _make_console_safe() -> None:
-    """Findings carry arbitrary text; never let a legacy console codepage (cp1252) crash a report."""
+    """Findings carry arbitrary text; never let a legacy console codepage (cp1252) crash a report.
+
+    Redirected or piped output is written as UTF-8: on Windows it would otherwise use the code page, and
+    `--json > out.json` could not be read back. A console, or an explicit PYTHONIOENCODING, is left alone.
+    """
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)   # absent on non-text streams (e.g. pytest capture)
         if reconfigure is None:
             continue
+        options = {"errors": "replace"}
+        if not stream.isatty() and not os.environ.get("PYTHONIOENCODING"):
+            options["encoding"] = "utf-8"
         try:
-            reconfigure(errors="replace")
+            reconfigure(**options)
         except ValueError:
             pass
 
@@ -657,30 +666,33 @@ def main() -> None:
         triage=args.triage,
     )
 
+    # With --json, stdout must stay valid JSON, so every status message goes to stderr.
+    notes = sys.stderr if args.json else sys.stdout
+
     if args.save_baseline:
-        save_baseline(result.findings, args.path, args.save_baseline)
+        with contextlib.redirect_stdout(notes):
+            save_baseline(result.findings, args.path, args.save_baseline)
 
     if args.html:
         generate_html(result, args.html, code_root=args.path, privacy_mode=args.privacy)
-        print(f"  HTML report generated: {args.html}")
+        print(f"  HTML report generated: {args.html}", file=notes)
 
     if args.fix_prompts:
         from scanner.fix_prompts import fix_prompts_markdown
         args.fix_prompts.write_text(
             fix_prompts_markdown(result.findings, args.path, args.privacy), encoding="utf-8"
         )
-        print(f"  Fix prompts written: {args.fix_prompts} ({len(result.findings)} findings)")
+        print(f"  Fix prompts written: {args.fix_prompts} ({len(result.findings)} findings)", file=notes)
 
     if args.sarif:
         from scanner.reporting.sarif_report import generate_sarif
         generate_sarif(result, args.sarif)
-        print(f"  SARIF report generated: {args.sarif}")
+        print(f"  SARIF report generated: {args.sarif}", file=notes)
 
     if args.github_annotations:
         from scanner.reporting.github_annotations import format_annotations
-        # With --json, stdout must stay valid JSON, so the annotations go to stderr.
         for line in format_annotations(result, args.path):
-            print(line, file=sys.stderr if args.json else sys.stdout)
+            print(line, file=notes)
 
     if args.json:
         print(result.model_dump_json(indent=2))
@@ -697,7 +709,7 @@ def main() -> None:
     # CI gate enforcement (V6)
     if args.fail_on:
         failed, gate_msg = evaluate_ci_gate(result, args.fail_on)
-        print(f"\n[CI GATE] {gate_msg}")
+        print(f"\n[CI GATE] {gate_msg}", file=notes)
         if failed:
             sys.exit(2)
 

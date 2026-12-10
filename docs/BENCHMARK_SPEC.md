@@ -1,6 +1,11 @@
 # Benchmark v2 specification (Step 1: benchmark credibility)
 
-Status: draft for review. No detection logic changes until a baseline from this benchmark is recorded.
+Status: human labelling dropped (2026-12-05). The project has no independent labeller, and AI-written labels are not ground truth. What is in use:
+
+- **Real code:** dev and held-out vulnerability/fix pairs, scored with the label-free fix-region check (`scanner/evaluation/v2_baseline.py`; held-out pairs in `docs/BENCHMARK_SOURCES.md` section 5). This gives a detection rate on known, since-fixed bugs, not precision or recall.
+- **False alarms:** only on sets that ship their own answer key, such as OWASP BenchmarkPython (`benchmarks/v2/OWASP_PYTHON.md`).
+
+Sections 2 to 5 and the label-based parts of sections 6 to 8 describe the labelled benchmark as designed. They are kept for the record and for the case where a labeller becomes available. The annotation module (5.1) is built and tested but unused. The rule "no detection changes before a labelled baseline" no longer applies: changes are judged on the fix-pair and OWASP results instead.
 
 ## 1. Why
 
@@ -179,9 +184,13 @@ Part C: use it
 
 Steps 1-9 are code I can build now. Step 10 needs human time. Step 11 follows once labels are frozen. No detection-rule or cross-file taint work starts before step 11.
 
+> **Superseded (2026-12-05).** Steps 1-9 are built. Step 10 will not happen (no labeller), so step 11 was replaced by the label-free fix-region baseline (`benchmarks/v2/BASELINE.md` and later runs), and detection work is judged on it.
+
 ## 8. Acceptance criteria
 
 Step 1 is done when:
+
+> **Note (2026-12-05).** The criteria that need human labels (the first four, and the precision, recall and FPR parts of the report criteria) will not be met while there is no labeller. They are kept unchanged so the bar is not lowered after the fact.
 
 - [ ] The dev set has at least 300 and the held-out set at least 150 `certain` human labels, at least 40% of them clean regions, none from `ai-draft`.
 - [ ] Held-out labels were frozen before any scanner run on them, and the git history shows it.
@@ -200,7 +209,7 @@ Step 1 is done when:
 
 ## 9. Risks and open questions
 
-- **Labelling effort** is the bottleneck (about 450 locations, double-labelled for held-out). Who labels? Without a second human, held-out reliability is weaker and must be reported as single-labeller. If the person labelling also wrote the scanner, say so in the baseline.
+- **Labelling effort** is the bottleneck (about 450 locations, double-labelled for held-out). Who labels? Without a second human, held-out reliability is weaker and must be reported as single-labeller. If the person labelling also wrote the scanner, say so in the baseline. *Resolved 2026-12-05: nobody labels; see the status note at the top.*
 - **Annotation module scope creep.** It is deliberately local, unauthenticated and four tables. Multi-user hosting, accounts, a results dashboard and analytics are out of scope for Step 1. Hosting it would need real authentication first.
 - **Blinding leaks.** File paths and repository names can reveal origin (for example `vulnerable/` or `tests/`). Handled by the path-blinding rule in 5.1. Code content can still leak (comments such as "vulnerable on purpose"); the label guide says to note it, and the location's `leak` flag is recorded.
 - **Licences.** Some vulnerable apps cannot be redistributed. Fetch-on-demand avoids committing code but needs network access in CI, so the benchmark would be a manual or nightly job, not a PR gate.

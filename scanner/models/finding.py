@@ -76,7 +76,8 @@ class Finding(BaseModel):
     # ``references``. Never written by the LLM and never taken from the scanned code.
     references: list[str] = Field(default_factory=list)
 
-    # The path from outside input to the flagged call, when a tool traced one (aegis-taint today).
+    # The path from outside input to the flagged call, when a tool traced one (aegis-taint, or an LLM finding
+    # whose quoted source, steps and sink were all found in the code it was sent: scanner/llm/evidence.py).
     # Empty when no tool traced a path: never inferred.
     flow: list[FlowStep] = Field(default_factory=list)
 
@@ -96,7 +97,9 @@ class Finding(BaseModel):
     patch_applies: Optional[bool] = None
 
     # Weakness ids ("CWE-89") as reported by the tool or its rule; empty when the tool names none.
-    # Never guessed from the category or by the LLM: a wrong tag is worse than none.
+    # Never guessed from the category and never written by the LLM: a wrong tag is worse than none. For an
+    # LLM finding AegisScan sets it from the finding's kind only when the verified sink line contains a call
+    # of that kind (scanner/llm/evidence.py, SINK_HINTS).
     cwe: list[str] = Field(default_factory=list)
 
     # Advisory LLM triage ("likely_real" | "likely_false_positive" | "unsure"). A label only: it

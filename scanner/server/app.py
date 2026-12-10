@@ -5,6 +5,7 @@ Serves the React production bundle and REST/SSE API endpoints.
   GET  /               → React SPA (dist/index.html)
   GET  /assets/*       → Vite build static assets
   GET  /api/history    → JSON scan history from SQLite
+  GET  /api/fix-hints  → {"hints": {CWE id: one-line fix direction}}, a fixed table
   GET  /api/scan/stream→ SSE live scan progress stream (events: progress, files, preview, log, complete, error)
   POST /api/scan       → Synchronous scan (JSON response)
 """
@@ -432,6 +433,13 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path.startswith("/api/") and not self._api_gate():
+            return
+
+        # ── fixed table of one-line fix directions per CWE (no scan data, nothing read from disk) ──
+        if path == "/api/fix-hints":
+            from scanner.fix_prompts import cwe_fix_hints
+
+            self._send_json({"hints": cwe_fix_hints()})
             return
 
         # ── Scan history ──────────────────────────────────────────────────

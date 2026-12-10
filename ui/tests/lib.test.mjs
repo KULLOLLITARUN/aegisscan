@@ -8,6 +8,7 @@ import { findingKey, triageKey, diffResults } from '../src/lib/findingKey.js'
 import { scoreStatus, formatScore } from '../src/lib/score.js'
 import { parseTs } from '../src/lib/time.js'
 import { normPath, relPath, shortRel, shortenTarget } from '../src/lib/paths.js'
+import { pickFixFirst, fixDirection } from '../src/lib/fixfirst.js'
 import { scoreLabel, verdictSentence, startHint, previousScan, scoreDelta } from '../src/lib/verdict.js'
 
 const f = (over = {}) => ({
@@ -226,3 +227,35 @@ test('liveSteps still drops "Static analysis" once a tool step follows it', () =
   const ev = (phase) => ({ kind: 'progress', phase })
   assert.deepEqual(liveSteps([ev('Static analysis'), ev('Static analysis: Bandit'), ev('Static analysis: Bandit')]), ['Static analysis: Bandit'])
 })
+
+// ---- fix first: queue order, claimed before audit notes, quiet ones left out ----
+test('pickFixFirst keeps the queue order and puts audit notes after claimed findings', () => {
+  const list = [
+    f({ id: 'a', severity: 'high', confidence: 0.9, explanation: '[audit note] shell=True' }),
+    f({ id: 'b', severity: 'medium', confidence: 0.7 }),
+    f({ id: 'c', severity: 'critical', confidence: 0.6 }),
+    f({ id: 'd', severity: 'high', confidence: 0.8 }),
+  ]
+  assert.deepEqual(pickFixFirst(list).map((x) => x.id), ['c', 'd', 'b', 'a'])
+})
+
+test('pickFixFirst leaves out triaged and down-weighted findings and caps the count', () => {
+  const list = [
+    f({ id: 'a', severity: 'critical', explanation: '[non-production path: test] x' }),
+    f({ id: 'b', severity: 'high', explanation: '[model remark] x' }),
+    f({ id: 'c', severity: 'high' }),
+    ...Array.from({ length: 8 }, (_, i) => f({ id: `m${i}`, severity: 'medium', confidence: 0.5 })),
+  ]
+  assert.deepEqual(pickFixFirst(list, (x) => x.id === 'm0').map((x) => x.id), ['c', 'm1', 'm2', 'm3', 'm4'])
+  assert.deepEqual(pickFixFirst([]), [])
+  assert.deepEqual(pickFixFirst(undefined), [])
+})
+
+test('fixDirection uses the first CWE with a hint and none for dependency findings', () => {
+  const hints = { 'CWE-22': 'resolve the path', 'CWE-79': 'escape output' }
+  assert.equal(fixDirection(f({ cwe: ['CWE-1', 'CWE-79'] }), hints), 'escape output')
+  assert.equal(fixDirection(f({ cwe: ['CWE-1'] }), hints), '')
+  assert.equal(fixDirection(f({ cwe: ['CWE-22'], category: 'dependencies' }), hints), '')
+  assert.equal(fixDirection(f({ cwe: ['CWE-22'] }), null), '')
+})
+

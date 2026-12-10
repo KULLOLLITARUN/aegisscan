@@ -66,6 +66,14 @@ export async function fetchFixPrompt({ scanId, finding, privacy }, token) {
   return data.prompt
 }
 
+/** The server's fixed table of one-line fix directions per CWE ({ 'CWE-22': '...' }). Not scan data. */
+export async function fetchFixHints(token) {
+  const res = await fetch('/api/fix-hints', { headers: authHeaders(token) })
+  if (!res.ok) throw await toApiError(res)
+  const data = await res.json()
+  return data && typeof data.hints === 'object' && data.hints ? data.hints : {}
+}
+
 /** An HTTP error from the server with the message it sent. */
 export class ApiError extends Error {
   constructor(status, message) {

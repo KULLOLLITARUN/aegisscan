@@ -153,6 +153,12 @@ _CWE_HINT = {
     "CWE-1204": "use the current API (for example createCipheriv) with a new random IV for every message",
 }
 
+def cwe_fix_hints() -> dict[str, str]:
+    """Our one-line fix direction per CWE, for the dashboard's "fix these first" list. A copy: callers cannot
+    change the table the prompts use."""
+    return dict(_CWE_HINT)
+
+
 # Hardcoded password, hardcoded crypto key, hardcoded credentials: the secret style, whatever the category.
 _SECRET_CWES = frozenset({"CWE-259", "CWE-321", "CWE-798"})
 _CWE_NAME.update({"CWE-259": "Hardcoded password", "CWE-321": "Hardcoded cryptographic key"})

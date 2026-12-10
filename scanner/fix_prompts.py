@@ -76,6 +76,13 @@ def _is_config_file(rel: str) -> bool:
     return name.startswith(_CONFIG_NAMES) or PurePosixPath(name).suffix in _CONFIG_SUFFIXES
 
 
+_DOC_SUFFIXES = {".md", ".markdown", ".rst", ".txt", ".adoc"}
+
+
+def _is_doc_file(rel: str) -> bool:
+    return PurePosixPath(rel.replace("\\", "/")).suffix.lower() in _DOC_SUFFIXES
+
+
 # Short weakness names (MITRE CWE titles, shortened) for the CWEs our tools report most.
 _CWE_NAME = {
     "CWE-20": "Improper input validation", "CWE-22": "Path traversal", "CWE-78": "OS command injection",
@@ -339,8 +346,19 @@ def _rescan(finding: Finding) -> str:
     return "Re-run the scan from the scanned folder: `aegisscan --static-only .`"
 
 
-def _steps(style: str, finding: Finding, where: str, config_file: bool = False) -> list[str]:
+def _steps(style: str, finding: Finding, where: str, config_file: bool = False, doc_file: bool = False) -> list[str]:
     hint = _hint(finding)
+    if style == SECRET and doc_file:
+        return [
+            "This is a documentation file, so the value is most likely an example. First decide whether it is a "
+            "placeholder (for example `password`, `changeme`, `<your-token>`) or a real working secret. If it is "
+            "a placeholder, change nothing and say so.",
+            "If it is a real secret, human step, say it in your reply: whoever owns it must rotate it (revoke it "
+            "and issue a new one), because it stays in the git history. Never print the secret in your reply.",
+            f"Then replace the value in {where} with an obvious placeholder, and tell the reader which setting or "
+            "environment variable holds the real one.",
+            "Search the repository for other copies of the same value and handle them the same way, without showing the value.",
+        ]
     if config_file and style in (CHECK_FIRST, UNSAFE_CALL):
         first = ("This rule flags the setting because it is present (or missing) here, not because a tool "
                  "showed it is a problem in this deployment." if style == CHECK_FIRST
@@ -501,6 +519,8 @@ def build_fix_prompt(
         scope = "the flagged call and, only if needed, the files on the path shown below"
     elif style == DEPENDENCY:
         scope = "the package manifest, its lockfile and, only if the upgrade breaks it, the calling code"
+    elif style == SECRET and _is_doc_file(rel):
+        scope = where
     elif style == SECRET:
         scope = f"{where}, plus .gitignore and an example config file if needed"
     elif config_file:
@@ -545,7 +565,7 @@ def build_fix_prompt(
     # package is already the subject) nor secrets (rotating and removing a secret needs no library API).
     libs = libraries_for(_source_path(finding.file_path, root), root) if root is not None and style not in (DEPENDENCY, SECRET) else None
 
-    steps = _steps(style, finding, where, config_file)
+    steps = _steps(style, finding, where, config_file, style == SECRET and _is_doc_file(rel))
     if libs is not None:
         steps.append("Use APIs that exist in the library versions listed in the DATA block; do not upgrade a "
                      "library to make the fix work.")

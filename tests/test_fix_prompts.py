@@ -295,3 +295,15 @@ def test_long_message_is_cut_at_a_sentence_end() -> None:
     out = fp._cap_text(words, 50)
     assert out.endswith("alpha\u2026") and len(out) <= 50
     assert fp._cap_text("short", 140) == "short"
+
+
+def test_secret_in_a_docs_file_asks_for_placeholder_check(tmp_path: Path) -> None:
+    f = _finding(tmp_path / "README.md", category="secrets", cwe=["CWE-798"], rule_source="gitleaks")
+    prompt = fp.build_fix_prompt(f, tmp_path, marker=MARK)
+    assert "documentation file" in prompt and "placeholder" in prompt
+    assert "environment variable holds the real one" in prompt
+    assert ".gitignore" not in prompt and "read it from an environment variable" not in prompt
+    code = fp.build_fix_prompt(_finding(tmp_path / "a.py", category="secrets", cwe=["CWE-798"], rule_source="gitleaks"),
+                               tmp_path, marker=MARK)
+    assert ".gitignore" in code and "documentation file" not in code
+

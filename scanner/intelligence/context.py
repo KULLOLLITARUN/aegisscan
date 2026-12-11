@@ -167,7 +167,8 @@ _UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
 _SECURITY_NAME = re.compile(r"(?i)passw|pwd|passphrase|secret|token|credential|api[_-]?key")
 BANDIT_NOTE = "[likely benign here; severity capped at low] "
 # A /tmp path that names a public key, certificate or signing request: nothing secret sits in it.
-_PUBLIC_TMP_FILE = re.compile(r"/tmp/[^'\"]*\.(?:pub|cert|crt|cer|csr)\b")
+# Matches public-key file names, not a temp file use.
+_PUBLIC_TMP_FILE = re.compile(r"/tmp/[^'\"]*\.(?:pub|cert|crt|cer|csr)\b")  # nosec B108
 
 
 def _flagged_line(f: Finding) -> str | None:

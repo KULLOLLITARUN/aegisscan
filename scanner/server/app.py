@@ -423,7 +423,7 @@ class AegisScanRequestHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
 
-        # Health check (Render) and UI capabilities need no token.
+        # Health check (used by hosting platforms) and UI capabilities need no token.
         if path == "/api/health":
             self._send_json({"ok": True})
             return
@@ -1048,9 +1048,9 @@ def run_server(port: int = 8000) -> None:
     is_hosted = hosted.is_hosted()
     server_class: type[_ExclusiveHTTPServer]
     if is_hosted:
-        # Render (and most hosts) tell the app which port to use via $PORT and need all interfaces.
+        # Most hosts tell the app which port to use via $PORT and need all interfaces.
         port = int(os.environ.get("PORT") or port)
-        # All interfaces by default (required on Render); AEGISSCAN_HOST narrows it, e.g. for local testing.
+        # All interfaces by default (hosts need this); AEGISSCAN_HOST narrows it, e.g. for local testing.
         bind_host = os.environ.get("AEGISSCAN_HOST") or "0.0.0.0"  # noqa: S104 - token-protected
         server_address = (bind_host, port)
         server_class = _ExclusiveThreadingHTTPServer

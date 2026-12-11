@@ -122,22 +122,17 @@ def allowed_hosts() -> set[str]:
     """Host names the hosted server answers to (lowercase, no port). Empty = no Host filtering
     (the access token still protects every API call)."""
     hosts = {h.strip().lower() for h in os.environ.get("AEGISSCAN_ALLOWED_HOSTS", "").split(",") if h.strip()}
-    render = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip().lower()
-    if render:
-        hosts.add(render)
     return hosts
 
 
 def trusts_proxy() -> bool:
     """True when this server sits behind a reverse proxy that sets X-Forwarded-For.
 
-    Opt in with AEGISSCAN_TRUST_PROXY=1. Render sets RENDER_EXTERNAL_HOSTNAME, which also counts.
+    Opt in with AEGISSCAN_TRUST_PROXY=1.
     Without a proxy in front, the header comes straight from the client and must not be believed:
     anyone could pick a new "address" per request and so dodge every per-address limit.
     """
-    if os.environ.get("AEGISSCAN_TRUST_PROXY", "").strip().lower() in ("1", "true", "yes"):
-        return True
-    return bool(os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip())
+    return os.environ.get("AEGISSCAN_TRUST_PROXY", "").strip().lower() in ("1", "true", "yes")
 
 
 def client_ip(headers: Any, client_address: Any) -> str:

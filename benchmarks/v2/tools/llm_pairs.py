@@ -33,8 +33,11 @@ from scanner.evaluation import v2_baseline as vb  # noqa: E402
 from scanner.evaluation.v2_tools import V2_DIR, Source, load_manifest  # noqa: E402
 
 
+SPLIT = "dev"  # set by --split (dev or heldout)
+
+
 def _dev_pairs() -> tuple[list[Source], dict[str, Source]]:
-    srcs = [s for s in load_manifest(V2_DIR / "MANIFEST.toml") if s.split == "dev"]
+    srcs = [s for s in load_manifest(V2_DIR / "MANIFEST.toml") if s.split == SPLIT]
     return srcs, {s.id: s for s in srcs}
 
 
@@ -159,11 +162,15 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--cache", type=Path, default=V2_DIR / ".cache")
     r.add_argument("--only", nargs="*", help="pair ids (without -vuln/-fix)")
+    r.add_argument("--split", choices=("dev", "heldout"), default="dev")
     t = sub.add_parser("tally")
     t.add_argument("--llm", type=Path, required=True)
     t.add_argument("--static", type=Path, required=True, help="raw folder of a stored static baseline run")
     t.add_argument("--cache", type=Path, default=V2_DIR / ".cache")
+    t.add_argument("--split", choices=("dev", "heldout"), default="dev")
     a = p.parse_args(argv)
+    global SPLIT
+    SPLIT = a.split
     if a.cmd == "run":
         return run(a.mode, a.out, a.cache, a.only)
     return tally(a.llm, a.static, a.cache)

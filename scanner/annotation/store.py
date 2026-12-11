@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS freezes (
 );
 """
 
+# The trigger SQL below is built only from this fixed tuple, never from input (hence the nosec B608).
 _TABLES = ("locations", "reviews", "adjudications", "freezes")
 _TRIGGERS = "".join(
     f"""
@@ -84,7 +85,7 @@ CREATE TRIGGER IF NOT EXISTS {t}_not_frozen BEFORE INSERT ON {t}
 WHEN EXISTS (SELECT 1 FROM locations l JOIN freezes f ON f.dataset = l.dataset AND f.version = l.version
              WHERE l.uid = NEW.location_uid)
 BEGIN SELECT RAISE(ABORT, 'this dataset version is frozen'); END;
-"""
+"""  # nosec B608
     for t in ("reviews", "adjudications")
 )
 
@@ -340,18 +341,30 @@ class Store:
             for loc in locs:
                 row = dict(loc)
                 row.update(uid=uid_map[loc["uid"]], version=to_version)
-                c.execute(f"INSERT INTO locations ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                # Column names come from a row we just read from our own table; values use ? placeholders.
+                c.execute(f"INSERT INTO locations ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",  # nosec B608
                           list(row.values()))
+            # Two queries for the whole version instead of two per location.
+            reviews_by_loc: dict[str, list] = {}
+            for r in c.execute(
+                    "SELECT r.* FROM reviews r JOIN locations l ON r.location_uid = l.uid"
+                    " WHERE l.dataset=? AND l.version=? ORDER BY r.id", (dataset, from_version)).fetchall():
+                reviews_by_loc.setdefault(r["location_uid"], []).append(r)
+            adjs_by_loc: dict[str, list] = {}
+            for a in c.execute(
+                    "SELECT a.* FROM adjudications a JOIN locations l ON a.location_uid = l.uid"
+                    " WHERE l.dataset=? AND l.version=? ORDER BY a.id", (dataset, from_version)).fetchall():
+                adjs_by_loc.setdefault(a["location_uid"], []).append(a)
             review_map: dict[int, int] = {}
             for uid, new_uid in uid_map.items():
-                for r in c.execute("SELECT * FROM reviews WHERE location_uid=? ORDER BY id", (uid,)).fetchall():
+                for r in reviews_by_loc.get(uid, []):
                     cur = c.execute(
                         "INSERT INTO reviews (location_uid, reviewer, verdict, cwe, confidence, reachable, leak,"
                         " evidence, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
                         (new_uid, r["reviewer"], r["verdict"], r["cwe"], r["confidence"], r["reachable"], r["leak"],
                          r["evidence"], r["created_at"]))
                     review_map[r["id"]] = cur.lastrowid or 0
-                for a in c.execute("SELECT * FROM adjudications WHERE location_uid=? ORDER BY id", (uid,)).fetchall():
+                for a in adjs_by_loc.get(uid, []):
                     ids = sorted(review_map[i] for i in json.loads(a["review_ids"]) if i in review_map)
                     c.execute(
                         "INSERT INTO adjudications (location_uid, adjudicator, verdict, cwe, confidence, rationale,"

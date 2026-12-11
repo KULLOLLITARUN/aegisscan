@@ -62,6 +62,10 @@ _BANDIT_CATEGORY_MAP: dict[str, str] = {
 # are what matter, so import-only findings carry low confidence.
 _IMPORT_CHECK_CONFIDENCE = 0.30
 
+# B404 only says "subprocess is imported". The calls themselves are reported by B602-B607, so the
+# import line adds noise (about a fifth of this project's own self-scan) and no extra information.
+_DROPPED_IMPORT_NOTES = frozenset({"B404"})
+
 
 def _is_import_check(test_id: str) -> bool:
     return test_id[:2].upper() == "B4" and len(test_id) == 4
@@ -176,6 +180,8 @@ def _run_once(cmd: list[str], target: Path) -> list[Finding]:
 
     findings: list[Finding] = []
     for item in data.get("results", []):
+        if str(item.get("test_id", "")).upper() in _DROPPED_IMPORT_NOTES:
+            continue
         try:
             findings.append(_normalize(item, target))
         except Exception as exc:

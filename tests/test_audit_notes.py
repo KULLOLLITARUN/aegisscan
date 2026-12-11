@@ -116,3 +116,21 @@ def test_owasp_scorecard_ignores_audit_notes_and_old_runs_still_count():
     assert rows_for(rec, "bandit") == []
     c = score(cases, rows_for(rec, "combined"), "strict")["categories"]["cmdi"]
     assert (c["tp"], c["fp"]) == (1, 1)
+
+
+def test_bandit_b404_import_note_is_dropped_but_the_call_is_kept(tmp_path, monkeypatch):
+    import json
+    import subprocess
+
+    src = tmp_path / "a.py"
+    src.write_text("import subprocess\nsubprocess.run(['git', 'status'])\n", encoding="utf-8")
+    report = {"results": [
+        {"filename": str(src), "test_id": "B404", "test_name": "blacklist", "line_number": 1,
+         "issue_severity": "LOW", "issue_confidence": "HIGH", "issue_text": "import", "code": "import subprocess"},
+        {"filename": str(src), "test_id": "B603", "test_name": "subprocess_without_shell_equals_true",
+         "line_number": 2, "issue_severity": "LOW", "issue_confidence": "HIGH", "issue_text": "call",
+         "code": "subprocess.run(['git'])"},
+    ]}
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, json.dumps(report), ""))
+    found = bandit_runner._run_once(["bandit"], tmp_path)
+    assert [f.line_start for f in found] == [2]

@@ -36,6 +36,7 @@ _ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _TEXT: dict[str, Any] = {"text": True, "encoding": "utf-8", "errors": "replace"}   # every text-mode subprocess names its encoding
 _PATH = re.compile(r"^[A-Za-z0-9_.@+/-]+$")
+_CWE_ID = re.compile(r"CWE-[1-9]\d*")
 _SPLITS = ("dev", "heldout")
 _CODE_EXTS = frozenset({".py", ".js", ".jsx", ".mjs", ".ts", ".tsx", ".java", ".go", ".php", ".cs"})
 _SKIP_DIRS = frozenset({".git", "node_modules", "vendor", "dist", "build", "__pycache__", ".venv", "venv"})
@@ -87,7 +88,7 @@ def _validate(s: Source) -> None:
     for f in s.files:
         _validate_path(s.id, f)
     for c in s.cwes:
-        if not re.fullmatch(r"CWE-[1-9]\d*", c):
+        if not _CWE_ID.fullmatch(c):
             raise ValueError(f"{s.id}: bad CWE id {c!r} in cwes (use the form CWE-79)")
 
 

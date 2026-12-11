@@ -99,7 +99,7 @@ def _category_from_cwe(metadata: object) -> str | None:
         return None
     cwe = metadata.get("cwe")
     for entry in cwe if isinstance(cwe, list) else [cwe]:
-        match = re.search(r"CWE-(\d+)", str(entry or ""), re.IGNORECASE)
+        match = _CWE_NUMBER_RE.search(str(entry or ""))
         if match and int(match.group(1)) in _CWE_CATEGORY:
             return _CWE_CATEGORY[int(match.group(1))]
     return None
@@ -399,6 +399,7 @@ _LOGGER_CREDENTIAL_RULE = "python.lang.security.audit.logging.logger-credential-
 _REDOS_RULE = "ajinabraham.njsscan.dos.regex_dos.regex_dos"
 _HTTP_RULE = "python.lang.security.audit.insecure-transport.requests.request-with-http.request-with-http"
 _APP_RUN_RULE = "python.flask.security.audit.app-run-security-config.avoid_using_app_run_directly"
+_CWE_NUMBER_RE = re.compile(r"CWE-(\d+)", re.IGNORECASE)
 _HTTP_URL_RE = re.compile(r"http://[^\s'\"<>)]+")
 _LOOPBACK_URL_RE = re.compile(r"http://(?:localhost|127(?:\.\d{1,3}){3}|\[?::1\]?|0\.0\.0\.0)(?=[:/]|$)", re.IGNORECASE)
 # "hardcoded secret "<the logged literal>" being logged": the literal the registry rule quotes back.

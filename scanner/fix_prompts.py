@@ -57,6 +57,7 @@ _INVISIBLE = re.compile(
 )
 _PLAIN_NAME = re.compile(r"[A-Za-z0-9 ]{1,80}")
 _URL = re.compile(r"https?://[^\s<>\"'`]+")
+_BACKTICK_RUN = re.compile(r"`+")
 _OSV_URL = re.compile(r"https://osv\.dev/[A-Za-z0-9._-]+")
 
 _LANGUAGE = {
@@ -648,7 +649,7 @@ def fix_prompts_markdown(findings: list[Finding], root: Path | None, privacy_mod
                                               _rel(f.file_path, root), f.line_start))
     for i, f in enumerate(ordered, 1):
         prompt = build_fix_prompt(f, root, privacy_mode, config=config)
-        longest = max((len(m) for m in re.findall(r"`+", prompt)), default=0)
+        longest = max((len(m) for m in _BACKTICK_RUN.findall(prompt)), default=0)
         fence = "`" * max(3, longest + 1)
         rel = _rel(f.file_path, root)
         parts += [f"## {i}. {_what(f)}: {rel}:{f.line_start} ({f.severity.value})", "",

@@ -49,7 +49,7 @@ from scanner.intelligence.context import (
     weight_by_context,
 )
 from scanner.intelligence.correlator import CorrelationGroup, correlate
-from scanner.intelligence.deduplicator import deduplicate
+from scanner.intelligence.deduplicator import deduplicate, fingerprint
 from scanner.intelligence.masking import mask_findings
 from scanner.llm.auditor import SUPPRESSION_THRESHOLD, LLMAuditor
 from scanner.models.file_info import FileInfo
@@ -517,6 +517,14 @@ def run(
     # ---- 8. Baseline suppression ----
     baseline = BaselineManager(baseline_path)
     final_findings, n_suppressed = baseline.suppress(correlated, path)
+    # Every surviving finding carries its fingerprint, so it can be tracked or hidden by [[suppress]].
+    for f in final_findings:
+        f.fingerprint = fingerprint(f, path)
+    suppress = {fp for fp, _reason in load_config(path).suppressions}
+    if suppress:
+        kept = [f for f in final_findings if f.fingerprint not in suppress]
+        n_suppressed += len(final_findings) - len(kept)
+        final_findings = kept
 
     # ---- 8b. Advisory triage (labels only; never hides a finding or moves the score) ----
     if triage and privacy != "strict":

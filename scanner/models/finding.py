@@ -119,5 +119,8 @@ class Finding(BaseModel):
         """OWASP Top 10:2021 categories, derived from ``cwe`` (and the dependency category)."""
         return owasp_for(self.cwe, self.category)
 
+    # Stable ID across scans (same one the baseline uses); set by the scan, used by [[suppress]] in .aegisscan.toml
+    fingerprint: Optional[str] = None
+
     # History tracking (V10+)
     first_seen_scan_id: Optional[str] = None  # scan_id of the first run that surfaced this finding

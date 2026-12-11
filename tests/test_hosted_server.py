@@ -54,7 +54,6 @@ def hosted_env(tmp_path, monkeypatch):
     monkeypatch.setenv("AEGISSCAN_ACCESS_TOKEN", TOKEN)
     monkeypatch.setenv("AEGISSCAN_WORKSPACE_DIR", str(tmp_path / "ws"))
     monkeypatch.delenv("AEGISSCAN_ALLOWED_HOSTS", raising=False)
-    monkeypatch.delenv("RENDER_EXTERNAL_HOSTNAME", raising=False)
     monkeypatch.delenv("AEGISSCAN_HOSTED_LLM", raising=False)
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setattr(hosted, "_scan_limiter", hosted.RateLimiter(100, 60))
@@ -149,9 +148,9 @@ def test_unlisted_host_is_rejected(monkeypatch) -> None:
     h.send_response.assert_called_with(403)
 
 
-def test_listed_host_and_render_hostname_are_accepted(monkeypatch) -> None:
-    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "aegis.onrender.com")
-    h = _handler("GET", "/api/config", headers={"Host": "aegis.onrender.com"})
+def test_listed_host_is_accepted(monkeypatch) -> None:
+    monkeypatch.setenv("AEGISSCAN_ALLOWED_HOSTS", "aegis.example.com")
+    h = _handler("GET", "/api/config", headers={"Host": "aegis.example.com"})
     h.do_GET()
     h.send_response.assert_called_with(200)
 

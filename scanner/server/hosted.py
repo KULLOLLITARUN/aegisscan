@@ -2,7 +2,7 @@
 Hosted-mode support for the AegisScan web server.
 
 Local mode (the default) scans a typed path on the machine running the server. Hosted mode
-(AEGISSCAN_MODE=hosted, e.g. on Render) never reads server paths: users supply code by upload
+(AEGISSCAN_MODE=hosted) never reads server paths: users supply code by upload
 or Git URL, every API call needs an access token, results are scrubbed of server paths, and
 there is no shared history or user-supplied API key.
 

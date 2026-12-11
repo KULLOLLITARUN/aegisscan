@@ -31,7 +31,8 @@ from scanner.static_analysis.audit import AUDIT_NOTE
 DATA_FLOW = "data_flow"
 UNSAFE_CALL = "unsafe_call"
 CHECK_FIRST = "check_first"
-SECRET = "secret"
+# A category label, not a password.
+SECRET = "secret"  # nosec B105
 DEPENDENCY = "dependency"
 PERFORMANCE = "performance"
 STYLES = (DATA_FLOW, UNSAFE_CALL, CHECK_FIRST, SECRET, DEPENDENCY, PERFORMANCE)
@@ -50,8 +51,9 @@ _MAX_NOTES = 3
 
 # C0/C1 controls except tab and newline, bidi overrides and isolates ("Trojan Source"), zero-width
 # characters, line/paragraph separators and the byte-order mark.
+# This is the detector for invisible characters, so it has to contain them (hence the nosec B613).
 _INVISIBLE = re.compile(
-    "[\x00-\x08\x0b-\x1f\x7f-\x9f​-‏ -‮⁠-⁤⁦-⁩﻿]"
+    "[\x00-\x08\x0b-\x1f\x7f-\x9f​-‏ -‮⁠-⁤⁦-⁩﻿]"  # nosec B613
 )
 _PLAIN_NAME = re.compile(r"[A-Za-z0-9 ]{1,80}")
 _URL = re.compile(r"https?://[^\s<>\"'`]+")

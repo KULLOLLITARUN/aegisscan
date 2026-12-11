@@ -5,6 +5,10 @@ Per-project configuration, read from ``.aegisscan.toml`` in the scan target.
     exclude_dirs = ["tests", "examples"]   # extra directory names skipped by static tools
     exclude_files = [".env", "*.pem", "config/local.*"]   # file patterns skipped by every stage
 
+    [[suppress]]                       # hide one known finding by its fingerprint (shown in the JSON output)
+    fingerprint = "3f9a1c07d2b84e55"
+    reason = "Reviewed: the value is a category label, not a credential."   # required
+
     [[fix_notes]]                      # project advice added to fix prompts (docs/FIX_PROMPTS_DESIGN.md)
     cwe = "CWE-22"                     # optional scopes: cwe, tool, paths (string or list each);
     paths = ["app/*"]                  # a note with no scope applies to every finding
@@ -17,6 +21,7 @@ from __future__ import annotations
 
 import fnmatch
 import logging
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -56,6 +61,7 @@ class ScanConfig:
     exclude_dirs: frozenset[str] = field(default_factory=frozenset)
     exclude_files: tuple[str, ...] = ()
     fix_notes: tuple[FixNote, ...] = ()
+    suppressions: tuple[tuple[str, str], ...] = ()   # (fingerprint, reason)
 
     def notes_for(self, cwe: list[str], tool: str, rel_path: str) -> list[str]:
         """The fix notes that apply to a finding, in file order."""
@@ -110,6 +116,25 @@ def _fix_notes(raw: object, path: Path) -> tuple[FixNote, ...]:
     return tuple(notes)
 
 
+def _suppressions(raw: object, path: Path) -> tuple[tuple[str, str], ...]:
+    """Parse ``[[suppress]]``; an entry needs a fingerprint and a reason, else it is skipped with a warning."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        log.warning("%s: suppress must be a list of [[suppress]] tables — ignored", path)
+        return ()
+    out: list[tuple[str, str]] = []
+    for i, entry in enumerate(raw, 1):
+        fp = entry.get("fingerprint") if isinstance(entry, dict) else None
+        reason = entry.get("reason") if isinstance(entry, dict) else None
+        if not (isinstance(fp, str) and re.fullmatch(r"[0-9a-f]{16}", fp.strip().lower())
+                and isinstance(reason, str) and reason.strip()):
+            log.warning("%s: suppress entry %d needs a 16-character hex fingerprint and a reason — skipped", path, i)
+            continue
+        out.append((fp.strip().lower(), " ".join(reason.split())))
+    return tuple(out)
+
+
 def load_config(target: Path) -> ScanConfig:
     path = target / CONFIG_FILENAME
     if not path.is_file():
@@ -129,4 +154,5 @@ def load_config(target: Path) -> ScanConfig:
         log.warning("%s: exclude_files must be a list of strings — ignored", path)
         files = []
     return ScanConfig(exclude_dirs=frozenset(raw), exclude_files=tuple(files),
-                      fix_notes=_fix_notes(data.get("fix_notes"), path))
+                      fix_notes=_fix_notes(data.get("fix_notes"), path),
+                      suppressions=_suppressions(data.get("suppress"), path))

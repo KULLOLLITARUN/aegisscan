@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS scan_findings (
     line_end INTEGER NOT NULL,
     rule_source TEXT NOT NULL,
     has_fix_patch BOOLEAN NOT NULL DEFAULT 0,
+    fingerprint TEXT,
     FOREIGN KEY (scan_id) REFERENCES scans(scan_id) ON DELETE CASCADE
 );
 

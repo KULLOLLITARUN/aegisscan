@@ -8,6 +8,8 @@ from __future__ import annotations
 import logging
 import os
 import sqlite3
+from collections import Counter
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -32,6 +34,20 @@ def default_db_path() -> Path:
     return Path(base) / "AegisScan" / _DEFAULT_DB_NAME
 
 
+@dataclass
+class ScanComparison:
+    """Findings of two scans matched by fingerprint. ``new`` and ``unchanged`` are rows of the newer scan, ``fixed``
+    rows of the older one. When a scan has no fingerprints (recorded before they existed) it is not compared."""
+
+    old_scan_id: str
+    new_scan_id: str
+    comparable: bool = True
+    note: str = ""
+    new: list[dict[str, Any]] = field(default_factory=list)
+    fixed: list[dict[str, Any]] = field(default_factory=list)
+    unchanged: list[dict[str, Any]] = field(default_factory=list)
+
+
 class ScanHistoryDB:
     """SQLite engine for storing and analyzing AegisScan history."""
 
@@ -50,6 +66,10 @@ class ScanHistoryDB:
         schema_sql = _SCHEMA_FILE.read_text(encoding="utf-8")
         with self._get_connection() as conn:
             conn.executescript(schema_sql)
+            # A database made before fingerprints existed gets the column; its old rows keep NULL.
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(scan_findings)")}
+            if "fingerprint" not in columns:
+                conn.execute("ALTER TABLE scan_findings ADD COLUMN fingerprint TEXT")
 
     def record_scan(self, result: ScanResult) -> str:
         """Record a completed ScanResult into the SQLite database."""
@@ -99,8 +119,8 @@ class ScanHistoryDB:
                 """
                 INSERT INTO scan_findings (
                     finding_id, scan_id, file_path, issue_type, category,
-                    severity, confidence, line_start, line_end, rule_source, has_fix_patch
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    severity, confidence, line_start, line_end, rule_source, has_fix_patch, fingerprint
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     (
@@ -115,6 +135,7 @@ class ScanHistoryDB:
                         f.line_end,
                         f.rule_source,
                         bool(f.fix_patch),
+                        f.fingerprint,
                     )
                     for f in result.findings
                 ],
@@ -154,3 +175,39 @@ class ScanHistoryDB:
             "security_delta": round(latest_sec - prev_sec, 1),
             "optimization_delta": round(latest_opt - prev_opt, 1),
         }
+
+    def _scan_findings(self, scan_id: str) -> list[dict[str, Any]]:
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                "SELECT file_path, issue_type, category, severity, line_start, line_end, rule_source, fingerprint "
+                "FROM scan_findings WHERE scan_id = ? ORDER BY id", (scan_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def compare_scans(self, old_scan_id: str, new_scan_id: str) -> ScanComparison:
+        """New, fixed and unchanged findings between two recorded scans, matched by fingerprint (count-aware)."""
+        old, new = self._scan_findings(old_scan_id), self._scan_findings(new_scan_id)
+        result = ScanComparison(old_scan_id, new_scan_id)
+        if any(not r["fingerprint"] for r in old + new):
+            result.comparable = False
+            result.note = ("One of these scans was recorded before findings had fingerprints, so its findings "
+                           "cannot be matched. Scan again to start a comparable history.")
+            return result
+        left = Counter(r["fingerprint"] for r in old)
+        for row in new:
+            if left[row["fingerprint"]] > 0:
+                left[row["fingerprint"]] -= 1
+                result.unchanged.append(row)
+            else:
+                result.new.append(row)
+        for row in old:
+            if left[row["fingerprint"]] > 0:
+                left[row["fingerprint"]] -= 1
+                result.fixed.append(row)
+        return result
+
+    def compare_latest(self, target_path: Path) -> ScanComparison | None:
+        """Compare the last two recorded scans of *target_path*; None when fewer than two exist."""
+        history = self.get_history(target_path=target_path, limit=2)
+        if len(history) < 2:
+            return None
+        return self.compare_scans(history[1]["scan_id"], history[0]["scan_id"])

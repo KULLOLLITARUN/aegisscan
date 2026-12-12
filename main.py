@@ -150,6 +150,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Display historical scan runs and score trends from SQLite DB",
     )
     p.add_argument(
+        "--compare",
+        action="store_true",
+        help="Show what is new, fixed and unchanged between the last two recorded scans of this path",
+    )
+    p.add_argument(
         "--server",
         action="store_true",
         help="Launch the interactive AegisScan Web Server dashboard",
@@ -583,6 +588,26 @@ def run(
     return result, all_files, groups
 
 
+def _print_compare(target_path: Path) -> None:
+    """New, fixed and unchanged findings between the last two recorded scans of *target_path* (by fingerprint)."""
+    from scanner.storage.history import ScanHistoryDB
+    cmp = ScanHistoryDB().compare_latest(target_path)
+    if cmp is None:
+        print(f"\nNeed at least two recorded scans of {target_path} to compare. Scan it twice first.")
+        return
+    print(f"\nComparing scan {cmp.old_scan_id[:8]} (older) with {cmp.new_scan_id[:8]} (newer)")
+    if not cmp.comparable:
+        print(f"  {cmp.note}")
+        return
+    print(f"  New {len(cmp.new)}   Fixed {len(cmp.fixed)}   Unchanged {len(cmp.unchanged)}")
+    print("  (A finding hidden since the older scan by [[suppress]] or a baseline also counts as fixed.)")
+    for title, rows in (("New", cmp.new), ("Fixed", cmp.fixed)):
+        if rows:
+            print(f"\n  {title}")
+            for r in rows:
+                print(f"    [{str(r['severity']).upper():<8}] {r['issue_type']}  {r['file_path']}:{r['line_start']}  ({r['fingerprint']})")
+
+
 def _print_history(target_path: Path) -> None:
     from scanner.storage.history import ScanHistoryDB, default_db_path
     db_file = default_db_path()
@@ -650,6 +675,10 @@ def main() -> None:
 
     if args.history:
         _print_history(args.path)
+        return
+
+    if args.compare:
+        _print_compare(args.path)
         return
 
     if args.benchmark:

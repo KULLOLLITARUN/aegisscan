@@ -9,6 +9,7 @@ import FindingFlags from '../findings/FindingFlags'
 import { relPath, baseName } from '../../lib/paths'
 import { highlight, parseDiff } from './highlight.jsx'
 import FixPromptButton, { BlockedPrompt } from '../findings/FixPromptButton'
+import { suppressSnippet } from '../../lib/suppress'
 
 /** Mark a finding a false positive or an accepted risk (local mode), or reopen it. */
 function TriageActions({ finding }) {
@@ -32,6 +33,36 @@ function TriageActions({ finding }) {
       <button type="button" className="ag-btn" onClick={() => decide('false_positive')}>Mark false positive</button>
       <button type="button" className="ag-btn ag-btn--ghost" onClick={() => decide('accepted')}>Accept risk</button>
     </>
+  )
+}
+
+/** The finding's fingerprint and a ready [[suppress]] entry for .aegisscan.toml. Shown only when the result has one. */
+function FingerprintBlock({ finding }) {
+  const { toast } = useToast()
+  const snippet = suppressSnippet(finding)
+  if (!snippet) return null
+  const copy = async (text, done) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast(done)
+    } catch {
+      toast('Copy was blocked by the browser', 'err')
+    }
+  }
+  return (
+    <details className="ag-fp">
+      <summary>Fingerprint and suppress entry</summary>
+      <p className="ag-muted">
+        The fingerprint stays the same across scans. To hide this finding, paste the entry below into <code>.aegisscan.toml</code> and
+        fill in the reason. An entry with no reason is ignored.
+      </p>
+      <div className="ag-fp-id">
+        <code>{finding.fingerprint}</code>
+        <button type="button" className="ag-btn ag-btn--sm" onClick={() => copy(finding.fingerprint, 'Fingerprint copied')}>Copy fingerprint</button>
+      </div>
+      <Code>{snippet.trimEnd().split('\n').map((l, i) => <span key={i}>{l}</span>)}</Code>
+      <button type="button" className="ag-btn ag-btn--sm" onClick={() => copy(snippet, 'Suppress entry copied')}>Copy suppress entry</button>
+    </details>
   )
 }
 
@@ -176,6 +207,7 @@ export default function Evidence({ finding, result, scanning }) {
         The fix prompt holds this code, the proof and the steps, for your own coding agent. It is built on this machine; no AI is called.
       </p>
       {blocked && blocked.id === finding.id ? <BlockedPrompt text={blocked.text} /> : null}
+      <FingerprintBlock finding={finding} />
     </div>
   )
 }

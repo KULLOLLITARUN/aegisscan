@@ -10,6 +10,7 @@ import { parseTs } from '../src/lib/time.js'
 import { normPath, relPath, shortRel, shortenTarget } from '../src/lib/paths.js'
 import { pickFixFirst, fixDirection } from '../src/lib/fixfirst.js'
 import { buildCity, MAX_BUILDINGS } from '../src/lib/city.js'
+import { suppressSnippet } from '../src/lib/suppress.js'
 import { scoreLabel, verdictSentence, startHint, previousScan, scoreDelta } from '../src/lib/verdict.js'
 
 const f = (over = {}) => ({
@@ -291,3 +292,16 @@ test('buildCity caps the buildings, says how many are hidden, and survives no fi
   assert.equal(buildCity([['a', [1]]], () => 'nonsense').cells[0].worst, 'info')
 })
 
+
+// ---- suppress snippet: a ready [[suppress]] entry for .aegisscan.toml ----
+test('suppressSnippet writes a [[suppress]] entry with the fingerprint and an empty required reason', () => {
+  const snip = suppressSnippet({ fingerprint: '3F9A1C07D2B84E55' })
+  assert.match(snip, /^\[\[suppress\]\]\nfingerprint = "3f9a1c07d2b84e55"\nreason = ""/)
+  assert.match(snip, /required/)
+})
+
+test('suppressSnippet gives nothing for a finding without a valid fingerprint', () => {
+  assert.equal(suppressSnippet({}), '')
+  assert.equal(suppressSnippet({ fingerprint: 'abc' }), '')
+  assert.equal(suppressSnippet(null), '')
+})

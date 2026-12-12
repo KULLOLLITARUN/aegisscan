@@ -168,6 +168,18 @@ def _finding_row(f: Finding, idx: int, root: Path | None = None, prompt: str | N
             f'<pre id="{prompt_id}">{_e(prompt)}</pre></details>'
         )
 
+    if f.fingerprint:
+        entry_id = f"suppress-{idx}"
+        # Reason left empty on purpose: an entry with no reason is skipped, so pasting it unedited hides nothing.
+        entry = f'[[suppress]]\nfingerprint = "{f.fingerprint}"\nreason = ""   # required\n'
+        body.append(
+            '<details class="prompt"><summary>Fingerprint and suppress entry</summary>'
+            f'<div class="patch-head"><span class="muted">Stable across scans: <span class="mono">{_e(f.fingerprint)}</span>. '
+            'Paste the entry into .aegisscan.toml and fill in the reason.</span>'
+            f'<button type="button" class="copy" data-copy="{entry_id}">Copy</button></div>'
+            f'<pre id="{entry_id}">{_e(entry)}</pre></details>'
+        )
+
     return f"""
 <details class="finding" id="f-{idx}" data-sev="{sev}" data-kind="{kind}" data-source="{_e(f.rule_source)}" data-text="{_e(haystack)}">
   <summary>

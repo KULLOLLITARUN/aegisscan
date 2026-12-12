@@ -277,6 +277,11 @@ select.ag-input { padding-right: var(--space-md); }
 .ag-facts b { display: block; font-weight: 400; font-family: var(--font-outlier); font-size: var(--text-sm); color: var(--ink); margin-top: var(--space-3xs); overflow-wrap: anywhere; }
 .ag-detail p { color: var(--ink-2); font-size: var(--text-sm); line-height: 1.6; }
 .ag-sub-h { font-size: var(--text-sm); color: var(--muted); margin-bottom: var(--space-xs); }
+.ag-fp > summary { cursor: pointer; font-size: var(--text-sm); color: var(--muted); }
+.ag-fp[open] > summary { margin-bottom: var(--space-xs); }
+.ag-fp > * + * { margin-top: var(--space-sm); }
+.ag-fp-id { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+.ag-fp-id code { font-family: var(--font-outlier); font-size: var(--text-sm); color: var(--ink-2); }
 .ag-code { margin: 0; padding: var(--space-sm) var(--space-md); background: var(--paper-3); border: var(--rule-hair) solid var(--line); font-family: var(--font-outlier); font-size: var(--text-xs); line-height: 1.8; overflow-x: auto; color: var(--ink-2); }
 .ag-code > span { display: block; white-space: pre; }
 .ag-code .ln { color: var(--muted-2); display: inline-block; width: 36px; user-select: none; }

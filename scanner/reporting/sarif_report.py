@@ -113,6 +113,10 @@ def _result_from_finding(finding: Finding, target_path: Path) -> dict:
         },
     }
 
+    if finding.fingerprint:
+        # The same stable ID the baseline and [[suppress]] use, so a code-hosting tool can match results across scans.
+        result["partialFingerprints"] = {"aegisscan/v1": finding.fingerprint}
+
     if finding.cwe:
         result["properties"]["cwe"] = list(finding.cwe)
     if finding.owasp:

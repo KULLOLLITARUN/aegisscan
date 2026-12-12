@@ -8,6 +8,8 @@ Per-project configuration, read from ``.aegisscan.toml`` in the scan target.
     [[suppress]]                       # hide one known finding by its fingerprint (shown in the JSON output)
     fingerprint = "3f9a1c07d2b84e55"
     reason = "Reviewed: the value is a category label, not a credential."   # required
+    review_by = "2027-06-30"           # optional, YYYY-MM-DD; after it the entry stops hiding the finding
+
 
     [[fix_notes]]                      # project advice added to fix prompts (docs/FIX_PROMPTS_DESIGN.md)
     cwe = "CWE-22"                     # optional scopes: cwe, tool, paths (string or list each);
@@ -24,6 +26,7 @@ import logging
 import re
 import tomllib
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from pathlib import Path
 
 from scanner.models.cwe import parse_cwe
@@ -57,11 +60,18 @@ class FixNote:
 
 
 @dataclass(frozen=True)
+class Suppression:
+    fingerprint: str
+    reason: str
+    review_by: date | None = None
+
+
+@dataclass(frozen=True)
 class ScanConfig:
     exclude_dirs: frozenset[str] = field(default_factory=frozenset)
     exclude_files: tuple[str, ...] = ()
     fix_notes: tuple[FixNote, ...] = ()
-    suppressions: tuple[tuple[str, str], ...] = ()   # (fingerprint, reason)
+    suppressions: tuple[Suppression, ...] = ()
 
     def notes_for(self, cwe: list[str], tool: str, rel_path: str) -> list[str]:
         """The fix notes that apply to a finding, in file order."""
@@ -116,14 +126,30 @@ def _fix_notes(raw: object, path: Path) -> tuple[FixNote, ...]:
     return tuple(notes)
 
 
-def _suppressions(raw: object, path: Path) -> tuple[tuple[str, str], ...]:
+def _review_date(value: object, path: Path, i: int) -> date | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value.strip())
+        except ValueError:
+            pass
+    log.warning("%s: suppress entry %d has a review_by that is not YYYY-MM-DD — treated as no date", path, i)
+    return None
+
+
+def _suppressions(raw: object, path: Path) -> tuple[Suppression, ...]:
     """Parse ``[[suppress]]``; an entry needs a fingerprint and a reason, else it is skipped with a warning."""
     if raw is None:
         return ()
     if not isinstance(raw, list):
         log.warning("%s: suppress must be a list of [[suppress]] tables — ignored", path)
         return ()
-    out: list[tuple[str, str]] = []
+    out: list[Suppression] = []
     for i, entry in enumerate(raw, 1):
         fp = entry.get("fingerprint") if isinstance(entry, dict) else None
         reason = entry.get("reason") if isinstance(entry, dict) else None
@@ -131,8 +157,34 @@ def _suppressions(raw: object, path: Path) -> tuple[tuple[str, str], ...]:
                 and isinstance(reason, str) and reason.strip()):
             log.warning("%s: suppress entry %d needs a 16-character hex fingerprint and a reason — skipped", path, i)
             continue
-        out.append((fp.strip().lower(), " ".join(reason.split())))
+        out.append(Suppression(fp.strip().lower(), " ".join(reason.split()),
+                               _review_date(entry.get("review_by"), path, i)))
     return tuple(out)
+
+
+def review_suppressions(entries: tuple[Suppression, ...], present: set[str],
+                        today: date) -> tuple[set[str], list[str]]:
+    """Decide which ``[[suppress]]`` entries may hide a finding, and say why for the rest.
+
+    Returns (fingerprints allowed to hide a finding, notes for the user). A warning never blocks a scan; only a past
+    ``review_by`` stops an entry from hiding its finding, and the note says the finding is shown again.
+    """
+    active: set[str] = set()
+    notes: list[str] = []
+    for e in entries:
+        if e.review_by is not None and e.review_by < today:
+            notes.append(f"Suppression {e.fingerprint} expired on {e.review_by.isoformat()}; "
+                         "its finding is shown again until the entry is reviewed.")
+            continue
+        if e.fingerprint not in present:
+            notes.append(f"Suppression {e.fingerprint} matches no finding in this scan; remove it if the issue is fixed.")
+            continue
+        active.add(e.fingerprint)
+        if e.review_by is None:
+            notes.append(f"Suppression {e.fingerprint} has no review_by date; add one so it is looked at again.")
+        elif (e.review_by - today).days > 365:
+            notes.append(f"Suppression {e.fingerprint} has a review_by more than a year away ({e.review_by.isoformat()}).")
+    return active, notes
 
 
 def load_config(target: Path) -> ScanConfig:

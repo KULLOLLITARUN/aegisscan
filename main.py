@@ -27,6 +27,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 # Load .env before any env-var reads (GROQ_API_KEY, etc.)
@@ -36,7 +37,7 @@ load_dotenv()
 
 from scanner.chunking.dispatcher import chunk_file
 from scanner.ci.ci_gate import evaluate_ci_gate
-from scanner.config import load_config
+from scanner.config import load_config, review_suppressions
 from scanner.ingestion.classifier import FileClassifier
 from scanner.ingestion.crawler import WorkspaceCrawler
 from scanner.ingestion.git_diff import get_changed_files
@@ -206,6 +207,8 @@ def _print_report(
     print(f"  Static   : {', '.join(result.static_tools_run) or 'none'}")
     for tool, reason in result.static_tool_issues.items():
         print(f"  WARNING  : {tool} {reason}. Its findings are missing; a clean result is not proof of a clean scan.")
+    for note in result.suppression_notes:
+        print(f"  NOTE     : {note}")
     print(f"  LLM      : {llm_status}")
     if result.llm_chunks_analyzed:
         print(f"  LLM chunks: {result.llm_chunks_analyzed} analyzed")
@@ -520,8 +523,13 @@ def run(
     # Every surviving finding carries its fingerprint, so it can be tracked or hidden by [[suppress]].
     for f in final_findings:
         f.fingerprint = fingerprint(f, path)
-    suppress = {fp for fp, _reason in load_config(path).suppressions}
-    if suppress:
+    suppression_notes: list[str] = []
+    entries = load_config(path).suppressions
+    if entries:
+        suppress, suppression_notes = review_suppressions(
+            entries, {f.fingerprint for f in final_findings}, date.today())
+        for note in suppression_notes:
+            log.warning(note)
         kept = [f for f in final_findings if f.fingerprint not in suppress]
         n_suppressed += len(final_findings) - len(kept)
         final_findings = kept
@@ -558,6 +566,7 @@ def run(
         llm_chunks_analyzed=llm_chunks_analyzed,
         findings_deduplicated=n_deduped,
         findings_suppressed=n_suppressed,
+        suppression_notes=suppression_notes,
         findings_corroborated=n_corroborated,
         llm_requests_count=pm.requests_count if pm else 0,
         llm_total_input_tokens=pm.total_input_tokens if pm else 0,

@@ -29,6 +29,7 @@ from scanner.static_analysis.optimization_runner import run_optimizer
 from scanner.static_analysis.osv_runner import run_osv
 from scanner.static_analysis.scope import within
 from scanner.static_analysis.semgrep_runner import run_semgrep
+from scanner.static_analysis.workflow_runner import run_workflows
 
 log = logging.getLogger(__name__)
 
@@ -158,6 +159,8 @@ def _run_all_tools(
         jobs.append(("OSV-Scanner", "osv-scanner", lambda: run_osv(target, files, config.exclude_dirs)))
     # Pure-Python AST checks, always available.
     jobs.append(("Optimizer", None, lambda: run_optimizer(target, set(config.exclude_dirs), files)))
+    # GitHub Actions workflow checks (pure Python, always available; returns at once without .github/workflows).
+    jobs.append(("Workflows", "aegis-workflow", lambda: run_workflows(target, config.exclude_dirs, files)))
 
     def _work(label: str, fn: Callable[[], list[Finding]]) -> list[Finding]:
         found = _keep(fn())

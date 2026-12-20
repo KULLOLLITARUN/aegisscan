@@ -51,6 +51,7 @@ _SOURCE_PRIORITY: dict[str, int] = {
     "aegis-taint": 4,   # cross-file path; on the same spot a single-file rule wins
     "gitleaks": 5,
     "aegis-opt": 6,
+    "aegis-workflow": 6,
     "osv":      7,
 }
 

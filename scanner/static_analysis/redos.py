@@ -19,6 +19,7 @@ Findings use ``rule_source="aegis-redos"``, CWE-1333.
 from __future__ import annotations
 
 import ast
+import functools
 import logging
 import os
 import re
@@ -339,6 +340,22 @@ def analyze_regex(pattern: str, flags: int = 0, full: bool = False) -> Risk | No
     return None
 
 
+def exponential_risk(pattern: str, full: bool = False) -> Risk | None:
+    """The risk for *pattern* only when it is exponential (RDS001/RDS002); the taint tracker uses this as a sink test."""
+    risk = _cached_risk(pattern, full)
+    return risk if risk is not None and risk.exponential else None
+
+
+@functools.lru_cache(maxsize=2048)
+def _cached_risk(pattern: str, full: bool) -> Risk | None:
+    return analyze_regex(pattern, 0, full)
+
+
+def verbose_flags(text: str) -> bool:
+    """True when a flags expression turns on re.VERBOSE, which changes how the pattern text is read."""
+    return bool(re.search(r"VERBOSE|\bre\.X\b|\bX\b", text))
+
+
 # --------------------------------------------------------------------------- finding construction
 
 
@@ -382,6 +399,9 @@ def _py_findings(path: Path, text: str) -> list[Finding]:
         if not node.args or not (isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
             continue
         pattern = node.args[0].value
+        flag_args = [*node.args[1:], *(k.value for k in node.keywords if k.arg == "flags")]
+        if any(verbose_flags(ast.unparse(a)) for a in flag_args):
+            continue   # re.VERBOSE: whitespace and comments in the pattern are not part of it
         risk = analyze_regex(pattern, full=node.func.attr == "fullmatch")
         if risk:
             out.append(_make(path, lines, node.lineno, node.end_lineno or node.lineno, pattern, risk))

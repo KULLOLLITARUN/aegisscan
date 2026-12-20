@@ -23,6 +23,7 @@ other than ``self``, values passed through containers built elsewhere, framework
 """
 from __future__ import annotations
 
+import ast
 import posixpath
 import time
 from collections.abc import Iterable
@@ -33,10 +34,11 @@ from typing import Any
 from scanner.chunking.tree_sitter_chunker import _load_grammar
 from scanner.intelligence.context import is_non_production
 from scanner.static_analysis.minified import looks_minified
+from scanner.static_analysis.redos import exponential_risk, verbose_flags
 
-SQL, CMD, PATH, SSRF = "sql_injection", "command_injection", "path_traversal", "ssrf"
-ALL = frozenset({SQL, CMD, PATH, SSRF})
-CWE = {SQL: "CWE-89", CMD: "CWE-78", PATH: "CWE-22", SSRF: "CWE-918"}
+SQL, CMD, PATH, SSRF, REDOS = "sql_injection", "command_injection", "path_traversal", "ssrf", "redos"
+ALL = frozenset({SQL, CMD, PATH, SSRF, REDOS})
+CWE = {SQL: "CWE-89", CMD: "CWE-78", PATH: "CWE-22", SSRF: "CWE-918", REDOS: "CWE-1333"}
 
 DEFAULT_MAX_DEPTH = 4
 MAX_FILE_BYTES = 1_000_000
@@ -99,6 +101,10 @@ PROPAGATORS = frozenset({
     "posixpath.join", "ntpath.join", "pathlib.Path", "pathlib.PurePath",
     "urllib.parse.urljoin", "urllib.parse.unquote", "urllib.parse.unquote_plus", "urllib.parse.quote",
 })
+# ReDoS: the value matched against a regex whose pattern is a literal that backtracks exponentially
+# (scanner/static_analysis/redos.py). qualified function / compiled-pattern method -> index of the subject string.
+_RE_SUBJECT = {"match": 1, "search": 1, "fullmatch": 1, "findall": 1, "finditer": 1, "split": 1, "sub": 2, "subn": 2}
+_PATTERN_SUBJECT = {"match": 0, "search": 0, "fullmatch": 0, "findall": 0, "finditer": 0, "split": 0, "sub": 1, "subn": 1}
 _STRING_BUILDERS = frozenset({"join", "format", "format_map"})   # "".join(parts), "{}".format(x)
 _BOOLEAN_NODES = frozenset({"comparison_operator", "not_operator", "lambda", "integer", "float", "true", "false",
                             "none"})
@@ -146,6 +152,7 @@ class TaintFinding:
     source_file: str
     source_line: int
     path: tuple[Step, ...]   # call hops from the source's function to the sink's function
+    detail: str = ""         # extra facts about the sink (for ReDoS: which pattern, and where it is defined)
 
 
 @dataclass(frozen=True)
@@ -155,6 +162,7 @@ class _Hit:
     line: int
     origin: tuple
     path: tuple[Step, ...]
+    detail: str = ""
 
 
 @dataclass
@@ -176,6 +184,7 @@ class _Module:
     imports: dict[str, tuple[str, str | None]] = field(default_factory=dict)   # name -> (dotted, relative base)
     functions: dict[str, Any] = field(default_factory=dict)                    # "f" or "Class.m" -> node
     classes: dict[str, str] = field(default_factory=dict)                      # "Class.m" -> "Class"
+    regexes: dict[str, tuple[str, int]] = field(default_factory=dict)          # module-level NAME = re.compile("lit") -> (pattern, line)
 
 
 def _parse_imports(mod: _Module) -> None:
@@ -230,6 +239,54 @@ def _index_functions(mod: _Module) -> None:
                     key = f"{cls}.{_text(m.child_by_field_name('name'), mod.src)}"
                     mod.functions[key] = m
                     mod.classes[key] = cls
+
+
+def _string_literal(node, src: bytes) -> str | None:
+    """The value of a plain string literal node (no f-string, no concatenation, not bytes), else None."""
+    if node is None or node.type != "string" or any(c.type == "interpolation" for c in node.named_children):
+        return None
+    try:
+        value = ast.literal_eval(_text(node, src))
+    except (ValueError, SyntaxError):
+        return None
+    return value if isinstance(value, str) else None
+
+
+def _compile_literal(mod: _Module, call, src: bytes) -> str | None:
+    """The pattern of ``re.compile("literal" [, flags])``, or None (not that call, not a literal, or re.VERBOSE)."""
+    fn = call.child_by_field_name("function")
+    args = call.child_by_field_name("arguments")
+    if fn is None or fn.type != "attribute" or args is None:
+        return None
+    obj, attr = fn.child_by_field_name("object"), fn.child_by_field_name("attribute")
+    if obj is None or attr is None or obj.type != "identifier" or _text(attr, src) != "compile":
+        return None
+    dotted, base = mod.imports.get(_text(obj, src), (_text(obj, src), None))
+    if dotted != "re" or base is not None:
+        return None
+    parts = [a for a in args.named_children]
+    if not parts:
+        return None
+    flags = [_text(a, src) for a in parts[1:]]
+    if any(verbose_flags(f) for f in flags):
+        return None
+    return _string_literal(parts[0], src)
+
+
+def _index_regexes(mod: _Module) -> None:
+    """Module-level ``NAME = re.compile("literal")``: remembered so ``NAME.match(x)`` can be checked anywhere."""
+    for node in mod.root.named_children:
+        if node.type != "expression_statement" or not node.named_children:
+            continue
+        a = node.named_children[0]
+        if a.type != "assignment":
+            continue
+        left, right = a.child_by_field_name("left"), a.child_by_field_name("right")
+        if left is None or right is None or left.type != "identifier" or right.type != "call":
+            continue
+        pattern = _compile_literal(mod, right, mod.src)
+        if pattern is not None:
+            mod.regexes[_text(left, mod.src)] = (pattern, right.start_point[0] + 1)
 
 
 def _params(fn, src: bytes) -> list[str | None]:
@@ -287,6 +344,7 @@ class _Repo:
             mod = _Module(rel=p.relative_to(root).as_posix(), src=src, root=parser.parse(src).root_node)
             _parse_imports(mod)
             _index_functions(mod)
+            _index_regexes(mod)
             self.modules[mod.rel] = mod
         self._summaries: dict[tuple[str, str], _Summary] = {}
         self._in_progress: set[tuple[str, str]] = set()
@@ -337,6 +395,7 @@ class _Analyser:
         self.state: dict[str, Taint] = {p: {("P", i): frozenset()} for i, p in enumerate(params) if p}
         self.returns: Taint = {}
         self.hits: list[_Hit] = []
+        self.local_regexes: dict[str, tuple[str, int]] = {}   # NAME = re.compile("literal") inside this function
 
     # ---- helpers
     def t(self, node) -> str:
@@ -447,7 +506,12 @@ class _Analyser:
     def simple(self, n) -> None:
         if n.type == "assignment":
             right = n.child_by_field_name("right")
-            self.assign(n.child_by_field_name("left"), self.expr(right) if right is not None else {})
+            left = n.child_by_field_name("left")
+            if left is not None and left.type == "identifier" and right is not None and right.type == "call":
+                pattern = _compile_literal(self.mod, right, self.mod.src)
+                if pattern is not None:
+                    self.local_regexes[self.t(left)] = (pattern, self.line(right))
+            self.assign(left, self.expr(right) if right is not None else {})
         elif n.type == "augmented_assignment":
             left = n.child_by_field_name("left")
             self.assign(left, _union(self.expr(left), self.expr(n.child_by_field_name("right"))))
@@ -530,6 +594,7 @@ class _Analyser:
 
         if qual in SANITIZERS:
             return _sanitize(_union(*pos, *kw_taint.values()), SANITIZERS[qual])
+        self.redos_sink(n, qual, segs, pos, kw)
         sink = self.sink_args(qual, segs, receiver, pos, kw)
         if sink is not None:
             cls, tainted = sink
@@ -548,6 +613,64 @@ class _Analyser:
                 return _union(rt, *pos, *kw_taint.values())
             return rt
         return {}                                      # unknown callee: the path stops here
+
+    def compiled_regex(self, segs: list[str]) -> tuple[str, str, int] | None:
+        """(pattern, file, line) when *segs* is ``NAME.method`` / ``module.NAME.method`` on a literal compiled regex."""
+        name = segs[0]
+        if len(segs) == 2:
+            if name in self.local_regexes:
+                pattern, line = self.local_regexes[name]
+                return pattern, self.mod.rel, line
+            if name in self.state:
+                return None                            # a parameter or reassigned variable: not the literal
+            if name in self.mod.regexes:
+                pattern, line = self.mod.regexes[name]
+                return pattern, self.mod.rel, line
+            if name in self.mod.imports:               # from patterns import EMAIL
+                dotted, base = self.mod.imports[name]
+                head, _, attr = dotted.rpartition(".")
+                target = self.repo.module_file(head.split(".") if head else [], base) if head or base is not None else None
+                if target is not None and attr in target.regexes:
+                    pattern, line = target.regexes[attr]
+                    return pattern, target.rel, line
+        elif len(segs) == 3 and name in self.mod.imports and name not in self.state:   # import patterns; patterns.EMAIL
+            dotted, base = self.mod.imports[name]
+            target = self.repo.module_file(dotted.split("."), base) if dotted else None
+            if target is not None and segs[1] in target.regexes:
+                pattern, line = target.regexes[segs[1]]
+                return pattern, target.rel, line
+        return None
+
+    def redos_sink(self, n, qual, segs, pos, kw) -> None:
+        """Record a hit when a value is matched against a regex with an exponential literal pattern."""
+        method = segs[-1] if segs else ""
+        where = pattern = None
+        subject: int | None = None
+        if qual and qual.startswith("re.") and qual.count(".") == 1 and method in _RE_SUBJECT:
+            args = n.child_by_field_name("arguments")
+            first = args.named_children[0] if args is not None and args.named_children else None
+            pattern = _string_literal(first, self.mod.src)
+            if pattern is not None and any(a.type == "keyword_argument" and verbose_flags(self.t(a)) for a in args.named_children):
+                return
+            if pattern is not None and len(args.named_children) > 2 and verbose_flags(self.t(args.named_children[-1])) and method not in ("sub", "subn"):
+                return
+            where, subject = (self.mod.rel, self.line(n)), _RE_SUBJECT[method]
+        elif segs and len(segs) in (2, 3) and method in _PATTERN_SUBJECT:
+            found = self.compiled_regex(segs)
+            if found is not None:
+                pattern, where, subject = found[0], (found[1], found[2]), _PATTERN_SUBJECT[method]
+        if pattern is None or where is None or subject is None:
+            return
+        risk = exponential_risk(pattern, method == "fullmatch")
+        if risk is None:
+            return
+        tainted = [pos[subject]] if subject < len(pos) else []
+        if "string" in kw:
+            tainted.append(kw["string"][1])
+        shown = pattern if len(pattern) <= 60 else pattern[:57] + "..."
+        detail = f"The pattern `{shown}` (defined at {where[0]}:{where[1]}) backtracks exponentially [{risk.rule}]: {risk.detail}."
+        for taint in tainted:
+            self.record(REDOS, self.line(n), taint, detail=detail)
 
     def sink_args(self, qual, segs, receiver, pos, kw) -> tuple[str, list[Taint]] | None:
         def picked(indexes, names):
@@ -570,10 +693,10 @@ class _Analyser:
             return SQL, picked((0,), SQL_KEYWORDS)
         return None
 
-    def record(self, cls: str, line: int, taint: Taint, path: tuple[Step, ...] = ()) -> None:
+    def record(self, cls: str, line: int, taint: Taint, path: tuple[Step, ...] = (), detail: str = "") -> None:
         for origin, clean in taint.items():
             if cls not in clean:
-                self.hits.append(_Hit(cls, self.mod.rel, line, origin, path))
+                self.hits.append(_Hit(cls, self.mod.rel, line, origin, path, detail))
 
     def resolve(self, segs: list[str]) -> tuple[_Module, str, int] | None:
         """(module, function key, index of the first mapped parameter) of a repository callee, or None."""
@@ -629,7 +752,7 @@ class _Analyser:
                 continue
             for origin, clean in substitute(hit.origin, frozenset()).items():
                 if hit.cls not in clean:
-                    self.hits.append(_Hit(hit.cls, hit.file, hit.line, origin, path))
+                    self.hits.append(_Hit(hit.cls, hit.file, hit.line, origin, path, hit.detail))
         return out
 
 
@@ -649,7 +772,7 @@ def analyse_repo(root: Path, *, max_depth: int = DEFAULT_MAX_DEPTH, exclude_dirs
             for hit in summ.hits if summ else []:
                 if hit.origin[0] != "SRC":
                     continue
-                f = TaintFinding(hit.cls, CWE[hit.cls], hit.file, hit.line, hit.origin[1], hit.origin[2], hit.path)
+                f = TaintFinding(hit.cls, CWE[hit.cls], hit.file, hit.line, hit.origin[1], hit.origin[2], hit.path, hit.detail)
                 k = (f.cls, f.sink_file, f.sink_line, f.source_file, f.source_line)
                 if k not in best or (len(f.path), f.path) < (len(best[k].path), best[k].path):
                     best[k] = f

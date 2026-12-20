@@ -52,6 +52,7 @@ _SOURCE_PRIORITY: dict[str, int] = {
     "gitleaks": 5,
     "aegis-opt": 6,
     "aegis-workflow": 6,
+    "aegis-redos": 6,
     "osv":      7,
 }
 

@@ -37,7 +37,7 @@ log = logging.getLogger(__name__)
 
 # Reliability-diagram bin edges (lower inclusive, upper exclusive; last bin includes 1.0).
 CALIBRATION_EDGES: tuple[float, ...] = (0.0, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0)
-_ALWAYS_ACTIVE = {"gitleaks", "aegis-opt"}   # pure-Python paths that need no external binary
+_ALWAYS_ACTIVE = {"gitleaks", "aegis-opt", "aegis-workflow", "aegis-redos", "aegis-proto", "aegis-supplychain"}   # pure-Python paths that need no external binary
 
 
 # --------------------------------------------------------------------------- manifest

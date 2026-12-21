@@ -27,6 +27,7 @@ from scanner.static_analysis.gitleaks_runner import run_gitleaks
 from scanner.static_analysis.gosec_runner import run_gosec
 from scanner.static_analysis.optimization_runner import run_optimizer
 from scanner.static_analysis.osv_runner import run_osv
+from scanner.static_analysis.prototype_pollution import run_prototype_pollution
 from scanner.static_analysis.redos import run_redos
 from scanner.static_analysis.scope import within
 from scanner.static_analysis.semgrep_runner import run_semgrep
@@ -165,6 +166,8 @@ def _run_all_tools(
     jobs.append(("Workflows", "aegis-workflow", lambda: run_workflows(target, config.exclude_dirs, files)))
     # Regexes that can backtrack catastrophically (Python and JS/TS), pure Python.
     jobs.append(("ReDoS", "aegis-redos", lambda: run_redos(target, config.exclude_dirs, files)))
+    # Prototype pollution in JS/TS (dynamic nested writes, recursive merges, deep-merge of request data), pure Python.
+    jobs.append(("Prototype pollution", "aegis-proto", lambda: run_prototype_pollution(target, config.exclude_dirs, files)))
     # Install-time hooks and dependency sources in package.json, setup.py and requirements files; no network.
     jobs.append(("Supply chain", "aegis-supplychain", lambda: run_supply_chain(target, config.exclude_dirs, files)))
 

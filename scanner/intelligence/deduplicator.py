@@ -53,6 +53,7 @@ _SOURCE_PRIORITY: dict[str, int] = {
     "aegis-opt": 6,
     "aegis-workflow": 6,
     "aegis-redos": 6,
+    "aegis-proto": 6,
     "aegis-supplychain": 6,
     "osv":      7,
 }

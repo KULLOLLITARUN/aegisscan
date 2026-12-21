@@ -21,6 +21,8 @@ dependencies = [
     "tree-sitter-c-sharp>=0.23",
     # V1 — static analysis
     "bandit[toml]>=1.8",
+    # GitHub Actions workflow checks (already installed as a dependency of bandit)
+    "pyyaml>=6",
     # V2 — LLM reasoning (Groq only per project constraint)
     "groq>=0.9",
     # auto-load .env file so GROQ_API_KEY doesn't need to be set in the shell

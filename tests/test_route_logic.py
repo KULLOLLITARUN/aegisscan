@@ -91,3 +91,14 @@ def test_skips_and_robustness(tmp_path):
     (tmp_path / "ok.js").write_text(code, encoding="utf-8")
     assert len(run_route_logic(tmp_path)) == 1
     assert run_route_logic(tmp_path, files=[]) == []
+
+
+def test_class_based_view_methods_are_checked(tmp_path):
+    code = ("class TicketAPI(Resource):\n    def get(self, ticket_id):\n        return Ticket.query.filter_by(id=ticket_id).first_or_404()\n")
+    assert _rules(_scan(tmp_path, code, "v.py")) == ["IDOR001"]
+
+
+def test_admin_only_handler_is_quiet(tmp_path):
+    code = ("class TicketAPI(Resource):\n    @admins_only\n    def get(self, ticket_id):\n"
+            "        return Ticket.query.filter_by(id=ticket_id).first_or_404()\n")
+    assert _scan(tmp_path, code, "v.py") == []

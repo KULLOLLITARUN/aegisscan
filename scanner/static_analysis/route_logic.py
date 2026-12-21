@@ -60,7 +60,7 @@ _IDENTITY_JS = re.compile(
 _IDENTITY_PY = re.compile(
     r"request\.user|current_user|\bg\.user|\bg\.current|session\[|session\.get|owner|\.user\b|user_id|user=|author|tenant|"
     r"permission|has_perm|\bcan_|authorize|PermissionDenied|Forbidden|abort\(\s*40[13]|get_queryset|is_staff|is_superuser|"
-    r"\brole\b|403|policy|verify_jwt|get_jwt_identity|jwt_required|@login_required.*owner",
+    r"\brole\b|admin|staff_member|403|policy|verify_jwt|get_jwt_identity|jwt_required|@login_required.*owner",
     re.I,
 )
 _JS_ID_ARG = re.compile(r"\b(req|request)\.(params|query|body)\.\w+|\bctx\.(params|query)\.\w+|\b(req|request)\.(params|query)\[")
@@ -127,9 +127,14 @@ _PY_REQ_SRC = re.compile(r"request\.(args|GET|json|POST|form|data|query_params|v
 _PY_ID_PARAM = re.compile(r"^(id|pk|uuid|\w+_id|\w+_pk|\w+_uuid)$")
 
 
-def _py_is_view(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+_HTTP_VERBS = {"get", "post", "put", "patch", "delete"}
+
+
+def _py_is_view(fn: ast.FunctionDef | ast.AsyncFunctionDef, in_class: bool = False) -> bool:
     params = [a.arg for a in fn.args.args]
     if "request" in params:
+        return True
+    if in_class and fn.name in _HTTP_VERBS:      # Flask-RESTful / class-based view methods
         return True
     for dec in fn.decorator_list:
         text = _src(dec)
@@ -160,8 +165,9 @@ def _py_findings(path: Path, text: str) -> list[Finding]:
             seen.add(f.line_start)
             out.append(f)
 
+    methods = {id(m) for c in ast.walk(tree) if isinstance(c, ast.ClassDef) for m in c.body}
     for fn in ast.walk(tree):
-        if not isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef) or not _py_is_view(fn):
+        if not isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef) or not _py_is_view(fn, id(fn) in methods):
             continue
         body_text = _src(fn)
         id_params = {a.arg for a in fn.args.args if _PY_ID_PARAM.match(a.arg)}

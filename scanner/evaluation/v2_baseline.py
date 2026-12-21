@@ -39,7 +39,7 @@ from scanner.evaluation.v2_tools import V2_DIR, Source, load_manifest, tool_vers
 
 SECURITY_TOOLS = ("bandit", "semgrep", "gosec", "aegis-taint", "gitleaks")   # tools whose findings are code weaknesses
 ALL_TOOLS = ("bandit", "semgrep", "gosec", "aegis-taint", "gitleaks", "osv", "aegis-opt",
-             "aegis-workflow", "aegis-redos", "aegis-proto", "aegis-supplychain")
+             "aegis-workflow", "aegis-redos", "aegis-proto", "aegis-routes", "aegis-supplychain")
 # Tools that run only when switched on. A record that lists the tools it ran but not this one marks the tool
 # "not_run" for that pair (shown as "off"), never as a miss. Records without a tools_run list are scored as before.
 OPTIONAL_TOOLS = frozenset({"aegis-taint"})

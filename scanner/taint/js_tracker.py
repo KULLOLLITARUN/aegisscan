@@ -21,6 +21,7 @@ Custom validation (allow-lists, ``startsWith`` checks) is not recognised; findin
 from __future__ import annotations
 
 import logging
+import posixpath
 import re
 import time
 from collections.abc import Iterable
@@ -100,17 +101,28 @@ class _Hit:
     cls: str
     line: int
     labels: frozenset
-    path: tuple[int, ...]
+    path: tuple[tuple[str, int], ...]
+    file: str
 
 
 @dataclass
 class _Fn:
     name: str
+    key: str
+    owner: Any
     node: Any
     params: list[str | None]
     ret: frozenset = frozenset()
     hits: list[_Hit] = field(default_factory=list)
     state: str = "new"          # new | running | done
+
+
+def _iter_nodes(root):
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(reversed(node.children))
 
 
 def _t(node) -> str:
@@ -127,8 +139,8 @@ def _clean(taint: frozenset, classes: frozenset[str]) -> frozenset:
     return frozenset(out)
 
 
-def _src(line: int):
-    return ("S", line, _ALL)
+def _src(rel: str, line: int):
+    return ("S", rel, line, _ALL)
 
 
 class _FileAnalyser:
@@ -141,6 +153,10 @@ class _FileAnalyser:
         self.findings: list[TaintFinding] = []
         self.fns: dict[str, _Fn] = {}
         self._seen: set[tuple] = set()
+        self.lead_env: dict[str, frozenset] = {}     # variable -> taint that controls the START of its string value
+        self.repo: dict[str, _FileAnalyser] = {}
+        self.exports: dict[str, _Fn] = {}
+        self.imports: dict[str, tuple[str, str | None]] = {}   # local name -> (module file, export name; None = whole module)
         self.has_child = "child_process" in self.text or "shelljs" in self.text
         # context while walking one function body
         self.env: dict[str, frozenset] = {}
@@ -152,6 +168,8 @@ class _FileAnalyser:
     def index(self) -> None:
         for node in self.root.children:
             self._index_node(node)
+        for node in self.root.children:
+            self._index_exports(node)
 
     def _index_node(self, node) -> None:
         if node.type in ("function_declaration", "generator_function_declaration"):
@@ -168,9 +186,143 @@ class _FileAnalyser:
             for c in node.children:
                 self._index_node(c)
 
-    def _add_fn(self, name: str, node) -> None:
-        if name:
-            self.fns[name] = _Fn(name, node, self._params(node))
+    def _add_fn(self, name: str, node, export: str | None = None) -> _Fn | None:
+        if not name:
+            return None
+        fn = self.fns.get(name)
+        if fn is None or fn.node is not node:
+            fn = _Fn(name, f"{self.rel}:{name}", self, node, self._params(node))
+            self.fns[name] = fn
+        if export:
+            self.exports[export] = fn
+        return fn
+
+    # exports: `exports.f = ...`, `module.exports = {...}`, `export function f`, `export default f`
+    def _index_exports(self, node) -> None:
+        if node.type == "export_statement":
+            default = any(c.type == "default" for c in node.children)
+            for c in node.children:
+                if c.type in ("function_declaration", "generator_function_declaration"):
+                    name = _t(c.child_by_field_name("name"))
+                    self._add_fn(name, c, "default" if default else name)
+                elif c.type in ("lexical_declaration", "variable_declaration"):
+                    for d in c.children:
+                        if d.type == "variable_declarator":
+                            val, nm = d.child_by_field_name("value"), d.child_by_field_name("name")
+                            if val is not None and val.type in ("arrow_function", "function_expression", "function") and nm is not None:
+                                self._add_fn(_t(nm), val, _t(nm))
+                elif c.type == "identifier" and default and _t(c) in self.fns:
+                    self.exports["default"] = self.fns[_t(c)]
+                elif c.type == "export_clause":
+                    for spec in c.children:
+                        if spec.type == "export_specifier":
+                            local = _t(spec.child_by_field_name("name"))
+                            alias = spec.child_by_field_name("alias")
+                            if local in self.fns:
+                                self.exports[_t(alias) if alias is not None else local] = self.fns[local]
+        elif node.type == "expression_statement":
+            for c in node.children:
+                if c.type != "assignment_expression":
+                    continue
+                left, right = c.child_by_field_name("left"), c.child_by_field_name("right")
+                ltxt = re.sub(r"\s+", "", _t(left))
+                m = re.fullmatch(r"(?:module\.)?exports\.(\w+)", ltxt)
+                if m:
+                    self._export_value(m.group(1), right)
+                elif ltxt == "module.exports":
+                    if right is not None and right.type == "object":
+                        for pair in right.children:
+                            if pair.type == "pair":
+                                self._export_value(_t(pair.child_by_field_name("key")).strip("'\""), pair.child_by_field_name("value"))
+                            elif pair.type == "shorthand_property_identifier" and _t(pair) in self.fns:
+                                self.exports[_t(pair)] = self.fns[_t(pair)]
+                            elif pair.type == "method_definition":
+                                nm = _t(pair.child_by_field_name("name"))
+                                self._add_fn(f"{nm}", pair, nm)
+                    else:
+                        self._export_value("default", right)
+
+    def _export_value(self, name: str, value) -> None:
+        if value is None:
+            return
+        if value.type in ("arrow_function", "function_expression", "function"):
+            self._add_fn(f"<export {name}>", value, name)
+        elif value.type == "identifier" and _t(value) in self.fns:
+            self.exports[name] = self.fns[_t(value)]
+
+    # imports: require('./x') and ES import, relative paths only
+    def _index_imports(self) -> None:
+        for node in _iter_nodes(self.root):
+            if node.type == "import_statement":
+                src = node.child_by_field_name("source")
+                mod = self._module_file(_t(src).strip("'\"")) if src is not None else None
+                if mod is None:
+                    continue
+                for c in _iter_nodes(node):
+                    if c.type == "import_clause":
+                        for part in c.children:
+                            if part.type == "identifier":
+                                self.imports[_t(part)] = (mod, "default")
+                            elif part.type == "namespace_import":
+                                ids = [x for x in part.children if x.type == "identifier"]
+                                if ids:
+                                    self.imports[_t(ids[0])] = (mod, None)
+                            elif part.type == "named_imports":
+                                for spec in part.children:
+                                    if spec.type == "import_specifier":
+                                        name = _t(spec.child_by_field_name("name"))
+                                        alias = spec.child_by_field_name("alias")
+                                        self.imports[_t(alias) if alias is not None else name] = (mod, name)
+            elif node.type == "variable_declarator":
+                val, target = node.child_by_field_name("value"), node.child_by_field_name("name")
+                member = None
+                if val is not None and val.type == "member_expression":      # require('./x').f
+                    member, val = _t(val.child_by_field_name("property")), val.child_by_field_name("object")
+                if val is None or val.type != "call_expression" or _t(val.child_by_field_name("function")) != "require":
+                    continue
+                args = self.args_of(val)
+                if not args or args[0].type != "string":
+                    continue
+                mod = self._module_file(_t(args[0]).strip("'\""))
+                if mod is None or target is None:
+                    continue
+                if target.type == "identifier":
+                    self.imports[_t(target)] = (mod, member) if member else (mod, None)
+                elif target.type == "object_pattern":
+                    for c in target.children:
+                        if c.type == "shorthand_property_identifier_pattern":
+                            self.imports[_t(c)] = (mod, _t(c))
+                        elif c.type == "pair_pattern":
+                            key, value = c.child_by_field_name("key"), c.child_by_field_name("value")
+                            if value is not None and value.type == "identifier":
+                                self.imports[_t(value)] = (mod, _t(key))
+
+    def _module_file(self, spec: str) -> str | None:
+        if not spec.startswith("."):
+            return None
+        base = posixpath.normpath(posixpath.join(posixpath.dirname(self.rel), spec))
+        for cand in (base, *(base + e for e in sorted(JS_EXTENSIONS)), *(f"{base}/index{e}" for e in sorted(JS_EXTENSIONS))):
+            if cand in self.repo:
+                return cand
+        return None
+
+    def resolve(self, owner: str, name: str) -> _Fn | None:
+        """The repository function a call refers to: a local function, or one imported from another file."""
+        if not owner:
+            if name in self.fns:
+                return self.fns[name]
+            imp = self.imports.get(name)
+            if imp is None:
+                return None
+            mod, export = imp
+            target = self.repo.get(mod)
+            return target.exports.get(export or "default") if target is not None and export != "" else None
+        imp = self.imports.get(owner)
+        if imp is not None and imp[1] in (None, "default"):
+            target = self.repo.get(imp[0])
+            if target is not None:
+                return target.exports.get(name)
+        return None
 
     @staticmethod
     def _params(fn) -> list[str | None]:
@@ -196,8 +348,7 @@ class _FileAnalyser:
 
     # ----- driver ----------------------------------------------------------------------------
     def run(self) -> list[TaintFinding]:
-        self.index()
-        for fn in self.fns.values():
+        for fn in list(self.fns.values()):
             self.summary(fn)
         self._begin(None)
         for node in self.root.children:
@@ -226,6 +377,7 @@ class _FileAnalyser:
 
     def _begin(self, fn: _Fn | None) -> None:
         self.env = {}
+        self.lead_env = {}
         self.hits = []
         self.ret = set()
         self.cur_fn = fn
@@ -236,11 +388,11 @@ class _FileAnalyser:
         if self.deadline is not None and time.monotonic() > self.deadline:
             raise BudgetExceeded("js taint budget")
         fn.state = "running"
-        saved = (self.env, self.hits, self.ret, self.cur_fn)
+        saved = (self.env, self.hits, self.ret, self.cur_fn, self.lead_env)
         self._begin(fn)
         for i, p in enumerate(fn.params):
             if p:
-                self.env[p] = frozenset({("P", fn.name, i, _ALL)})
+                self.env[p] = frozenset({("P", fn.key, i, _ALL)})
         body = fn.node.child_by_field_name("body")
         if body is not None:
             if body.type == "statement_block":
@@ -250,7 +402,7 @@ class _FileAnalyser:
         fn.ret = frozenset(self.ret)
         fn.hits = list(self.hits)
         fn.state = "done"
-        self.env, self.hits, self.ret, self.cur_fn = saved
+        self.env, self.hits, self.ret, self.cur_fn, self.lead_env = saved
         return fn
 
     def _bind_params(self, fn_node, source_named: bool = False) -> None:
@@ -259,22 +411,24 @@ class _FileAnalyser:
                 self.env.setdefault(p, frozenset())
 
     # ----- recording -------------------------------------------------------------------------
-    def record(self, cls: str, line: int, taint: frozenset, path: tuple[int, ...] = ()) -> None:
+    def record(self, cls: str, line: int, taint: frozenset, path: tuple[tuple[str, int], ...] = (),
+               sink_file: str | None = None) -> None:
+        sink_file = sink_file or self.rel
         live = frozenset(lab for lab in taint if cls in lab[-1])
         if not live:
             return
         for lab in live:
             if lab[0] == "S":
-                key = (cls, line, lab[1])
+                key = (cls, sink_file, line, lab[1], lab[2])
                 if key in self._seen:
                     continue
                 self._seen.add(key)
                 self.findings.append(TaintFinding(
-                    cls=cls, cwe=CWE[cls], sink_file=self.rel, sink_line=line, source_file=self.rel, source_line=lab[1],
-                    path=tuple(Step(self.rel, ln) for ln in path)))
+                    cls=cls, cwe=CWE[cls], sink_file=sink_file, sink_line=line, source_file=lab[1], source_line=lab[2],
+                    path=tuple(Step(f, ln) for f, ln in path)))
         params = frozenset(lab for lab in live if lab[0] == "P")
         if params:
-            self.hits.append(_Hit(cls, line, params, path))
+            self.hits.append(_Hit(cls, line, params, path, sink_file))
 
     # ----- statements ------------------------------------------------------------------------
     def stmt(self, node) -> None:
@@ -312,7 +466,10 @@ class _FileAnalyser:
         elif t in ("lexical_declaration", "variable_declaration"):
             for d in node.children:
                 if d.type == "variable_declarator":
-                    self.assign(d.child_by_field_name("name"), self.expr(d.child_by_field_name("value")))
+                    val = d.child_by_field_name("value")
+                    taint = self.expr(val)
+                    self.assign(d.child_by_field_name("name"), taint)
+                    self._set_lead(d.child_by_field_name("name"), val, taint)
         elif t == "return_statement":
             for c in node.children:
                 if c.is_named:
@@ -349,12 +506,22 @@ class _FileAnalyser:
             out[k] = out.get(k, frozenset()) | v
         return out
 
+    def _set_lead(self, target, value, taint: frozenset) -> None:
+        """Remember what controls the start of a string built from a template or a ``+`` chain."""
+        if target is None or target.type != "identifier" or value is None:
+            return
+        if value.type in ("template_string", "binary_expression", "parenthesized_expression"):
+            self.lead_env[_t(target)] = self.lead(value)
+        else:
+            self.lead_env.pop(_t(target), None)
+
     def assign(self, target, taint: frozenset) -> None:
         if target is None:
             return
         t = target.type
         if t == "identifier":
             self.env[_t(target)] = taint
+            self.lead_env.pop(_t(target), None)
         elif t in ("object_pattern", "array_pattern"):
             for c in target.children:
                 if c.type in ("shorthand_property_identifier_pattern", "identifier"):
@@ -388,7 +555,7 @@ class _FileAnalyser:
             if t == "member_expression" and _t(prop) == "length":
                 return frozenset()
             if _SOURCE_RE.match(_t(node)):
-                return frozenset({_src(node.start_point[0] + 1)})
+                return frozenset({_src(self.rel, node.start_point[0] + 1)})
             inner = self.expr(node.child_by_field_name("object"))
             if t == "subscript_expression":
                 self.expr(node.child_by_field_name("index"))
@@ -402,6 +569,8 @@ class _FileAnalyser:
             if t == "augmented_assignment_expression":
                 right = right | self.expr(left)
             self.assign(left, right)
+            if t == "assignment_expression":
+                self._set_lead(left, node.child_by_field_name("right"), right)
             return right
         if t == "call_expression":
             return self.call(node)
@@ -485,7 +654,7 @@ class _FileAnalyser:
             else:
                 arg_taint.append(self.expr(a))
         if callee in _SOURCE_CALLS:
-            return frozenset({_src(line)})
+            return frozenset({_src(self.rel, line)})
         san = _SANITIZERS.get(callee) or _SANITIZERS.get(name)
         if san is not None:
             return _clean(self._union_t(recv_taint, arg_taint), san)
@@ -494,8 +663,9 @@ class _FileAnalyser:
             for cls, taint in sink:
                 self.record(cls, line, taint)
             return frozenset()
-        if not owner and name in self.fns:
-            return self.apply(self.fns[name], arg_taint, line)
+        target = self.resolve(owner, name)
+        if target is not None:
+            return self.apply(target, arg_taint, line)
         if callee in _PROPAGATING_CALLS:
             return self._union_t(frozenset(), arg_taint)
         if receiver is not None and name in _STRING_METHODS:
@@ -512,7 +682,7 @@ class _FileAnalyser:
         return frozenset(out)
 
     def apply(self, fn: _Fn, arg_taint: list[frozenset], line: int) -> frozenset:
-        self.summary(fn)
+        fn.owner.summary(fn)
         if fn.state != "done":
             return frozenset()              # recursion: unknown call
         mapped: dict[int, frozenset] = {i: t for i, t in enumerate(arg_taint)}
@@ -520,7 +690,7 @@ class _FileAnalyser:
         def subst(labels: Iterable, keep_source: bool) -> frozenset:
             out: set = set()
             for lab in labels:
-                if lab[0] == "P" and lab[1] == fn.name:
+                if lab[0] == "P" and lab[1] == fn.key:
                     for a in mapped.get(lab[2], frozenset()):
                         out.add((*a[:-1], a[-1] & lab[-1]))
                 elif lab[0] == "S" and keep_source:
@@ -533,9 +703,9 @@ class _FileAnalyser:
                 for lab in labels:
                     if lab[0] == "S":
                         self.record(hit.cls, hit.line, frozenset({(*lab[:-1], lab[-1] & frozenset({hit.cls}))}),
-                                    (line, *hit.path))
+                                    ((self.rel, line), *hit.path), hit.file)
                     else:
-                        self.hits.append(_Hit(hit.cls, hit.line, frozenset({lab}), (line, *hit.path)))
+                        self.hits.append(_Hit(hit.cls, hit.line, frozenset({lab}), ((self.rel, line), *hit.path), hit.file))
         return subst(fn.ret, keep_source=True)
 
     def new(self, node) -> frozenset:
@@ -606,6 +776,8 @@ class _FileAnalyser:
             return frozenset()
         if t in ("string",):
             return frozenset()
+        if t == "identifier" and _t(node) in self.lead_env:
+            return self.lead_env[_t(node)]
         return self.expr(node)
 
 
@@ -622,31 +794,56 @@ def _production_files(root: Path, exclude_dirs: Iterable[str]) -> list[Path]:
     return sorted(found)
 
 
-def analyse_js_file(path: Path, rel: str, deadline: float | None = None) -> list[TaintFinding]:
+def _parse(path: Path, rel: str, deadline: float | None) -> _FileAnalyser | None:
     lang = _load_language(path.suffix.lower())
     if lang is None:
-        return []
+        return None
     try:
         if path.stat().st_size > _MAX_FILE_BYTES:
-            return []
+            return None
         source = path.read_bytes()
         if looks_minified(source.decode("utf-8", errors="replace")):
-            return []
+            return None
         from tree_sitter import Parser  # noqa: PLC0415
         root = Parser(lang).parse(source).root_node
-        return _FileAnalyser(path, rel, source, root, deadline).run()
+        return _FileAnalyser(path, rel, source, root, deadline)
     except (OSError, RecursionError, ValueError) as exc:
         log.debug("js taint skipped %s: %s", path, exc)
-        return []
+        return None
+
+
+def _analyse_all(files: list[tuple[Path, str]], deadline: float | None) -> list[TaintFinding]:
+    repo: dict[str, _FileAnalyser] = {}
+    for path, rel in files:
+        if deadline is not None and time.monotonic() > deadline:
+            raise BudgetExceeded("js taint budget")
+        fa = _parse(path, rel, deadline)
+        if fa is not None:
+            repo[rel] = fa
+    for fa in repo.values():
+        fa.repo = repo
+        fa.index()
+    for fa in repo.values():
+        fa._index_imports()
+    out: list[TaintFinding] = []
+    for fa in repo.values():
+        if deadline is not None and time.monotonic() > deadline:
+            raise BudgetExceeded("js taint budget")
+        try:
+            out.extend(fa.run())
+        except RecursionError as exc:
+            log.debug("js taint skipped %s: %s", fa.path, exc)
+    return out
+
+
+def analyse_js_file(path: Path, rel: str, deadline: float | None = None) -> list[TaintFinding]:
+    """Analyse one file on its own (imports of other files are not followed)."""
+    return _analyse_all([(path, rel)], deadline)
 
 
 def analyse_js_repo(root: Path, *, exclude_dirs: Iterable[str] = (), budget_s: float = 300.0) -> list[TaintFinding]:
-    """Analyse every production JS/TS file under *root*. Raises BudgetExceeded when out of time."""
+    """Analyse every production JS/TS file under *root*, following relative imports between them.
+    Raises BudgetExceeded when out of time."""
     deadline = time.monotonic() + budget_s
-    out: list[TaintFinding] = []
-    for path in _production_files(root, exclude_dirs):
-        if time.monotonic() > deadline:
-            raise BudgetExceeded("js taint budget")
-        rel = path.relative_to(root).as_posix()
-        out.extend(analyse_js_file(path, rel, deadline))
-    return out
+    files = [(p, p.relative_to(root).as_posix()) for p in _production_files(root, exclude_dirs)]
+    return _analyse_all(files, deadline)

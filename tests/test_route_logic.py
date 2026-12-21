@@ -102,3 +102,19 @@ def test_admin_only_handler_is_quiet(tmp_path):
     code = ("class TicketAPI(Resource):\n    @admins_only\n    def get(self, ticket_id):\n"
             "        return Ticket.query.filter_by(id=ticket_id).first_or_404()\n")
     assert _scan(tmp_path, code, "v.py") == []
+
+
+def test_handler_registered_behind_admin_middleware_is_quiet(tmp_path):
+    (tmp_path / "controller.js").write_text(
+        "exports.getOrder = asyncHandler(async (req, res) => {\n  res.json(await Order.findById(req.params.id));\n});\n"
+        "exports.delUser = asyncHandler(async (req, res) => {\n  await User.findById(req.params.id).remove();\n});\n", encoding="utf-8")
+    (tmp_path / "routes.js").write_text(
+        "router.route('/:id').get(protect, getOrder);\nrouter.route('/u/:id').delete(protect, admin, delUser);\n", encoding="utf-8")
+    found = run_route_logic(tmp_path)
+    assert [f.line_start for f in found] == [2]          # only getOrder: protect alone is not an ownership check
+
+
+def test_inline_handler_behind_role_middleware_is_quiet(tmp_path):
+    code = ("router.delete('/:id', protect, requireRole('admin'), async (req, res) => {\n  await Post.findByIdAndDelete(req.params.id);\n});\n"
+            "router.delete('/p/:id', protect, async (req, res) => {\n  await Post.findByIdAndDelete(req.params.id);\n});\n")
+    assert [f.line_start for f in _scan(tmp_path, code, "r.js")] == [5]

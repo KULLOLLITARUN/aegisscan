@@ -94,3 +94,80 @@ def test_runner_reports_js_findings_as_aegis_taint(tmp_path):
     assert all(f.rule_source == "aegis-taint" and f.flow and f.flow[0].role == "source" for f in found)
     assert {f.cwe[0] for f in found} == {"CWE-94", "CWE-78"}
     assert run_aegis_taint(tmp_path, files=[]) == []
+
+
+def _project(tmp_path, files):
+    for name, code in files.items():
+        p = tmp_path / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(code, encoding="utf-8")
+    return analyse_js_repo(tmp_path)
+
+
+@pytest.mark.parametrize("files", [
+    # destructured require, exports.f
+    {"util/shell.js": "const cp = require('child_process');\nexports.run = (c) => cp.exec('git ' + c);\n",
+     "routes/a.js": "const { run } = require('../util/shell');\napp.get('/g', (req, res) => {\n  run(req.query.arg);\n});\n"},
+    # whole module require, module.exports = { fn }
+    {"lib/db.js": "function find(q) {\n  return db.query('SELECT * FROM t WHERE n = ' + q);\n}\nmodule.exports = { find };\n",
+     "routes/a.js": "const dao = require('../lib/db');\napp.get('/g', (req, res) => {\n  dao.find(req.params.n);\n});\n"},
+    # module.exports = function, default import
+    {"lib/read.js": "const fs = require('fs');\nmodule.exports = function read(p) { return fs.readFileSync('/d/' + p); };\n",
+     "routes/a.js": "const read = require('../lib/read');\napp.get('/g', (req, res) => {\n  res.send(read(req.query.f));\n});\n"},
+    # ES modules, named + aliased import, index file
+    {"svc/index.ts": "import { exec } from 'child_process';\nexport function ping(host: string) {\n  exec('ping ' + host);\n}\n",
+     "routes/a.ts": "import { ping as p } from '../svc';\nexport const h = (req: any, res: any) => {\n  p(req.body.host);\n};\n"},
+    # the source is read in one file and returned to another
+    {"lib/in.js": "exports.arg = (req) => req.query.x;\n",
+     "routes/a.js": "const { arg } = require('../lib/in');\nconst cp = require('child_process');\napp.get('/g', (req, res) => {\n  cp.exec('a ' + arg(req));\n});\n"},
+])
+def test_flow_across_files(tmp_path, files):
+    found = _project(tmp_path, files)
+    assert len(found) == 1
+    f = found[0]
+    assert f.sink_file != f.source_file or len(f.path) >= 1 or "in.js" in str(files)
+    assert f.path or f.sink_file != f.source_file
+
+
+def test_cross_file_report_names_both_files(tmp_path):
+    f = _project(tmp_path, {
+        "util/shell.js": "const cp = require('child_process');\nexports.run = (c) => cp.exec('git ' + c);\n",
+        "routes/a.js": "const { run } = require('../util/shell');\napp.get('/g', (req, res) => {\n  run(req.query.arg);\n});\n"})[0]
+    assert f.sink_file == "util/shell.js" and f.sink_line == 2
+    assert f.source_file == "routes/a.js" and f.source_line == 3
+    assert [(s.file, s.line) for s in f.path] == [("routes/a.js", 3)]
+
+
+@pytest.mark.parametrize("files", [
+    # the helper sanitises
+    {"util/shell.js": "const cp = require('child_process');\nexports.run = (c) => cp.exec('git ' + parseInt(c));\n",
+     "routes/a.js": "const { run } = require('../util/shell');\napp.get('/g', (req, res) => { run(req.query.arg); });\n"},
+    # constant argument
+    {"util/shell.js": "const cp = require('child_process');\nexports.run = (c) => cp.exec('git ' + c);\n",
+     "routes/a.js": "const { run } = require('../util/shell');\napp.get('/g', (req, res) => { run('status'); });\n"},
+    # package import (not a repository file) and a missing file are unknown calls
+    {"routes/a.js": "const { run } = require('some-package');\nconst { x } = require('./missing');\napp.get('/g', (req, res) => { run(req.query.a); x(req.query.b); });\n"},
+    # a different export with the same name in another file
+    {"util/a.js": "exports.run = (c) => cp.exec(c);\n", "util/b.js": "exports.run = (c) => c;\n",
+     "routes/a.js": "const { run } = require('../util/b');\napp.get('/g', (req, res) => { run(req.query.arg); });\n"},
+])
+def test_cross_file_safe_cases_are_quiet(tmp_path, files):
+    assert _project(tmp_path, files) == []
+
+
+def test_import_cycle_terminates(tmp_path):
+    found = _project(tmp_path, {
+        "a.js": "const { g } = require('./b');\nexports.f = (x) => g(x);\n",
+        "b.js": "const { f } = require('./a');\nconst cp = require('child_process');\nexports.g = (x) => { f(x); cp.exec(x); };\n",
+        "r.js": "const { f } = require('./a');\napp.get('/', (req, res) => { f(req.query.q); });\n"})
+    assert len(found) == 1 and found[0].sink_file == "b.js"
+
+
+def test_url_built_in_a_variable_keeps_host_vs_path_distinction(tmp_path):
+    safe = ("app.get('/g', async (req, res) => {\n  const s = req.query.q || 'x';\n"
+            "  const url = `https://api.example.com/v1/search?q=${encodeURIComponent(s)}`;\n  await fetch(url);\n});\n")
+    assert _scan(tmp_path, safe) == []
+    bad = ("app.get('/g', async (req, res) => {\n  const url = `${req.query.base}/v1/search`;\n  await fetch(url);\n});\n")
+    assert _classes(_scan(tmp_path, bad)) == ["ssrf"]
+    bad2 = "app.get('/g', async (req, res) => {\n  const url = req.query.u;\n  await axios.get(url);\n});\n"
+    assert _classes(_scan(tmp_path, bad2)) == ["ssrf"]

@@ -81,6 +81,10 @@ _BODY_RE = re.compile(r"^(?:\.\.\.)?\s*\(?\s*(req|request)\.(body|query)\s*\)?$|
 _NOT_MODEL_OWNERS = {"axios", "$", "jQuery", "_", "lodash", "Object", "Array", "Promise", "JSON", "res", "response", "app",
                      "router", "fetch", "http", "https", "supertest", "request", "chai"}
 
+# Middleware named like an ownership / role check: a handler registered behind one is guarded.
+_GUARD_MIDDLEWARE = re.compile(r"admin|role|permission|owner|authoriz|\bcan[A-Z(]|\bacl\b|policy|isStaff|superuser|require[A-Z]\w*|ensure[A-Z]\w*", re.I)
+_ROUTE_METHODS = {"get", "post", "put", "patch", "delete", "all", "use", "route"}
+
 _FIX_IDOR = (
     "Constrain the lookup by the signed-in user as well as the id (for example `{ _id: id, owner: req.user.id }`), "
     "or compare the record's owner to the caller before returning or changing it, and return 404/403 otherwise."
@@ -309,7 +313,7 @@ def _js_chain_root(fn_node) -> str:
     return text
 
 
-def _js_findings(path: Path, source: bytes, root) -> list[Finding]:
+def _js_findings(path: Path, source: bytes, root, guarded_names: frozenset[str] = frozenset()) -> list[Finding]:
     text = source.decode("utf-8", errors="replace")
     lines = text.splitlines()
     out: list[Finding] = []
@@ -322,7 +326,7 @@ def _js_findings(path: Path, source: bytes, root) -> list[Finding]:
 
     for func in (n for n in _walk(root) if n.type in _JS_FUNCTIONS):
         body = _no_comments(_t(func))
-        guarded = bool(_IDENTITY_JS.search(body))
+        guarded = bool(_IDENTITY_JS.search(body)) or _js_func_name(func) in guarded_names or _behind_guard_middleware(func)
         picked = bool(_PICKED.search(body))
         for node in _own(func):
             if node.type == "call_expression":
@@ -421,10 +425,67 @@ def _js_idor_call(path, lines, node, fn, named, add) -> None:
               "its owner, any user can read or change another user's data by changing the id."))
 
 
+def _route_args(call) -> list | None:
+    """Arguments of ``router.get(path, mw, handler)`` / ``router.route(p).put(mw, handler)``, else None."""
+    fn = call.child_by_field_name("function")
+    if fn is None or fn.type != "member_expression" or _t(fn.child_by_field_name("property")) not in _ROUTE_METHODS:
+        return None
+    args = call.child_by_field_name("arguments")
+    return [c for c in args.children if c.is_named and c.type != "comment"] if args is not None else None
+
+
+def _guard_in(args: list) -> bool:
+    return any(a.type in ("identifier", "member_expression", "call_expression") and _GUARD_MIDDLEWARE.search(_t(a).split("(")[0])
+               for a in args)
+
+
+def _behind_guard_middleware(func) -> bool:
+    """An inline handler passed to a route call that also lists an admin / role / owner middleware."""
+    parent = func.parent
+    if parent is None or parent.type != "arguments" or parent.parent is None:
+        return False
+    args = _route_args(parent.parent)
+    if not args:
+        return False
+    return _guard_in([a for a in args if a is not func])
+
+
+def _js_func_name(func) -> str:
+    """Name a handler is known by: its declaration, the variable it is assigned to (also through a wrapper such
+    as ``asyncHandler(async (req, res) => ...)``), ``exports.name`` or an object key."""
+    name = func.child_by_field_name("name")
+    if name is not None:
+        return _t(name)
+    node = func.parent
+    if node is not None and node.type == "arguments" and node.parent is not None and node.parent.type == "call_expression":
+        node = node.parent.parent
+    if node is None:
+        return ""
+    if node.type == "variable_declarator":
+        return _t(node.child_by_field_name("name"))
+    if node.type == "assignment_expression":
+        left = node.child_by_field_name("left")
+        return _t(left.child_by_field_name("property")) if left is not None and left.type == "member_expression" else _t(left)
+    if node.type == "pair":
+        return _t(node.child_by_field_name("key"))
+    return ""
+
+
+def _guarded_handler_names(root) -> set[str]:
+    """Handlers registered by name behind an admin / role / owner middleware anywhere in this file."""
+    out: set[str] = set()
+    for node in _walk(root):
+        if node.type == "call_expression":
+            args = _route_args(node)
+            if args and _guard_in(args):
+                out.update(_t(a) for a in args if a.type == "identifier" and not _GUARD_MIDDLEWARE.search(_t(a)))
+    return out
+
+
 # --------------------------------------------------------------------------- entry points
 
 
-def analyze_file(path: Path) -> list[Finding]:
+def analyze_file(path: Path, guarded_names: frozenset[str] = frozenset()) -> list[Finding]:
     """Analyze one Python or JS/TS file; returns [] on any failure."""
     suffix = path.suffix.lower()
     try:
@@ -439,10 +500,38 @@ def analyze_file(path: Path) -> list[Finding]:
         if looks_minified(source.decode("utf-8", errors="replace")):
             return []
         from tree_sitter import Parser  # noqa: PLC0415
-        return _js_findings(path, source, Parser(lang).parse(source).root_node)
+        return _js_findings(path, source, Parser(lang).parse(source).root_node, guarded_names)
     except (OSError, SyntaxError, ValueError, RecursionError) as exc:
         log.debug("route logic check skipped %s: %s", path, exc)
         return []
+
+
+def _collect_guarded(candidates: list[Path]) -> set[str]:
+    """Names of handlers that some route file registers behind an admin / role / owner middleware.
+
+    Routes and controllers usually live in different files, so this is a pass over every JS/TS file first."""
+    names: set[str] = set()
+    for path in candidates:
+        suffix = path.suffix.lower()
+        if suffix not in JS_EXTENSIONS or path.name.lower().endswith((".min.js", ".d.ts")):
+            continue
+        try:
+            if not path.is_file() or path.stat().st_size > _MAX_FILE_BYTES:
+                continue
+            source = path.read_bytes()
+            if not _ROUTE_HINT.search(source):
+                continue
+            lang = _load_language(suffix)
+            if lang is None:
+                continue
+            from tree_sitter import Parser  # noqa: PLC0415
+            names |= _guarded_handler_names(Parser(lang).parse(source).root_node)
+        except (OSError, ValueError, RecursionError) as exc:
+            log.debug("route guard scan skipped %s: %s", path, exc)
+    return names
+
+
+_ROUTE_HINT = re.compile(rb"\.(get|post|put|patch|delete|all|route)\s*\(")
 
 
 def run_route_logic(
@@ -461,6 +550,13 @@ def run_route_logic(
             dirnames[:] = [d for d in dirnames if d not in skip]
             candidates.extend(Path(dirpath) / n for n in filenames)
         candidates.sort()
+    pool = candidates
+    if files is not None:        # --changed-only: the route file that adds the middleware may be unchanged
+        pool = []
+        for dirpath, dirnames, filenames in os.walk(target):
+            dirnames[:] = [d for d in dirnames if d not in skip]
+            pool.extend(Path(dirpath) / n for n in filenames)
+    guarded = frozenset(_collect_guarded(pool))
     found: list[Finding] = []
     for path in candidates:
         suffix = path.suffix.lower()
@@ -469,7 +565,7 @@ def run_route_logic(
         if path.name.lower().endswith((".min.js", ".d.ts")) or not path.is_file():
             continue
         try:
-            found.extend(analyze_file(path))
+            found.extend(analyze_file(path, guarded))
         except Exception as exc:  # one bad file must not stop a scan
             log.debug("route logic check failed on %s: %s", path, exc)
     return found

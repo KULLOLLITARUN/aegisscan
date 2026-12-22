@@ -280,3 +280,144 @@ def test_every_page_behind_a_shared_output_line_survives_deduplication(tmp_path)
     found, _dropped = deduplicate(run_aegis_taint(tmp_path))
     assert len(found) == 1
     assert all(f"p{i}.php:2" in found[0].explanation for i in range(3))
+
+
+# ----- open redirects
+@pytest.mark.parametrize("code", [
+    "header('Location: ' . $_GET['u']);",
+    "header (\"location:{$_REQUEST['u']}\", true, 302);",
+    "$u = trim($_GET['u']);\nheader(\"Location: $u\");",
+    "$h = 'Location: ' . $_GET['u'];\nheader($h);",
+    "header(sprintf('Location: %s', $_GET['u']));",
+    "$u = 'index.php';\nif (isset($_GET['u'])) { $u = $_GET['u']; }\nheader('Location: ' . $u);",
+    "header('Location: ' . ($_GET['u'] ?? '/'));",
+    "header('Location: ' . $_GET['u'] . '?ok=1');",
+    # the host is left open by the text before it
+    "header('Location: https://' . $_GET['h'] . '/x');",
+    "header('Location: //' . $_GET['h']);",
+    "header('Location: /' . $_GET['p']);",
+    "header('Location: https://example.com' . $_GET['p']);",
+    "$s = \"https://\";\nheader('Location: ' . $s . $_GET['h']);",
+    "$u = 'https://';\n$u .= $_GET['h'];\nheader('Location: ' . $u);",
+    "$u = '';\n$u .= $_GET['u'];\nheader('Location: ' . $u);",
+    "header('Location: https://' . urlencode($_GET['h']));",
+    "$h = $_GET['h'] . '/x';\nheader('Location: https://' . $h);",
+    "header('Location: ' . $scheme . '://' . $_GET['h']);",
+    # helpers and frameworks
+    "function go($u) { header('Location: ' . $u); exit; }\ngo($_GET['u']);",
+    "function to($p) { return 'https://' . $p; }\nheader('Location: ' . to($_GET['h']));",
+    "wp_redirect($_GET['u']);",
+    "function a($request) { return redirect($request->input('u')); }",
+    "function a($request) { return redirect()->away($request->input('u'))->with('a', 1); }",
+    "function a($request) { return Redirect::to($request->input('u')); }",
+    "function a($request) { return new RedirectResponse($request->query->get('u')); }",
+    "class C extends B { function a($request) { return $this->redirect($request->query->get('u')); } }",
+    "$response->withHeader('Location', $_GET['u']);",
+])
+def test_open_redirects_are_found(tmp_path, code):
+    assert _classes(_scan(tmp_path, code)) == ["open_redirect"]
+
+
+@pytest.mark.parametrize("code", [
+    "header('Location: /page?id=' . $_GET['id']);",
+    "header(\"Location: index.php?id={$_GET['id']}&n={$_GET['n']}\");",
+    "header(sprintf('Location: /p/%s', $_GET['id']));",
+    "header('Location: https://example.com/' . $_GET['p']);",
+    "header('Location: ' . $base . $_GET['p']);",
+    "$u = 'index.php';\n$u .= '?id=' . $_GET['id'];\n$u .= $_GET['n'];\nheader('Location: ' . $u);",
+    "$p = '/' . $_GET['p'];\nheader('Location: https://example.com' . $p);",
+    "header('Location: ' . urlencode($_GET['p']) . '.php');",
+    "header('Location: /' . ltrim($_GET['p'], '/\\\\'));",
+    "header('Location: /u/' . (int) $_GET['id']);",
+    "header('Location: ?' . http_build_query($_GET));",
+    "header('X-Name: ' . $_GET['n']);",
+    # a link cannot set these in the victim's browser
+    "header('Location: ' . $_SERVER['PHP_SELF']);",
+    "header('Location: https://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI']);",
+    "header('Location: ' . $_SERVER['HTTP_REFERER']);",
+    "header('Location: ' . $_COOKIE['back']);",
+    "function a($request) { return redirect($request->header('referer')); }",
+    "function a($request) { return redirect($request->headers->get('referer')); }",
+    # helpers: the caller decides how the URL starts
+    "function go($u) { header('Location: ' . $u); exit; }\ngo('/page?id=' . $_GET['id']);",
+    "function go($q) { header('Location: /page?q=' . $q); exit; }\ngo($_GET['q']);",
+    "function a($request) { return redirect('/posts/' . $request->input('id')); }",
+    "function a($request) { return redirect()->route('posts', $request->input('id')); }",
+    "wp_safe_redirect($_GET['u']);",
+    "function redirect($page) { return 1; }\nredirect($_GET['p']);",
+    # checks that pin the site
+    "$u = $_GET['u'];\nif (!in_array($u, ['/a', '/b'])) { exit; }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\nif (parse_url($u, PHP_URL_HOST) !== 'example.com') { exit; }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\nif (parse_url($u, PHP_URL_HOST) === $_SERVER['HTTP_HOST']) { header('Location: ' . $u); }",
+    "$u = $_GET['u'];\n$h = parse_url($u, PHP_URL_HOST);\nif (!in_array($h, $hosts, true)) { die('no'); }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\n$p = parse_url($u);\nif ($p['host'] !== 'example.com') { exit; }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\nif (strpos($u, 'https://example.com/') === 0) { header('Location: ' . $u); }",
+    "$u = $_GET['u'];\nif (!str_starts_with($u, $base . '/')) { exit; }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\nif (!preg_match('#^/(?!/|\\\\\\\\)#', $u)) { exit; }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\nif (preg_match('/^\\/[a-z0-9_-]+/i', $u)) { header('Location: ' . $u); }",
+    "$u = $_GET['u'];\nif (preg_match('/^[a-z]+\\.php$/', $u)) { header('Location: ' . $u); }",
+    "$u = $_GET['u'];\nif (!str_starts_with($u, '/')) { exit; }\nif (str_starts_with($u, '//') || str_starts_with($u, '/\\\\')) { exit; }\n"
+    "header('Location: ' . $u);",                                               # monica
+    "$u = $_GET['u'];\nif ($u[0] !== '/' || $u[1] === '/' || $u[1] === '\\\\') { exit; }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\nif (substr($u, 0, 1) === '/' && strpos($u, '//') === false && strpos($u, '\\\\') === false) { header('Location: ' . $u); }",
+    "$b = url('/');\n$u = $_GET['u'] ?? $b;\n$i = parse_url($u);\n$o = parse_url($b);\n"
+    "$same = ($i['host'] ?? '') === ($o['host'] ?? '') && ($i['port'] ?? 0) === ($o['port'] ?? 0);\n"
+    "if (!$same) { exit; }\nheader('Location: ' . $u);",                         # BookStack
+    "$u = $_GET['u'];\nif (!str_starts_with($u, '/')) { exit; }\nheader('Location: https://example.com' . $u);",
+    "$t = '';\nswitch (intval($_GET['r'])) { case 1: $t = 'a.php'; break; case 2: $t = 'https://b.example'; break; }\nheader('Location: ' . $t);",
+])
+def test_redirects_that_stay_on_a_known_site(tmp_path, code):
+    assert _classes(_scan(tmp_path, code)) == []
+
+
+@pytest.mark.parametrize("check", [
+    "if (preg_match('/https?:\\/\\//i', $u)) { exit; }",                         # //evil.com
+    "if (strpos($u, 'info.php') === false) { exit; }",                           # //evil.com/info.php
+    "if (strpos($u, 'https://example.com') !== 0) { exit; }",                    # https://example.com.evil.com
+    "if (!str_starts_with($u, '/')) { exit; }",                                  # //evil.com
+    "if (!str_starts_with($u, $base)) { exit; }",                                # the base may end without a slash
+    "if (strpos($u, 'https://example.com/')) { exit; }",                         # 0 is false: nothing is rejected
+    "if (strpos($u, 'https://example.com/') != 0) { exit; }",                    # not found is false, and false == 0
+    "if (!str_starts_with($u, '/') || str_starts_with($u, '//')) { exit; }",     # /\\evil.com
+    "if (str_starts_with($u, '//') || str_starts_with($u, '/\\\\')) { exit; }",  # https://evil.com
+    "if ($u[0] !== '/' || $u[1] === '/') { exit; }",
+    "if (substr($u, 0, 1) !== '/') { exit; }",
+    "if (substr($u, 0, 5) !== '/app/x') { exit; }",
+    "if (!str_contains($u, 'https://example.com/')) { exit; }",
+    "$ok = str_starts_with($u, '/app/');\n$u = $_GET['w'];\nif (!$ok) { exit; }",
+    "$i = parse_url($u);\n$ok = $i['host'] === 'example.com' || $debug;\nif (!$ok) { exit; }",
+    "if (!preg_match('#^/#', $u)) { exit; }",
+    "if (!preg_match('#^/[^/]#', $u)) { exit; }",                                # /\evil.com
+    "if (!preg_match('#^/\\w*#', $u)) { exit; }",                                # the word may be empty
+    "if (!preg_match('#^/\\w|x#', $u)) { exit; }",                               # the other alternative
+    "if (!preg_match('#^[\\w/]+$#', $u)) { exit; }",                             # //2130706433
+    "if (parse_url($u, PHP_URL_HOST)) { exit; }",                                # ///evil.com does not parse
+    "if (parse_url($u, PHP_URL_HOST) != '') { exit; }",
+    "if (parse_url($u, PHP_URL_HOST) !== parse_url($_GET['v'], PHP_URL_HOST)) { exit; }",
+    "if (parse_url($u, PHP_URL_HOST) === 'evil.com') { exit; }",                 # a block list
+    "if (parse_url($u, PHP_URL_SCHEME) !== 'https') { exit; }",
+    "$h = parse_url($u, PHP_URL_HOST);\n$u = $_GET['w'];\nif ($h !== 'example.com') { exit; }",
+    "if (parse_url($u, PHP_URL_HOST) !== 'example.com') { log_it(); }",
+    "$u = htmlspecialchars($u);",
+    "$u = filter_var($u, FILTER_VALIDATE_URL);",
+    "$u = '/' . ltrim($u, '/');",                                                # /\evil.com
+])
+def test_weak_redirect_checks_are_still_reported(tmp_path, check):
+    assert _classes(_scan(tmp_path, f"$u = $_GET['u'];\n{check}\nheader('Location: ' . $u);")) == ["open_redirect"]
+
+
+def test_a_host_check_does_not_clear_other_weaknesses(tmp_path):
+    code = "$u = $_GET['u'];\nif (parse_url($u, PHP_URL_HOST) !== 'example.com') { exit; }\necho $u;"
+    assert _classes(_scan(tmp_path, code)) == ["xss"]
+
+
+def test_redirect_findings_share_a_category_with_the_rule_for_the_same_line(tmp_path):
+    (tmp_path / "a.php").write_text("<?php\n$u = $_GET['u'];\nheader('Location: ' . $u);\n", encoding="utf-8")
+    found = run_aegis_taint(tmp_path)
+    assert [(f.category, f.issue_type, f.cwe, f.severity.value) for f in found] == [("redirect", "Open redirect", ["CWE-601"], "medium")]
+
+
+@pytest.mark.parametrize("change,found", [("", []), ("$n = $_GET['m'];\n", ["path_traversal"])])
+def test_a_check_kept_in_a_variable_holds_until_the_value_changes(tmp_path, change, found):
+    code = f"$n = $_GET['n'];\n$ok = in_array($n, ['a', 'b']);\n{change}if (!$ok) {{ exit; }}\ninclude $n;"
+    assert _classes(_scan(tmp_path, code)) == found

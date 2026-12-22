@@ -10,13 +10,18 @@ from the scanned repository is executed.
   file paths (``fs.*``, ``res.sendFile``), outgoing requests (``axios``/``fetch``/``got``, only when the value
   controls the start of the URL) and code (``eval``, ``new Function``, ``vm.run*``).
 * Within a file, a call to a function defined in that file applies that function's summary (which parameters
-  reach a sink, which reach the return value), so ``handler -> helper -> exec`` is found. Calls into other
-  files are NOT followed: an unresolved call stops the path (precision over recall).
+  reach a sink, which reach the return value), so ``handler -> helper -> exec`` is found. Relative imports are
+  followed into other files. npm packages are known by name only (``_PACKAGE_PASS``, ``_PACKAGE_SINKS``); any
+  other unresolved call stops the path (precision over recall).
+* XSS means a string sent as an HTML response (``res.send``); browser-side DOM XSS is not covered.
 * Sanitizers are per class: ``parseInt``/``Number`` clear everything, ``path.basename`` clears path
   traversal, ``shell-quote``/``shellescape`` clear commands, ``mysql.escape`` clears SQL.
 * Tagged templates (``prisma.$queryRaw`\\`...${x}\\```) are parameterised by the driver and never a sink.
 
-Custom validation (allow-lists, ``startsWith`` checks) is not recognised; findings say so.
+A guard that rejects and leaves clears the value it checked, from that point on and only for the classes the check
+rules out: an allow-list (``if (!ALLOWED.includes(x)) return``), a strict anchored pattern defined in the same file,
+``!built.startsWith(base)`` on a ``path.join``/``path.resolve`` result, and helpers named like ``isPathInside``.
+Anything weaker (raw ``startsWith``, unanchored or imported patterns, other helpers) does not clear it.
 """
 from __future__ import annotations
 
@@ -38,10 +43,12 @@ log = logging.getLogger(__name__)
 
 CODE = "code_injection"
 CWE.setdefault(CODE, "CWE-94")
+XSS = "xss"
+CWE.setdefault(XSS, "CWE-79")
 _MAX_FILE_BYTES = 1_000_000
 _SKIP_DIRS = frozenset({".git", "node_modules", "vendor", "dist", "build", "coverage", ".next", "out", "bower_components",
                         "third_party", "thirdparty", "public", "static"})
-_ALL = frozenset({SQL, CMD, PATH, SSRF, CODE})
+_ALL = frozenset({SQL, CMD, PATH, SSRF, CODE, XSS})
 
 _FUNCTIONS = {"function_declaration", "function_expression", "function", "arrow_function", "method_definition",
               "generator_function", "generator_function_declaration"}
@@ -54,7 +61,7 @@ _SOURCE_RE = re.compile(
 _SOURCE_CALLS = {"req.get", "req.header", "req.param", "request.get", "request.header", "request.param"}
 _STRING_METHODS = {"trim", "trimStart", "trimEnd", "toLowerCase", "toUpperCase", "replace", "replaceAll", "slice", "substring",
                    "substr", "concat", "split", "join", "padStart", "padEnd", "toString", "normalize", "repeat", "at", "charAt"}
-_PROPAGATING_CALLS = {"String", "decodeURIComponent", "decodeURI", "encodeURIComponent", "encodeURI", "unescape", "JSON.parse",
+_PROPAGATING_CALLS = {"String", "decodeURIComponent", "decodeURI", "encodeURI", "unescape", "JSON.parse",
                       "JSON.stringify", "Buffer.from", "util.format", "path.join", "path.resolve", "path.normalize",
                       "path.relative", "path.posix.join", "path.win32.join", "Object.assign", "Array.from", "url.resolve",
                       "String.raw", "Object.values", "Object.keys", "Object.entries", "structuredClone"}
@@ -70,7 +77,11 @@ _SANITIZERS: dict[str, frozenset[str]] = {
     "shell-quote.quote": frozenset({CMD}),
     "quote": frozenset({CMD}),
     "escapeShell": frozenset({CMD}),
-    "escape": frozenset({SQL}),
+    "escape": frozenset({SQL, XSS}),
+    **{n: frozenset({XSS}) for n in (
+        "encodeURIComponent", "escapeHtml", "escapeHTML", "htmlEscape", "escape-html", "he.escape", "he.encode", "_.escape",
+        "lodash.escape", "validator.escape", "sanitizeHtml", "sanitize-html", "DOMPurify.sanitize", "dompurify.sanitize",
+        "isomorphic-dompurify.sanitize", "xss", "filterXSS", "xss.filterXSS")},
     "escapeId": frozenset({SQL}),
     "mysql.escape": frozenset({SQL}),
     "mysql.escapeId": frozenset({SQL}),
@@ -92,6 +103,22 @@ _FS_TWO = {"rename", "renameSync", "copyFile", "copyFileSync", "cp", "cpSync", "
 _HTTP_OWNERS = {"axios", "got", "request", "needle", "superagent", "http", "https", "ky", "undici", "client", "api", "instance"}
 _HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "request", "stream", "options"}
 _HTTP_BARE = {"fetch", "axios", "got", "needle", "request", "ky", "superagent", "undici"}
+_LODASH = {"get", "trim", "trimStart", "trimEnd", "toString", "toLower", "toUpper", "replace", "pick", "omit", "merge", "assign",
+           "defaults", "cloneDeep", "clone", "join", "concat", "first", "head", "last", "values", "split", "truncate"}
+# What common npm packages do with a value, by package name. Any other package call still stops the path.
+_PACKAGE_PASS = {*(f"lodash.{m}" for m in _LODASH), *(f"_.{m}" for m in _LODASH), "qs.parse", "qs.stringify", "querystring.parse",
+                 "querystring.stringify", "url.parse", "util.format", "path.join", "path.resolve", "path.normalize",
+                 "marked", "marked.parse", "marked.marked"}
+_PACKAGE_SINKS = {"node-serialize.unserialize": CODE, "ejs.render": CODE, "ejs.compile": CODE, "pug.render": CODE, "pug.compile": CODE,
+                  "handlebars.compile": CODE, "nunjucks.renderString": CODE, "lodash.template": CODE, "_.template": CODE,
+                  "child_process.exec": CMD, "child_process.execSync": CMD, "shelljs.exec": CMD, "execa.command": CMD,
+                  "execa.commandSync": CMD, "execa.execaCommand": CMD, "axios": SSRF, "node-fetch": SSRF, "got": SSRF,
+                  "needle": SSRF, "request": SSRF, "superagent": SSRF}
+_SPAWN = {f"child_process.{m}" for m in ("spawn", "spawnSync", "execFile", "execFileSync")} | {"cross-spawn", "execa", "execa.execa"}
+_INLINE_REQUIRE = re.compile(r"""require\(\s*['"](?:node:)?([^'"./][^'"]*)['"]\s*\)""")
+_RESPONSE = re.compile(r"^(?:res|response)(?:\.(?:status|set|header|cookie|type|append)\([^;{}]*\))*$")
+_NOT_HTML = re.compile(r"""(?:setHeader|set|type|header|contentType|writeHead)\([^;]*?(?:json|text/plain|['"](?:txt|text)['"]|javascript"""
+                       r"""|csv|octet-stream|application/|image/)""", re.I)
 _VM_METHODS = {"runInContext", "runInNewContext", "runInThisContext"}
 _LOOP_CALLBACKS = {"forEach", "map", "filter", "some", "every", "find", "findIndex", "flatMap", "reduce"}
 
@@ -129,6 +156,48 @@ def _t(node) -> str:
     return node.text.decode("utf-8", errors="replace") if node is not None else ""
 
 
+_PATH_BUILDERS = frozenset({"path.join", "path.resolve", "path.normalize", "path.posix.join", "path.win32.join"})
+_PATH_VALIDATOR = re.compile(r"^(?:isPathInside|isInside|isWithin\w*|is(?:Safe|Valid|Allowed)\w*(?:Path|File|Dir)\w*)$")
+_URL_VALIDATOR = re.compile(r"^is(?:Safe|Valid|Allowed)\w*(?:Url|URL|Host|Origin)\w*$")
+_NAMES = ("identifier", "member_expression")
+
+
+def _leaves(node) -> bool:
+    """True when the statement always leaves the function: ``throw`` / ``return``, or a block ending in one."""
+    if node is None:
+        return False
+    if node.type == "statement_block":
+        body = [c for c in node.named_children if c.type != "comment"]
+        return bool(body) and _leaves(body[-1])
+    return node.type in ("throw_statement", "return_statement")
+
+
+def _unwrap(node):
+    while node is not None and node.type == "parenthesized_expression" and node.named_children:
+        node = node.named_children[0]
+    return node
+
+
+def _strict_pattern(regex: str) -> bool:
+    """True for a fully anchored pattern that admits no dots in a set, quotes, spaces or shell characters."""
+    m = re.match(r"^/\^(.*)\$/([a-z]*)$", regex, re.S)
+    if m is None or "m" in m.group(2):
+        return False
+    body = m.group(1)
+    sets = re.findall(r"\[(?:\\.|[^\]\\])*\]", body)
+    if any(c.startswith("[^") or re.search(r"[.;&$`'\"<>|%\s]|\\[sSWD]", c) for c in sets):
+        return False
+    rest = re.sub(r"\[(?:\\.|[^\]\\])*\]", "", body).replace("\\.", "")
+    if re.search(r"[.;&$`'\"<>%\s]|\\[sSWD$|]", rest):
+        return False
+    depth = 0
+    for ch in rest:
+        depth += (ch == "(") - (ch == ")")
+        if ch == "|" and depth == 0:            # /^a|b$/ anchors only one end of each alternative
+            return False
+    return True
+
+
 def _clean(taint: frozenset, classes: frozenset[str]) -> frozenset:
     """Taint after a sanitizer for *classes*: labels carry the classes still dangerous."""
     out = set()
@@ -158,14 +227,45 @@ class _FileAnalyser:
         self.exports: dict[str, _Fn] = {}
         self.imports: dict[str, tuple[str, str | None]] = {}   # local name -> (module file, export name; None = whole module)
         self.has_child = "child_process" in self.text or "shelljs" in self.text
+        self.packages: dict[str, str] = {}      # local name -> npm/node package, or "package.member"
         # context while walking one function body
+        self.built: dict[str, list[str]] = {}    # path-builder results -> values they are a plain copy of
         self.env: dict[str, frozenset] = {}
         self.hits: list[_Hit] = []
         self.ret: set = set()
         self.cur_fn: _Fn | None = None
 
+    def _index_packages(self) -> None:
+        """Local names bound to a package: ``const cp = require('child_process')``, ``import { exec as run } from ...``,
+        ``const sh = promisify(run)``."""
+        spec = r"""['"](?:node:)?([^'"./][^'"]*)['"]"""
+        for m in re.finditer(rf"(?:const|let|var)\s+(\w+|\{{[^}}]*\}})\s*=\s*require\(\s*{spec}\s*\)(?:\.(\w+))?", self.text):
+            self._bind_package(m.group(1), m.group(2) + (f".{m.group(3)}" if m.group(3) else ""))
+        for m in re.finditer(rf"import\s+(?:\*\s+as\s+)?(\w+)?\s*,?\s*(\{{[^}}]*\}})?\s*from\s*{spec}", self.text):
+            for names in (m.group(1), m.group(2)):
+                if names:
+                    self._bind_package(names, m.group(3))
+        for m in re.finditer(r"(?:const|let|var)\s+(\w+)\s*=\s*(?:util\.)?promisify\(\s*([\w.]+|require\([^)]*\)\.\w+)\s*\)", self.text):
+            self.packages[m.group(1)] = self.canonical(m.group(2))
+
+    def _bind_package(self, names: str, package: str) -> None:
+        if not names.startswith("{"):
+            self.packages[names] = package
+            return
+        for part in names.strip("{} \n").split(","):
+            m = re.match(r"^\s*(\w+)\s*(?:(?::|\bas\b)\s*(\w+))?\s*$", part)
+            if m:
+                self.packages[m.group(2) or m.group(1)] = f"{package}.{m.group(1)}"
+
+    def canonical(self, callee: str) -> str:
+        """*callee* with its local alias replaced by the package it was imported from."""
+        callee = _INLINE_REQUIRE.sub(r"\1", callee)
+        root, dot, rest = callee.partition(".")
+        return self.packages[root] + dot + rest if root in self.packages else callee
+
     # ----- indexing --------------------------------------------------------------------------
     def index(self) -> None:
+        self._index_packages()
         for node in self.root.children:
             self._index_node(node)
         for node in self.root.children:
@@ -380,6 +480,7 @@ class _FileAnalyser:
         self.lead_env = {}
         self.hits = []
         self.ret = set()
+        self.built = {}
         self.cur_fn = fn
 
     def summary(self, fn: _Fn) -> _Fn:
@@ -388,7 +489,7 @@ class _FileAnalyser:
         if self.deadline is not None and time.monotonic() > self.deadline:
             raise BudgetExceeded("js taint budget")
         fn.state = "running"
-        saved = (self.env, self.hits, self.ret, self.cur_fn, self.lead_env)
+        saved = (self.env, self.hits, self.ret, self.cur_fn, self.lead_env, self.built)
         self._begin(fn)
         for i, p in enumerate(fn.params):
             if p:
@@ -402,7 +503,7 @@ class _FileAnalyser:
         fn.ret = frozenset(self.ret)
         fn.hits = list(self.hits)
         fn.state = "done"
-        self.env, self.hits, self.ret, self.cur_fn, self.lead_env = saved
+        self.env, self.hits, self.ret, self.cur_fn, self.lead_env, self.built = saved
         return fn
 
     def _bind_params(self, fn_node, source_named: bool = False) -> None:
@@ -445,11 +546,20 @@ class _FileAnalyser:
             if alt is not None:
                 self.stmt(alt)
             self.env = self._merge(after_then, self.env)
+            if alt is None and _leaves(node.child_by_field_name("consequence")):
+                for name, classes in self._passed_checks(node.child_by_field_name("condition")):
+                    self._validate(name, classes)
         elif t in ("for_statement", "while_statement", "do_statement", "for_in_statement"):
             self._loop(node)
         elif t == "try_statement":
+            before = dict(self.env)
             for child in node.children:
-                if child.type in ("statement_block", "catch_clause", "finally_clause"):
+                if child.type == "catch_clause":
+                    after_try = self.env
+                    self.env = self._merge(before, after_try)      # the block may have stopped anywhere
+                    self.stmt(child)
+                    self.env = after_try if _leaves(child.child_by_field_name("body")) else self._merge(after_try, self.env)
+                elif child.type in ("statement_block", "finally_clause"):
                     self.stmt(child)
         elif t == "switch_statement":
             self.expr(node.child_by_field_name("value"))
@@ -470,6 +580,7 @@ class _FileAnalyser:
                     taint = self.expr(val)
                     self.assign(d.child_by_field_name("name"), taint)
                     self._set_lead(d.child_by_field_name("name"), val, taint)
+                    self._note_derivation(d.child_by_field_name("name"), val)
         elif t == "return_statement":
             for c in node.children:
                 if c.is_named:
@@ -488,6 +599,97 @@ class _FileAnalyser:
         else:
             self.expr(node)
 
+    def _note_derivation(self, name_node, value) -> None:
+        """``const p = path.join(base, x)``: remember that ``p`` is built from ``x`` (path builders only)."""
+        if name_node is None or name_node.type != "identifier" or value is None:
+            return
+        while value.type in ("await_expression", "parenthesized_expression") and value.named_children:
+            value = value.named_children[0]
+        if value.type != "call_expression" or _t(value.child_by_field_name("function")) not in _PATH_BUILDERS:
+            return
+        args = value.child_by_field_name("arguments")
+        named = [a for a in (args.named_children if args is not None else []) if a.type != "comment"]
+        # Only a one-argument resolve/normalize is the same path as its input; a join says nothing about its parts.
+        same = len(named) == 1 and named[0].type in _NAMES
+        self.built[_t(name_node)] = [_t(named[0])] if same else []
+
+    def _passed_checks(self, cond) -> list[tuple[str, frozenset[str]]]:
+        """(expression, classes ruled out) that must hold once a branch taken on *cond* has left the function."""
+        cond = _unwrap(cond)
+        if cond is None:
+            return []
+        if cond.type == "binary_expression":
+            op = _t(cond.child_by_field_name("operator"))
+            left, right = _unwrap(cond.child_by_field_name("left")), _unwrap(cond.child_by_field_name("right"))
+            lc, rc = self._passed_checks(left), self._passed_checks(right)
+            if op == "||":
+                return lc + rc
+            if op == "&&":      # `x && !ok(x)`, `x !== base && !ok(x)`: the other half must be about x itself
+                return [c for c in lc if self._about(right, c[0])] + [c for c in rc if self._about(left, c[0])]
+            return []
+        if cond.type != "unary_expression" or _t(cond.child_by_field_name("operator")) != "!":
+            return []
+        call = _unwrap(cond.child_by_field_name("argument"))
+        if call is None or call.type != "call_expression":
+            return []
+        fn, args = call.child_by_field_name("function"), call.child_by_field_name("arguments")
+        named = [c for c in args.named_children if c.type != "comment"] if args is not None else []
+        if fn is None or not named:
+            return []
+        recv = fn.child_by_field_name("object") if fn.type == "member_expression" else None
+        method = _t(fn.child_by_field_name("property")) if recv is not None else _t(fn)
+        names = [_t(a) for a in named if a.type in _NAMES]
+        if _PATH_VALIDATOR.match(method):
+            return [(n, frozenset({PATH})) for n in names]
+        if _URL_VALIDATOR.match(method):
+            return [(n, frozenset({SSRF})) for n in names]
+        if recv is None:
+            return []
+        if method in ("includes", "has") and named[0].type in _NAMES:
+            if recv.type in ("identifier", "member_expression", "array") and not self.expr(recv):
+                return [(_t(named[0]), _ALL)]
+        elif method == "test" and named[0].type in _NAMES:
+            if _strict_pattern(_t(recv) if recv.type == "regex" else self._regex_named(_t(recv))):
+                return [(_t(named[0]), _ALL - {SSRF})]
+        elif method == "startsWith" and _t(recv) in self.built and _t(named[0]).strip("'\"`") not in ("", "/", "."):
+            return [(_t(recv), frozenset({PATH}))]
+        return []
+
+    @staticmethod
+    def _about(node, name: str) -> bool:
+        if node is None:
+            return False
+        if node.type == "binary_expression" and _t(node.child_by_field_name("operator")) in ("!==", "!="):
+            return name in (_t(node.child_by_field_name("left")), _t(node.child_by_field_name("right")))
+        return _t(node) == name
+
+    def _regex_named(self, name: str) -> str:
+        """Source of a regex constant defined exactly once in this file, else ''."""
+        found = re.findall(rf"\bconst\s+{re.escape(name)}\s*=\s*(/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n])+/[a-z]*)", self.text)
+        return found[0] if len(found) == 1 else ""
+
+    def _validate(self, name: str, classes: frozenset[str]) -> None:
+        """Clear *classes* from *name* in the current flow state, and from the value it is a resolved copy of."""
+        for n in (name, *self.built.get(name, [])):
+            if "." in n:
+                self.env[n] = _clean(self.env[n] if n in self.env else self._member_taint(n), classes)
+            elif n in self.env:
+                self.env[n] = _clean(self.env[n], classes)
+            if n in self.lead_env:
+                self.lead_env[n] = _clean(self.lead_env[n], classes)
+
+    def _member_taint(self, text: str) -> frozenset:
+        if _SOURCE_RE.match(text):
+            return frozenset({_src(self.rel, 1 + self.text[:max(self.text.find(text), 0)].count("\n"))})
+        return self.env.get(text.split(".")[0], frozenset())
+
+    def _forget(self, name: str) -> None:
+        """*name* gets a new value: what was known about it, its members and copies of it no longer holds."""
+        for k in [k for k in self.env if k.startswith(name + ".")]:
+            del self.env[k]
+        for k in [k for k, v in self.built.items() if k == name or any(x == name or x.startswith(name + ".") for x in v)]:
+            del self.built[k]
+
     def _loop(self, node) -> None:
         if node.type == "for_in_statement":
             right = self.expr(node.child_by_field_name("right"))
@@ -501,9 +703,10 @@ class _FileAnalyser:
 
     @staticmethod
     def _merge(a: dict[str, frozenset], b: dict[str, frozenset]) -> dict[str, frozenset]:
-        out = dict(a)
+        out = {k: v for k, v in a.items() if "." not in k or k in b}     # "req.query.x": checked on both paths
         for k, v in b.items():
-            out[k] = out.get(k, frozenset()) | v
+            if "." not in k or k in a:
+                out[k] = out.get(k, frozenset()) | v
         return out
 
     def _set_lead(self, target, value, taint: frozenset) -> None:
@@ -520,6 +723,7 @@ class _FileAnalyser:
             return
         t = target.type
         if t == "identifier":
+            self._forget(_t(target))
             self.env[_t(target)] = taint
             self.lead_env.pop(_t(target), None)
         elif t in ("object_pattern", "array_pattern"):
@@ -540,6 +744,7 @@ class _FileAnalyser:
                     self.env[_t(c)] = taint
         elif t in ("member_expression", "subscript_expression"):
             obj = target.child_by_field_name("object")
+            self._forget(_t(target).split(".")[0].split("[")[0])
             if obj is not None and obj.type == "identifier" and taint:
                 self.env[_t(obj)] = self.env.get(_t(obj), frozenset()) | taint
 
@@ -551,6 +756,8 @@ class _FileAnalyser:
         if t == "identifier":
             return self.env.get(_t(node), frozenset())
         if t in ("member_expression", "subscript_expression"):
+            if t == "member_expression" and _t(node) in self.env:       # a member that passed a check
+                return self.env[_t(node)]
             prop = node.child_by_field_name("property")
             if t == "member_expression" and _t(prop) == "length":
                 return frozenset()
@@ -611,9 +818,10 @@ class _FileAnalyser:
 
     def inline(self, fn_node, param_taint: frozenset) -> None:
         """Walk a callback body in place (outer variables stay visible); its parameters start with *param_taint*."""
-        saved_env, saved_ret = dict(self.env), set(self.ret)
+        saved_env, saved_ret, saved_built = dict(self.env), set(self.ret), dict(self.built)
         for p in self._params(fn_node):
             if p:
+                self._forget(p)
                 self.env[p] = param_taint
         body = fn_node.child_by_field_name("body")
         if body is not None:
@@ -623,6 +831,7 @@ class _FileAnalyser:
                 self.expr(body)
         self.env = saved_env
         self.ret = saved_ret
+        self.built = saved_built
 
     # ----- calls -----------------------------------------------------------------------------
     def args_of(self, node) -> list:
@@ -655,10 +864,11 @@ class _FileAnalyser:
                 arg_taint.append(self.expr(a))
         if callee in _SOURCE_CALLS:
             return frozenset({_src(self.rel, line)})
-        san = _SANITIZERS.get(callee) or _SANITIZERS.get(name)
+        package_call = self.canonical(callee)
+        san = _SANITIZERS.get(callee) or _SANITIZERS.get(package_call) or _SANITIZERS.get(name)
         if san is not None:
             return _clean(self._union_t(recv_taint, arg_taint), san)
-        sink = self.sink(callee, name, owner, args, arg_taint, node)
+        sink = self.sink(callee, name, owner, args, arg_taint, node) or self.package_sink(package_call, args, arg_taint)
         if sink:
             for cls, taint in sink:
                 self.record(cls, line, taint)
@@ -666,7 +876,7 @@ class _FileAnalyser:
         target = self.resolve(owner, name)
         if target is not None:
             return self.apply(target, arg_taint, line)
-        if callee in _PROPAGATING_CALLS:
+        if callee in _PROPAGATING_CALLS or package_call in _PACKAGE_PASS:
             return self._union_t(frozenset(), arg_taint)
         if receiver is not None and name in _STRING_METHODS:
             return recv_taint | self._union_t(frozenset(), arg_taint)
@@ -726,8 +936,38 @@ class _FileAnalyser:
         return frozenset()
 
     # ----- sinks -----------------------------------------------------------------------------
+    def package_sink(self, callee: str, args: list, taints: list[frozenset]) -> list[tuple[str, frozenset]] | None:
+        if not args:
+            return None
+        if callee in _SPAWN:        # no shell: only the program name matters, unless a shell is asked for or started
+            shell = any(re.search(r"\bshell\s*:\s*(?!false)", _t(a)) for a in args[1:]) \
+                or re.fullmatch(r"""['"`](?:/bin/)?(?:sh|bash|zsh|cmd(?:\.exe)?|powershell(?:\.exe)?)['"`]""", _t(args[0])) is not None
+            return [(CMD, t) for t in (taints[:2] if shell else taints[:1])]
+        cls = _PACKAGE_SINKS.get(callee)
+        if cls is None:
+            return None
+        return [(cls, self.lead(args[0]) if cls == SSRF else taints[0])]
+
+    def _html_response(self, name: str, owner: str, args: list, node) -> bool:
+        """``res.send(x)`` with a string is served as HTML by Express; an object is sent as JSON."""
+        if name not in ("send", "write", "end") or not args or not _RESPONSE.match(owner):
+            return False
+        if args[0].type in ("object", "array") or re.fullmatch(r"(?:req|request)\.(?:body|query|params|headers|cookies)", _t(args[0])):
+            return False
+        func = node.parent
+        while func is not None and func.type not in _FUNCTIONS:
+            func = func.parent
+        body = _t(func) if func is not None else ""
+        if _NOT_HTML.search(body):
+            return False
+        if args[0].type == "identifier" and re.search(rf"\b{re.escape(_t(args[0]))}\s*(?::[^=;]*)?=\s*[{{\[]", body):
+            return False                    # `const result = {}; ... res.send(result)` is JSON
+        return name == "send" or "text/html" in body or "<" in _t(args[0])      # write/end set no type of their own
+
     def sink(self, callee: str, name: str, owner: str, args: list, taints: list[frozenset], node) -> list[tuple[str, frozenset]] | None:
         first = taints[0] if taints else frozenset()
+        if self._html_response(name, owner, args, node):
+            return [(XSS, first)]
         owner_last = owner.rsplit(".", 1)[-1]
         if name == "eval" and not owner:
             return [(CODE, first)]

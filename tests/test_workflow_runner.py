@@ -97,7 +97,7 @@ jobs:
     assert found == []
 
 
-def test_unpinned_actions_third_party_is_medium_first_party_low(tmp_path):
+def test_unpinned_actions_make_one_finding_per_file(tmp_path):
     found = _scan(tmp_path, f"""on: push
 permissions: {{}}
 jobs:
@@ -106,13 +106,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: some-org/tool@main
+      - uses: other-org/tool@v2
       - uses: ./local-action
       - uses: docker://alpine:3
       - uses: some-org/pinned@{SHA}
 """)
-    assert _rules(found) == ["WF003", "WF003"]
-    sev = {f.line_start: f.severity.value for f in found}
-    assert sev == {7: "low", 8: "medium"}
+    assert _rules(found) == ["WF003"]
+    f = found[0]
+    assert f.severity.value == "medium" and f.line_start == 8
+    assert "some-org/tool@main" in f.explanation and "other-org/tool@v2" in f.explanation
+    assert "actions/checkout" not in f.explanation          # GitHub's own action on a release tag
+
+
+def test_github_actions_on_a_branch_are_low_and_on_a_tag_are_silent(tmp_path):
+    tag = _scan(tmp_path, "on: push\npermissions: {}\njobs:\n  a:\n    runs-on: x\n    steps:\n      - uses: actions/checkout@v4.2.1\n")
+    assert tag == []
+    branch = _scan(tmp_path, "on: push\npermissions: {}\njobs:\n  a:\n    runs-on: x\n    steps:\n      - uses: actions/checkout@main\n",
+                   name="b.yml")
+    assert _rules(branch) == ["WF003"] and branch[0].severity.value == "low"
+
+
+def test_missing_permissions_is_one_finding_for_many_jobs(tmp_path):
+    found = _scan(tmp_path, f"""on: push
+jobs:
+  a:
+    runs-on: x
+    steps:
+      - uses: actions/checkout@{SHA}
+  b:
+    runs-on: x
+    steps:
+      - uses: actions/checkout@{SHA}
+""")
+    assert _rules(found) == ["WF004"] and found[0].line_start == 3 and "2 jobs" in found[0].explanation
 
 
 def test_permissions_missing_and_write_all(tmp_path):

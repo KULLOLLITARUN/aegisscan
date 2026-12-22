@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import ast
 import posixpath
+import re
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -115,6 +116,32 @@ class BudgetExceeded(RuntimeError):
 
 Taint = dict  # origin -> frozenset of classes the value is already sanitized for
 # origins: ("P", parameter index) inside a summary, ("SRC", file, line) for a request value
+
+
+_FIXED_HOST = re.compile(r"""^[rbfuRBFU]{0,2}(?:\'\'\'|\"\"\"|'|")https?://[A-Za-z0-9][A-Za-z0-9.\-]*(?::\d+)?[/?#]""")
+
+
+def _fixed_host(node, src: bytes) -> bool:
+    """True when a URL is built from a literal that already ends the host (``"https://api.x.com/" + path``).
+
+    ``"https://api.x.com" + value`` does not count: ``.evil.com`` or ``@evil.com`` would change the host."""
+    while node is not None:
+        if node.type == "concatenated_string":          # "https://api.x.com" "/path": read as one literal
+            return bool(_FIXED_HOST.match(re.sub(r"""(['"])\s*[rbfuRBFU]{0,2}\1""", "", _text(node, src))))
+        if node.type == "string":
+            return bool(_FIXED_HOST.match(_text(node, src)))
+        if node.type == "parenthesized_expression" and node.named_children:
+            node = node.named_children[0]
+        elif node.type == "binary_operator":
+            node = node.child_by_field_name("left")
+        elif node.type == "call":                       # "...".format(...)
+            fn = node.child_by_field_name("function")
+            if fn is None or fn.type != "attribute" or _text(fn.child_by_field_name("attribute"), src) != "format":
+                return False
+            node = fn.child_by_field_name("object")
+        else:
+            return False
+    return False
 
 
 def _union(*taints: Taint) -> Taint:
@@ -598,6 +625,11 @@ class _Analyser:
         sink = self.sink_args(qual, segs, receiver, pos, kw)
         if sink is not None:
             cls, tainted = sink
+            if cls == SSRF:
+                first = args.named_children[0] if args is not None and args.named_children else None
+                url = kw["url"][0] if "url" in kw else first
+                if _fixed_host(url, self.mod.src):
+                    return {}                          # input only reaches the path or query
             for taint in tainted:
                 self.record(cls, self.line(n), taint)
             return {}

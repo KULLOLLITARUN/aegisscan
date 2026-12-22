@@ -19,7 +19,8 @@ from pathlib import Path
 
 from scanner.models.finding import Finding, FlowStep, Severity
 from scanner.static_analysis import status
-from scanner.taint.js_tracker import CODE, analyse_js_repo
+from scanner.taint.js_tracker import CODE, XSS, analyse_js_repo
+from scanner.taint.php_tracker import PHP_SUFFIXES, analyse_php_repo
 from scanner.taint.python_tracker import CMD, PATH, REDOS, SQL, SSRF, BudgetExceeded, TaintFinding, analyse_repo
 
 log = logging.getLogger(__name__)
@@ -28,12 +29,14 @@ TOOL = "aegis-taint"
 ENV_SWITCH = "AEGISSCAN_CROSS_FILE_TAINT"
 ENV_BUDGET = "AEGISSCAN_TAINT_TIMEOUT_S"
 DEFAULT_BUDGET_S = 300
-# Not calibrated: one level below the single-file Semgrep taint rules, because the tracker cannot see
-# custom validation (allow-lists, prefix checks) on the way.
-CONFIDENCE = 0.70
+# The value Semgrep's WARNING findings get. It was 0.70 until 2026-12-22, when all 23 findings on the example benchmark
+# were correct. Not higher: that benchmark is small, and custom validation the tracker cannot see still causes false
+# positives on real projects.
+CONFIDENCE = 0.75
 _LABEL = {SQL: "SQL injection", CMD: "OS command injection", PATH: "Path traversal", SSRF: "Server-side request forgery",
-          REDOS: "Regular expression denial of service (ReDoS)", CODE: "Code injection"}
-_SEVERITY = {SQL: Severity.HIGH, CMD: Severity.HIGH, PATH: Severity.MEDIUM, SSRF: Severity.MEDIUM, REDOS: Severity.HIGH, CODE: Severity.HIGH}
+          REDOS: "Regular expression denial of service (ReDoS)", CODE: "Code injection", XSS: "Cross-site scripting (XSS)"}
+_SEVERITY = {SQL: Severity.HIGH, CMD: Severity.HIGH, PATH: Severity.MEDIUM, SSRF: Severity.MEDIUM, REDOS: Severity.HIGH, CODE: Severity.HIGH,
+             XSS: Severity.MEDIUM}
 
 
 def enabled() -> bool:
@@ -63,6 +66,12 @@ def _has_js(target: Path, files: list[Path] | None) -> bool:
     return any(next(target.rglob(f"*{s}"), None) is not None for s in _JS_SUFFIXES)
 
 
+def _has_php(target: Path, files: list[Path] | None) -> bool:
+    if files is not None:
+        return any(f.suffix.lower() in PHP_SUFFIXES for f in files)
+    return any(next(target.rglob(f"*{s}"), None) is not None for s in PHP_SUFFIXES)
+
+
 def _line(path: Path, line: int) -> str:
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -78,8 +87,8 @@ def _to_finding(target: Path, f: TaintFinding) -> Finding:
                    f"{where} with no sanitizer for this weakness on the way. Path: {f.source_file}:{f.source_line}"
                    f"{hops} -> sink at {f.sink_file}:{f.sink_line}. " + (f"{f.detail} A crafted value of a few dozen "
                    f"characters can freeze the process. A length limit checked before matching is not recognised."
-                   if f.cls == REDOS else "Custom checks (allow-lists, prefix or host checks) are not recognised; "
-                   "check whether one stands on this path."))
+                   if f.cls == REDOS else "Only simple checks are recognised, so look for a custom "
+                   "allow-list, prefix or host check on this path."))
     sink = target / f.sink_file
     return Finding(file_path=sink, issue_type=_LABEL[f.cls], category="other" if f.cls == REDOS else "injection", severity=_SEVERITY[f.cls],
                    confidence=CONFIDENCE, line_start=f.sink_line, line_end=f.sink_line,
@@ -90,11 +99,11 @@ def _to_finding(target: Path, f: TaintFinding) -> Finding:
 
 
 def run_aegis_taint(target: Path, files: list[Path] | None = None, exclude_dirs: Iterable[str] = ()) -> list[Finding]:
-    """Run the Python cross-file tracker and the JS/TS tracker on *target*. With *files*, keep findings whose
+    """Run the Python, JS/TS and PHP trackers on *target*. With *files*, keep findings whose
     sink is one of them (the analysis itself always reads the whole repository: a flow can start anywhere)."""
     target = target.resolve()
-    use_py, use_js = _has_python(target, files), _has_js(target, files)
-    if not (use_py or use_js):
+    use_py, use_js, use_php = _has_python(target, files), _has_js(target, files), _has_php(target, files)
+    if not (use_py or use_js or use_php):
         return []
     found: list[TaintFinding] = []
     try:
@@ -102,6 +111,8 @@ def run_aegis_taint(target: Path, files: list[Path] | None = None, exclude_dirs:
             found.extend(analyse_repo(target, exclude_dirs=exclude_dirs, budget_s=budget_s()))
         if use_js:
             found.extend(analyse_js_repo(target, exclude_dirs=exclude_dirs, budget_s=budget_s()))
+        if use_php:
+            found.extend(analyse_php_repo(target, exclude_dirs=exclude_dirs, budget_s=budget_s()))
     except BudgetExceeded:
         log.warning("aegis-taint stopped after %.0f s", budget_s())
         status.problem(TOOL, f"ran out of time after {budget_s():.0f} s")

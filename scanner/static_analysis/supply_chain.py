@@ -237,7 +237,7 @@ _POPULAR = {
         protobuf grpcio awscli werkzeug psycopg2 lxml beautifulsoup4 selenium openpyxl scikit-learn tensorflow torch
         fastapi uvicorn aiohttp httpx redis celery gunicorn paramiko pymysql pycryptodome simplejson docutils
         pygments setuptools-scm tomli virtualenv filelock platformdirs zipp importlib-metadata decorator pytz
-        googleapis-common-protos google-api-core cachetools oauthlib requests-oauthlib pyparsing regex scrapy
+        psycopg googleapis-common-protos google-api-core cachetools oauthlib requests-oauthlib pyparsing regex scrapy
         keras h5py sympy networkx joblib transformers openai anthropic langchain pyjwt bcrypt passlib""".split()),
     "npm": set("""lodash react react-dom express axios chalk commander debug moment request async underscore uuid
         typescript webpack babel-core eslint jquery vue angular next tslib glob rimraf mkdirp minimist yargs

@@ -9,8 +9,10 @@ documented attack path, not a style preference.
          commit message ...) expanded straight into a ``run:`` or github-script ``script:`` body
   WF002  Privileged trigger (pull_request_target / workflow_run) that checks out the pull request's
          own code, which then runs with the base repository's secrets and write token
-  WF003  Action referenced by a mutable tag or branch instead of a full commit SHA
-  WF004  GITHUB_TOKEN permissions: ``write-all``, or no ``permissions:`` block at all
+  WF003  Action referenced by a mutable tag or branch instead of a full commit SHA. One finding per workflow
+         file, listing every such action. GitHub's own ``actions/*`` and ``github/*`` on a version tag are not
+         reported (the owner is GitHub itself); on a branch they are.
+  WF004  GITHUB_TOKEN permissions: ``write-all``, or no ``permissions:`` block at all (one finding per file)
   WF005  ACTIONS_ALLOW_UNSECURE_COMMANDS enabled (re-enables the deprecated set-env / add-path commands)
 
 Only the repository root's .github/workflows is read, which is the only place GitHub looks.
@@ -32,6 +34,7 @@ _PRIVILEGED_TRIGGERS = {"pull_request_target", "workflow_run"}
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _EXPR = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
 _FIRST_PARTY = ("actions/", "github/")
+_VERSION_TAG = re.compile(r"^v?\d+(?:\.\d+){0,2}$")
 
 # Contexts whose value an outside user controls. Matched against the text inside ${{ ... }}.
 _UNTRUSTED = re.compile(
@@ -118,6 +121,8 @@ class _Checker:
         self.path = path
         self.lines = text.splitlines()
         self.findings: list[Finding] = []
+        self.unpinned: list[tuple[int, str, str]] = []     # (line, action ref, name) for the one WF003 finding
+        self.unrestricted: list[tuple[int, str]] = []      # (line, job id) for the one WF004 finding
 
     def _snippet(self, start: int, end: int | None = None) -> str:
         end = end or start
@@ -156,19 +161,42 @@ class _Checker:
             job_perms = _get(job, "permissions")
             self._permissions(job_perms, scope="job")
             if top_perms is None and job_perms is None and _get(job, "uses") is None:
-                self._add(
-                    rule="WF004", issue="Workflow token permissions not restricted", category="access_control",
-                    severity=Severity.LOW, confidence=0.6, line=_line(jkey), end=None,
-                    explanation="Neither the workflow nor this job sets `permissions:`, so GITHUB_TOKEN gets the repository's "
-                                "default scope, which is read-write on repositories created before 2023 or if changed in settings.",
-                    fix="Add `permissions: contents: read` at the top of the workflow and grant extra scopes per job only where needed.",
-                    cwe="CWE-250", ref=_REF_PERMS,
-                )
+                self.unrestricted.append((_line(jkey), _name))
             self._uses(job, "uses")  # reusable workflow call
             self._env_unsecure(_get(job, "env"))
             steps = _get(job, "steps")
             for step in (steps.value if _is(steps, "SequenceNode") else []):
                 self._step(step, privileged)
+        self._flush()
+
+    def _flush(self) -> None:
+        if self.unrestricted:
+            line, _job = self.unrestricted[0]
+            more = len(self.unrestricted) - 1
+            self._add(
+                rule="WF004", issue="Workflow token permissions not restricted", category="access_control",
+                severity=Severity.LOW, confidence=0.6, line=line, end=None,
+                explanation="Neither the workflow nor its jobs set `permissions:`, so GITHUB_TOKEN gets the repository's "
+                            "default scope, which is read-write on repositories created before 2023 or if changed in settings."
+                            + (f" This applies to {more + 1} jobs; the first is shown." if more else ""),
+                fix="Add `permissions: contents: read` at the top of the workflow and grant extra scopes per job only where needed.",
+                cwe="CWE-250", ref=_REF_PERMS,
+            )
+        if self.unpinned:
+            first_line = self.unpinned[0][0]
+            third_party = [u for u in self.unpinned if not u[2].lower().startswith(_FIRST_PARTY)]
+            shown = ", ".join(f"`{ref}`" for _l, ref, _n in self.unpinned[:6])
+            extra = f" and {len(self.unpinned) - 6} more" if len(self.unpinned) > 6 else ""
+            self._add(
+                rule="WF003", issue="Actions not pinned to a commit SHA", category="best_practices",
+                severity=Severity.MEDIUM if third_party else Severity.LOW, confidence=0.8 if third_party else 0.7,
+                line=first_line, end=None,
+                explanation=f"{len(self.unpinned)} action(s) point at a tag or branch the owner can move: {shown}{extra}. "
+                            "If that account or repository is compromised, the new code runs in your pipeline with your secrets.",
+                fix="Pin each to the full 40-character commit SHA of the release you reviewed and keep the tag as a comment: "
+                    "`owner/action@<sha> # v1.2.3`. Dependabot can keep SHA pins current.",
+                cwe="CWE-829", ref=_REF_PIN,
+            )
 
     def _step(self, step, privileged: bool) -> None:
         if not _is(step, "MappingNode"):
@@ -230,17 +258,9 @@ class _Checker:
         name, _, version = ref.rpartition("@")
         if _SHA.match(version) or "${{" in ref:
             return
-        first_party = name.lower().startswith(_FIRST_PARTY)
-        self._add(
-            rule="WF003", issue="Action not pinned to a commit SHA", category="best_practices",
-            severity=Severity.LOW if first_party else Severity.MEDIUM, confidence=0.7 if first_party else 0.8,
-            line=_line(val), end=None,
-            explanation=f"`{ref}` points at a tag or branch the action's owner can move. If that account or repository is "
-                        "compromised, the new code runs in your pipeline with your secrets.",
-            fix=f"Pin to the full 40-character commit SHA of the release you reviewed and keep the tag as a comment: "
-                f"`{name}@<sha> # {version}`. Dependabot can keep SHA pins current.",
-            cwe="CWE-829", ref=_REF_PIN,
-        )
+        if name.lower().startswith(_FIRST_PARTY) and _VERSION_TAG.match(version):
+            return                          # GitHub's own actions on a release tag: not worth a finding
+        self.unpinned.append((_line(val), ref, name))
 
     def _permissions(self, node, scope: str) -> None:
         if _scalar(node) == "write-all":

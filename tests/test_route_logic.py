@@ -118,3 +118,33 @@ def test_inline_handler_behind_role_middleware_is_quiet(tmp_path):
     code = ("router.delete('/:id', protect, requireRole('admin'), async (req, res) => {\n  await Post.findByIdAndDelete(req.params.id);\n});\n"
             "router.delete('/p/:id', protect, async (req, res) => {\n  await Post.findByIdAndDelete(req.params.id);\n});\n")
     assert [f.line_start for f in _scan(tmp_path, code, "r.js")] == [5]
+
+
+@pytest.mark.parametrize("code", [
+    # a pagination helper and service calls are not ORM writes (found on NodeBB)
+    "app.get('/p', async (req, res) => {\n  const pg = pagination.create(page, pageCount, req.query);\n  res.json(pg);\n});\n",
+    "app.post('/t', async (req, res) => {\n  const t = await api.topics.create(req, req.body);\n  res.json(t);\n});\n",
+])
+def test_js_service_calls_are_not_mass_assignment(tmp_path, code):
+    assert "MA001" not in _rules(_scan(tmp_path, code, "r.js"))
+
+
+def test_python_class_scoped_queryset_and_staff_areas_are_not_flagged(tmp_path):
+    scoped = ("from django.shortcuts import get_object_or_404\n\n\nclass V(ObjectEditView):\n    queryset = Thing.objects.all()\n\n"
+              "    def post(self, request, pk):\n        t = get_object_or_404(self.queryset, pk=pk)\n        t.delete()\n")
+    assert _scan(tmp_path, scoped, "v.py") == []
+    plain = ("from django.shortcuts import get_object_or_404\n\n\ndef drop(request, pk):\n"
+             "    t = get_object_or_404(Order, pk=pk)\n    t.delete()\n")
+    assert _rules(_scan(tmp_path, plain, "w.py")) == ["IDOR001"]
+    # an admin folder inside the project is staff-only; a user dashboard, or a project stored under "admin", is not
+    for rel, flagged in (("p1/admin/w.py", False), ("p2/dashboard/w.py", True)):
+        f = tmp_path / rel
+        f.parent.mkdir(parents=True)
+        f.write_text(plain, encoding="utf-8")
+        assert bool(run_route_logic(tmp_path / rel.split("/")[0])) is flagged, rel
+    assert _rules(run_route_logic(tmp_path / "p1" / "admin")) == ["IDOR001"]
+
+
+@pytest.mark.parametrize("call", ["userModel.create(req.body)", "user.create(req.body)", "collection.insertOne(req.body)"])
+def test_js_lower_case_models_are_still_flagged(tmp_path, call):
+    assert _rules(_scan(tmp_path, f"app.post('/u', async (req, res) => {{\n  await {call};\n}});\n", "r.js")) == ["MA001"]

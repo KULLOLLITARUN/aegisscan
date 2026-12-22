@@ -238,3 +238,46 @@ def test_strict_pattern_and_allow_list_clear_a_command(tmp_path):
     for check in ("/^[a-z0-9-]+$/.test(f)", "OK.has(f)"):
         code = f"const cp = require('child_process');\napp.get('/t', (req, res) => {{\n  const f = req.query.a;\n  if (!{check}) return;\n  cp.exec('ls ' + f);\n}});\n"
         assert _scan(tmp_path, code) == [], check
+
+
+def _handler(body, head=""):
+    return f"{head}\napp.get('/t', async (req, res) => {{\n  {body}\n}});\n"
+
+
+@pytest.mark.parametrize("head,body,cls", [
+    ("", "res.send('<h1>Hi ' + req.query.name + '</h1>');", "xss"),
+    ("", "res.status(404).send(`No page ${req.params.id}`);", "xss"),
+    ("", "res.write('<p>' + req.query.q + '</p>');", "xss"),
+    ("const _ = require('lodash');", "res.send(_.trim(req.query.q));", "xss"),
+    # an escape for another weakness does not make HTML safe
+    ("const mysql = require('mysql');", "res.send('<b>' + mysql.escape(req.query.q) + '</b>');", "xss"),
+    # packages: inline require, renamed import, promisified, pass-through, template engine
+    ("", "require('child_process').exec('ls ' + req.query.a);", "command_injection"),
+    ("const { exec: run } = require('child_process');", "run('ls ' + req.query.a);", "command_injection"),
+    ("import { exec } from 'node:child_process';\nconst sh = promisify(exec);", "await sh('ls ' + req.query.a);", "command_injection"),
+    ("const proc = require('child_process');", "proc.spawn('sh', ['-c', req.query.a]);", "command_injection"),
+    ("const proc = require('child_process');", "proc.spawn('ls', [req.query.a], { shell: true });", "command_injection"),
+    ("const qs = require('qs');\nconst cp = require('child_process');", "cp.exec('ls ' + qs.parse(req.url).a);", "command_injection"),
+    ("const tpl = require('ejs');", "res.end(tpl.render(req.body.t));", "code_injection"),
+    ("const web = require('axios');", "await web(req.query.u);", "ssrf"),
+])
+def test_xss_and_package_calls(tmp_path, head, body, cls):
+    assert _classes(_scan(tmp_path, _handler(body, head))) == [cls]
+
+
+@pytest.mark.parametrize("head,body", [
+    ("", "res.send({ name: req.query.name });"),
+    ("", "res.json(req.query.name);"),
+    ("", "const out = {};\\n  out.name = req.query.name;\\n  res.send(out);"),
+    ("", "res.send(req.body);"),
+    ("", "res.type('text/plain');\n  res.send(req.query.name);"),
+    ("", "res.setHeader('Content-Type', 'application/json');\n  res.end('<' + req.query.name);"),
+    ("const esc = require('escape-html');", "res.send('<b>' + esc(req.query.q) + '</b>');"),
+    ("", "res.send('<a href=\"/s?q=' + encodeURIComponent(req.query.q) + '\">x</a>');"),
+    ("", "res.send('<b>' + parseInt(req.query.n, 10) + '</b>');"),
+    ("const proc = require('child_process');", "proc.spawn('ls', ['-l', req.query.a]);"),
+    ("const lib = require('some-package');", "res.send(lib.lookup(req.query.q));"),
+    ("const ejs = require('ejs');", "ejs.render(TEMPLATE, { name: req.query.name });"),
+])
+def test_safe_responses_and_package_calls(tmp_path, head, body):
+    assert _scan(tmp_path, _handler(body, head)) == []

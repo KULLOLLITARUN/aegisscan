@@ -10,8 +10,10 @@ from the scanned repository is executed.
   file paths (``fs.*``, ``res.sendFile``), outgoing requests (``axios``/``fetch``/``got``, only when the value
   controls the start of the URL) and code (``eval``, ``new Function``, ``vm.run*``).
 * Within a file, a call to a function defined in that file applies that function's summary (which parameters
-  reach a sink, which reach the return value), so ``handler -> helper -> exec`` is found. Calls into other
-  files are NOT followed: an unresolved call stops the path (precision over recall).
+  reach a sink, which reach the return value), so ``handler -> helper -> exec`` is found. Relative imports are
+  followed into other files. npm packages are known by name only (``_PACKAGE_PASS``, ``_PACKAGE_SINKS``); any
+  other unresolved call stops the path (precision over recall).
+* XSS means a string sent as an HTML response (``res.send``); browser-side DOM XSS is not covered.
 * Sanitizers are per class: ``parseInt``/``Number`` clear everything, ``path.basename`` clears path
   traversal, ``shell-quote``/``shellescape`` clear commands, ``mysql.escape`` clears SQL.
 * Tagged templates (``prisma.$queryRaw`\\`...${x}\\```) are parameterised by the driver and never a sink.
@@ -41,10 +43,12 @@ log = logging.getLogger(__name__)
 
 CODE = "code_injection"
 CWE.setdefault(CODE, "CWE-94")
+XSS = "xss"
+CWE.setdefault(XSS, "CWE-79")
 _MAX_FILE_BYTES = 1_000_000
 _SKIP_DIRS = frozenset({".git", "node_modules", "vendor", "dist", "build", "coverage", ".next", "out", "bower_components",
                         "third_party", "thirdparty", "public", "static"})
-_ALL = frozenset({SQL, CMD, PATH, SSRF, CODE})
+_ALL = frozenset({SQL, CMD, PATH, SSRF, CODE, XSS})
 
 _FUNCTIONS = {"function_declaration", "function_expression", "function", "arrow_function", "method_definition",
               "generator_function", "generator_function_declaration"}
@@ -57,7 +61,7 @@ _SOURCE_RE = re.compile(
 _SOURCE_CALLS = {"req.get", "req.header", "req.param", "request.get", "request.header", "request.param"}
 _STRING_METHODS = {"trim", "trimStart", "trimEnd", "toLowerCase", "toUpperCase", "replace", "replaceAll", "slice", "substring",
                    "substr", "concat", "split", "join", "padStart", "padEnd", "toString", "normalize", "repeat", "at", "charAt"}
-_PROPAGATING_CALLS = {"String", "decodeURIComponent", "decodeURI", "encodeURIComponent", "encodeURI", "unescape", "JSON.parse",
+_PROPAGATING_CALLS = {"String", "decodeURIComponent", "decodeURI", "encodeURI", "unescape", "JSON.parse",
                       "JSON.stringify", "Buffer.from", "util.format", "path.join", "path.resolve", "path.normalize",
                       "path.relative", "path.posix.join", "path.win32.join", "Object.assign", "Array.from", "url.resolve",
                       "String.raw", "Object.values", "Object.keys", "Object.entries", "structuredClone"}
@@ -73,7 +77,11 @@ _SANITIZERS: dict[str, frozenset[str]] = {
     "shell-quote.quote": frozenset({CMD}),
     "quote": frozenset({CMD}),
     "escapeShell": frozenset({CMD}),
-    "escape": frozenset({SQL}),
+    "escape": frozenset({SQL, XSS}),
+    **{n: frozenset({XSS}) for n in (
+        "encodeURIComponent", "escapeHtml", "escapeHTML", "htmlEscape", "escape-html", "he.escape", "he.encode", "_.escape",
+        "lodash.escape", "validator.escape", "sanitizeHtml", "sanitize-html", "DOMPurify.sanitize", "dompurify.sanitize",
+        "isomorphic-dompurify.sanitize", "xss", "filterXSS", "xss.filterXSS")},
     "escapeId": frozenset({SQL}),
     "mysql.escape": frozenset({SQL}),
     "mysql.escapeId": frozenset({SQL}),
@@ -95,6 +103,22 @@ _FS_TWO = {"rename", "renameSync", "copyFile", "copyFileSync", "cp", "cpSync", "
 _HTTP_OWNERS = {"axios", "got", "request", "needle", "superagent", "http", "https", "ky", "undici", "client", "api", "instance"}
 _HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "request", "stream", "options"}
 _HTTP_BARE = {"fetch", "axios", "got", "needle", "request", "ky", "superagent", "undici"}
+_LODASH = {"get", "trim", "trimStart", "trimEnd", "toString", "toLower", "toUpper", "replace", "pick", "omit", "merge", "assign",
+           "defaults", "cloneDeep", "clone", "join", "concat", "first", "head", "last", "values", "split", "truncate"}
+# What common npm packages do with a value, by package name. Any other package call still stops the path.
+_PACKAGE_PASS = {*(f"lodash.{m}" for m in _LODASH), *(f"_.{m}" for m in _LODASH), "qs.parse", "qs.stringify", "querystring.parse",
+                 "querystring.stringify", "url.parse", "util.format", "path.join", "path.resolve", "path.normalize",
+                 "marked", "marked.parse", "marked.marked"}
+_PACKAGE_SINKS = {"node-serialize.unserialize": CODE, "ejs.render": CODE, "ejs.compile": CODE, "pug.render": CODE, "pug.compile": CODE,
+                  "handlebars.compile": CODE, "nunjucks.renderString": CODE, "lodash.template": CODE, "_.template": CODE,
+                  "child_process.exec": CMD, "child_process.execSync": CMD, "shelljs.exec": CMD, "execa.command": CMD,
+                  "execa.commandSync": CMD, "execa.execaCommand": CMD, "axios": SSRF, "node-fetch": SSRF, "got": SSRF,
+                  "needle": SSRF, "request": SSRF, "superagent": SSRF}
+_SPAWN = {f"child_process.{m}" for m in ("spawn", "spawnSync", "execFile", "execFileSync")} | {"cross-spawn", "execa", "execa.execa"}
+_INLINE_REQUIRE = re.compile(r"""require\(\s*['"](?:node:)?([^'"./][^'"]*)['"]\s*\)""")
+_RESPONSE = re.compile(r"^(?:res|response)(?:\.(?:status|set|header|cookie|type|append)\([^;{}]*\))*$")
+_NOT_HTML = re.compile(r"""(?:setHeader|set|type|header|contentType|writeHead)\([^;]*?(?:json|text/plain|['"](?:txt|text)['"]|javascript"""
+                       r"""|csv|octet-stream|application/|image/)""", re.I)
 _VM_METHODS = {"runInContext", "runInNewContext", "runInThisContext"}
 _LOOP_CALLBACKS = {"forEach", "map", "filter", "some", "every", "find", "findIndex", "flatMap", "reduce"}
 
@@ -203,6 +227,7 @@ class _FileAnalyser:
         self.exports: dict[str, _Fn] = {}
         self.imports: dict[str, tuple[str, str | None]] = {}   # local name -> (module file, export name; None = whole module)
         self.has_child = "child_process" in self.text or "shelljs" in self.text
+        self.packages: dict[str, str] = {}      # local name -> npm/node package, or "package.member"
         # context while walking one function body
         self.built: dict[str, list[str]] = {}    # path-builder results -> values they are a plain copy of
         self.env: dict[str, frozenset] = {}
@@ -210,8 +235,37 @@ class _FileAnalyser:
         self.ret: set = set()
         self.cur_fn: _Fn | None = None
 
+    def _index_packages(self) -> None:
+        """Local names bound to a package: ``const cp = require('child_process')``, ``import { exec as run } from ...``,
+        ``const sh = promisify(run)``."""
+        spec = r"""['"](?:node:)?([^'"./][^'"]*)['"]"""
+        for m in re.finditer(rf"(?:const|let|var)\s+(\w+|\{{[^}}]*\}})\s*=\s*require\(\s*{spec}\s*\)(?:\.(\w+))?", self.text):
+            self._bind_package(m.group(1), m.group(2) + (f".{m.group(3)}" if m.group(3) else ""))
+        for m in re.finditer(rf"import\s+(?:\*\s+as\s+)?(\w+)?\s*,?\s*(\{{[^}}]*\}})?\s*from\s*{spec}", self.text):
+            for names in (m.group(1), m.group(2)):
+                if names:
+                    self._bind_package(names, m.group(3))
+        for m in re.finditer(r"(?:const|let|var)\s+(\w+)\s*=\s*(?:util\.)?promisify\(\s*([\w.]+|require\([^)]*\)\.\w+)\s*\)", self.text):
+            self.packages[m.group(1)] = self.canonical(m.group(2))
+
+    def _bind_package(self, names: str, package: str) -> None:
+        if not names.startswith("{"):
+            self.packages[names] = package
+            return
+        for part in names.strip("{} \n").split(","):
+            m = re.match(r"^\s*(\w+)\s*(?:(?::|\bas\b)\s*(\w+))?\s*$", part)
+            if m:
+                self.packages[m.group(2) or m.group(1)] = f"{package}.{m.group(1)}"
+
+    def canonical(self, callee: str) -> str:
+        """*callee* with its local alias replaced by the package it was imported from."""
+        callee = _INLINE_REQUIRE.sub(r"\1", callee)
+        root, dot, rest = callee.partition(".")
+        return self.packages[root] + dot + rest if root in self.packages else callee
+
     # ----- indexing --------------------------------------------------------------------------
     def index(self) -> None:
+        self._index_packages()
         for node in self.root.children:
             self._index_node(node)
         for node in self.root.children:
@@ -810,10 +864,11 @@ class _FileAnalyser:
                 arg_taint.append(self.expr(a))
         if callee in _SOURCE_CALLS:
             return frozenset({_src(self.rel, line)})
-        san = _SANITIZERS.get(callee) or _SANITIZERS.get(name)
+        package_call = self.canonical(callee)
+        san = _SANITIZERS.get(callee) or _SANITIZERS.get(package_call) or _SANITIZERS.get(name)
         if san is not None:
             return _clean(self._union_t(recv_taint, arg_taint), san)
-        sink = self.sink(callee, name, owner, args, arg_taint, node)
+        sink = self.sink(callee, name, owner, args, arg_taint, node) or self.package_sink(package_call, args, arg_taint)
         if sink:
             for cls, taint in sink:
                 self.record(cls, line, taint)
@@ -821,7 +876,7 @@ class _FileAnalyser:
         target = self.resolve(owner, name)
         if target is not None:
             return self.apply(target, arg_taint, line)
-        if callee in _PROPAGATING_CALLS:
+        if callee in _PROPAGATING_CALLS or package_call in _PACKAGE_PASS:
             return self._union_t(frozenset(), arg_taint)
         if receiver is not None and name in _STRING_METHODS:
             return recv_taint | self._union_t(frozenset(), arg_taint)
@@ -881,8 +936,38 @@ class _FileAnalyser:
         return frozenset()
 
     # ----- sinks -----------------------------------------------------------------------------
+    def package_sink(self, callee: str, args: list, taints: list[frozenset]) -> list[tuple[str, frozenset]] | None:
+        if not args:
+            return None
+        if callee in _SPAWN:        # no shell: only the program name matters, unless a shell is asked for or started
+            shell = any(re.search(r"\bshell\s*:\s*(?!false)", _t(a)) for a in args[1:]) \
+                or re.fullmatch(r"""['"`](?:/bin/)?(?:sh|bash|zsh|cmd(?:\.exe)?|powershell(?:\.exe)?)['"`]""", _t(args[0])) is not None
+            return [(CMD, t) for t in (taints[:2] if shell else taints[:1])]
+        cls = _PACKAGE_SINKS.get(callee)
+        if cls is None:
+            return None
+        return [(cls, self.lead(args[0]) if cls == SSRF else taints[0])]
+
+    def _html_response(self, name: str, owner: str, args: list, node) -> bool:
+        """``res.send(x)`` with a string is served as HTML by Express; an object is sent as JSON."""
+        if name not in ("send", "write", "end") or not args or not _RESPONSE.match(owner):
+            return False
+        if args[0].type in ("object", "array") or re.fullmatch(r"(?:req|request)\.(?:body|query|params|headers|cookies)", _t(args[0])):
+            return False
+        func = node.parent
+        while func is not None and func.type not in _FUNCTIONS:
+            func = func.parent
+        body = _t(func) if func is not None else ""
+        if _NOT_HTML.search(body):
+            return False
+        if args[0].type == "identifier" and re.search(rf"\b{re.escape(_t(args[0]))}\s*(?::[^=;]*)?=\s*[{{\[]", body):
+            return False                    # `const result = {}; ... res.send(result)` is JSON
+        return name == "send" or "text/html" in body or "<" in _t(args[0])      # write/end set no type of their own
+
     def sink(self, callee: str, name: str, owner: str, args: list, taints: list[frozenset], node) -> list[tuple[str, frozenset]] | None:
         first = taints[0] if taints else frozenset()
+        if self._html_response(name, owner, args, node):
+            return [(XSS, first)]
         owner_last = owner.rsplit(".", 1)[-1]
         if name == "eval" and not owner:
             return [(CODE, first)]

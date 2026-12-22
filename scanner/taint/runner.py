@@ -29,9 +29,10 @@ TOOL = "aegis-taint"
 ENV_SWITCH = "AEGISSCAN_CROSS_FILE_TAINT"
 ENV_BUDGET = "AEGISSCAN_TAINT_TIMEOUT_S"
 DEFAULT_BUDGET_S = 300
-# Not calibrated: one level below the single-file Semgrep taint rules, because the tracker cannot see
-# custom validation (allow-lists, prefix checks) on the way.
-CONFIDENCE = 0.70
+# The value Semgrep's WARNING findings get. It was 0.70 until 2026-12-22, when all 23 findings on the example benchmark
+# were correct. Not higher: that benchmark is small, and custom validation the tracker cannot see still causes false
+# positives on real projects.
+CONFIDENCE = 0.75
 _LABEL = {SQL: "SQL injection", CMD: "OS command injection", PATH: "Path traversal", SSRF: "Server-side request forgery",
           REDOS: "Regular expression denial of service (ReDoS)", CODE: "Code injection", XSS: "Cross-site scripting (XSS)"}
 _SEVERITY = {SQL: Severity.HIGH, CMD: Severity.HIGH, PATH: Severity.MEDIUM, SSRF: Severity.MEDIUM, REDOS: Severity.HIGH, CODE: Severity.HIGH,

@@ -436,7 +436,7 @@ _RUNS = "\nfunction _all($o) { $o->a(1); $o->b($db); $o->c(); $o->show(); $o->ge
      "$c = new C($_GET['u']);\n$c->go();", "command_injection"),
     ("class C { function __construct(private string $u) {} function go() { system($this->u); } }\n(new C($_GET['u']))->go();", "command_injection"),
     ("class C { function set($v) { $this->v = $v; } function go() { include $this->v; } }\n"
-     "function f(C $c) { $c->set($_GET['v']); }", "path_traversal"),
+     "function f(C $c) { $c->set($_GET['v']); $c->go(); }", "path_traversal"),
     ("class C { function a() { $this->load(); echo $this->n; } function load() { $this->n = $_GET['n']; } }", "xss"),
     ("class C { function a() { $this->n = ''; $this->load(); echo $this->n; } function load() { $this->n = $_GET['n']; } }", "xss"),
     ("class C { function a() { $this->n = $_GET['n']; $this->show(); $this->n = ''; } function show() { echo $this->n; } }", "xss"),
@@ -450,7 +450,15 @@ _RUNS = "\nfunction _all($o) { $o->a(1); $o->b($db); $o->c(); $o->show(); $o->ge
     ("class B { function show() { echo $this->n; } }\nclass C extends B { function a() { $this->n = $_GET['n']; } }", "xss"),
     ("class B { function a() { $this->n = $_GET['n']; } }\nclass C extends B { function show() { echo $this->n; } }", "xss"),
     ("class B { function __construct($n) { $this->n = $n; } function show() { echo $this->n; } }\n"
-     "class C extends B { function __construct($n) { parent::__construct($n); } }\nnew C($_GET['n']);", "xss"),
+     "class C extends B { function __construct($n) { parent::__construct($n); } }\n$c = new C($_GET['n']);\n$c->show();", "xss"),
+    # the object is passed to a function, or runs the sink through a method of its own
+    ("class C { function __construct($n) { $this->n = $n; } function get() { return $this->n; } }\n"
+     "function show(C $c) { echo $c->get(); }\nfunction page(C $c) { show($c); }\n$x = new C($_GET['n']);\npage($x);", "xss"),
+    ("class C { function set($n) { $this->n = $n; } function go() { $this->out(); } function out() { echo $this->n; } }\n"
+     "$x = new C();\n$x->set($_GET['n']);\n$x->go();", "xss"),
+    # a request class: it stores the request itself, so every object of it holds request values
+    ("class R { static function make() { return new self($_GET); } function __construct($g) { $this->g = $g; }\n"
+     "function param($k) { return $this->g[$k]; } }\nfunction f(R $r) { system($r->param('x')); }", "command_injection"),
     # from property to property, through a getter, and through an object kept in a property
     ("class C { function a() { $this->x = $_GET['n']; } function b() { $this->y = $this->x; } function c() { echo $this->y; } }", "xss"),
     ("class C { function a() { $this->n = $_GET['n']; } function get() { return $this->n; } }\n$c = new C();\necho $c->get();", "xss"),
@@ -484,6 +492,17 @@ def test_properties_carry_values_between_methods(tmp_path, code, cls):
     "class C { function a() { $this->n = $_GET['n']; } }\nclass D { function b() { echo $this->n; } }",
     "class B {}\nclass C extends B { function a() { $this->n = $_GET['n']; } }\nclass D extends B { function b() { echo $this->n; } }",
     "class C { function __construct($n) { $this->n = $n; } function b() { echo $this->n; } }\nnew C('fixed');",
+    # one event class for the whole application: what one place puts in does not come out in another
+    "class E { function __construct($s) { $this->s = $s; } function get() { return $this->s; } }\n"
+    "function log1() { $e = new E($_GET['n']); $e->get(); }\nfunction show() { $e = new E('fixed'); echo $e->get(); }",
+    "class E { function set($s) { $this->s = $s; } function get() { return $this->s; } }\n"
+    "function f() { $a = new E(); $a->set($_GET['n']); $b = new E(); echo $b->get(); }",
+    "class E { function set($s) { $this->s = $s; } function get() { return $this->s; } }\n"
+    "function f() { $a = new E(); $a->set($_GET['n']); $a = new E(); echo $a->get(); }",
+    # a registry: one entry holds a request value, a lookup by another key does not
+    "class App { function __construct() { $this->r = array_merge(['route' => $_GET['r'], 'php' => 'php'], $this->d); }\n"
+    "function get($k) { return $this->r[$k]; } }\nfunction f(App $x) { system($x->get('php')); }",
+    "class App { function __construct() { $this->r = ['route' => $_GET['r'], 'php' => 'php']; } function run() { system($this->r['php']); } }",
     "class C { function a() { $this->u = 'https://a.example/' . $_GET['id']; } function b() { curl_init($this->u); } }",
     "class C { function a() { $this->u = 'https://a.example/' . $_GET['id']; } function b() { return file_get_contents($this->u); } }",
     "class C { function a() { $this->to = '/page?id=' . $_GET['id']; } function b() { header('Location: ' . $this->to); } }",
@@ -524,6 +543,12 @@ def test_a_value_returned_by_a_getter_belongs_to_its_caller(tmp_path, extra, fou
             "function load() { $this->read(); return $this->f; } function read() { $this->f = $_GET['f']; }\n"
             "function up() { $this->f = $_POST['f']; $y = $this->path(); }\n")
     assert [(f.sink_line - 1, f.source_line - 1) for f in _scan(tmp_path, code + extra + " }")] == found
+
+
+def test_entries_of_an_array_kept_in_a_property_stay_apart(tmp_path):
+    code = "class A { function __construct() { $this->r = ['route' => $_GET['r'], 'php' => 'php']; } function run() { system(%s); } }"
+    assert _classes(_scan(tmp_path, code % "$this->r['route']")) == ["command_injection"]
+    assert _classes(_scan(tmp_path, code % "implode(' ', $this->r)")) == ["command_injection"]
 
 
 def test_the_most_direct_source_is_named(tmp_path):

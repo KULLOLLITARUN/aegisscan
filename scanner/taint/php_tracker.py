@@ -18,7 +18,10 @@ or HTML.
 
 * An object property carries a value from the method that sets it to every method of the same class, its parents and its
   subclasses that reads it, if both can run on one object: the first is a constructor, one calls the other, or some code
-  calls both. The order of the calls is not known, and all objects of a class are treated as one.
+  calls both. The order of the calls is not known.
+* A value given to an object from outside its class (constructor argument, setter, ``$o->x = ...``) stays with that object: it
+  is followed only in the code that holds it and in functions it is passed to. Otherwise a class used everywhere, such as an
+  event, would connect everything ever put into one to everything ever read from one.
 
 Not followed: properties of traits and of objects made by a container, templating engines, unknown calls.
 Static only: nothing from the scanned repository is executed.
@@ -152,6 +155,12 @@ class _Fn:
     sets: set[tuple[str, str, frozenset, Step]] = field(default_factory=set)    # class, property, labels of parameters, place
     reads: set[str] = field(default_factory=set)            # properties of $this, also through its own methods
     writes: set[str] = field(default_factory=set)
+    known: set[tuple] = field(default_factory=set)          # hits already kept
+
+    def hit(self, cls: str, file: str, line: int, labels: frozenset, hops: tuple[Step, ...]) -> None:
+        if (cls, file, line, labels) not in self.known:     # the first path to a sink is enough
+            self.known.add((cls, file, line, labels))
+            self.hits.append((cls, file, line, labels, hops))
 
 
 def _kids(node) -> list:
@@ -177,13 +186,16 @@ _PROPERTY = re.compile(r"^(\$\w+)->(\w+)((?:\['[^']*'\]|\[\d+\])?)(?!\w|\()")
 
 
 def _property(key: str) -> tuple[str, str]:
-    """(variable, property) of ``$this->data['id']``, the property with its first literal key; two empty strings if none."""
+    """(variable, property) of ``$this->data['id']``, the property with its first key; two empty strings if none.
+
+    A key that is not a literal is written ``[*]``."""
     m = _PROPERTY.match(key)
-    return (m.group(1), m.group(2) + m.group(3)) if m else ("", "")
+    return (m.group(1), m.group(2) + (m.group(3) or ("[*]" if key[m.end():m.end() + 1] == "[" else ""))) if m else ("", "")
 
 
 def _same_property(a: str, b: str) -> bool:
-    """``data`` holds ``data['id']``; ``data['id']`` and ``data['name']`` are apart."""
+    """``data`` holds ``data['id']``; ``data['id']`` and ``data['name']`` are apart, and so are ``data['id']`` and ``data[$k]``:
+    a lookup by a variable key in a registry does not mean the one entry that holds a request value."""
     return a == b or a.startswith(b + "[") or b.startswith(a + "[")
 
 
@@ -461,7 +473,7 @@ class _Repo:
 
         A reader ending in ``!`` handed the value to code outside the class: a writer that calls the reader itself proves
         nothing about that code."""
-        if writer in _FIRST or not reader:
+        if writer in _FIRST or not reader or reader.startswith("#"):
             return 0
         key = (cls, writer, reader)
         if key not in self.links:
@@ -582,10 +594,13 @@ class _Walker:
         self.once: set[str] = set(self.active)
         self.included = 0
         self.places: dict[str, Step] = {}       # property -> where it was last set here
+        self.held: dict[str, dict[str, tuple[frozenset, Step]]] = {}    # object -> what its constructor and setters were given
+        self.made: dict[int, dict[str, tuple[frozenset, Step]]] = {}    # the same for `new C(...)`, by syntax node
         self.html = not _NOT_HTML.search(scope_text or (_t(fn.node) if fn is not None else ""))
 
     # ----- recording
-    def record(self, cls: str, node, taint: frozenset, file: str = "", line: int = 0, hops: tuple[Step, ...] = ()) -> None:
+    def record(self, cls: str, node, taint: frozenset, file: str = "", line: int = 0, hops: tuple[Step, ...] = (),
+               via: str = "") -> None:
         if self.mute or (cls == XSS and not self.html and not hops):
             return
         wanted = {SQL: _SQL_ANY, REDIRECT: _START}.get(cls, frozenset({cls}))
@@ -594,11 +609,13 @@ class _Walker:
             if not wanted & lab[-1]:
                 continue
             if lab[0] == "S":
-                self.repo.report(cls, file, line, lab, hops)
-            elif lab[0] == "F":
-                self.repo.waiting[(cls, file, line, (*lab[:-1], wanted & lab[-1]), hops)] = None
-            elif self.fn is not None:
-                self.fn.hits.append((cls, file, line, frozenset({(*lab[:-1], wanted & lab[-1])}), hops))
+                self.repo.report(cls, file, line, lab, hops, via)
+                continue
+            lab = (*lab[:-1], wanted & lab[-1])
+            if lab[0] == "F":
+                self.repo.waiting[(cls, file, line, lab, hops)] = None
+            if self.fn is not None:
+                self.fn.hit(cls, file, line, frozenset({lab}), hops)
 
     def source(self, node) -> frozenset:
         return frozenset({("S", self.rel, node.start_point[0] + 1, _ALL)})
@@ -626,28 +643,45 @@ class _Walker:
             return _NONE
         if var == "$this" and self.fn is not None:
             self.fn.reads.add(prop)
-        return frozenset({("F", owner, prop, self.fn.name if var == "$this" and self.fn is not None else "", _ALL)})
+        return frozenset({("F", owner, prop, self._seat(var), _ALL)})
+
+    def _seat(self, var: str) -> str:
+        """Who reads the property: the method, ``#1`` for an object that is the second parameter, or '' for another object."""
+        if self.fn is None:
+            return ""
+        if var == "$this":
+            return self.fn.name
+        return f"#{self.fn.params.index(var)}" if var in self.fn.params else ""
+
+    def _given(self, var: str, prop: str) -> list[tuple[frozenset, Step]]:
+        """What this code itself put into a property of an object it holds."""
+        out = [v for p, v in self.held.get(var, {}).items() if _same_property(p, prop)]
+        for key, place in self.places.items():
+            owner, own = _property(key)
+            if owner == var and _same_property(own, prop) and self.env.get(key):
+                out.append((self.env[key], place))
+        return out
 
     def store(self, key: str, taint: frozenset, place: Step) -> None:
-        var, prop = _property(key)
-        owner = self._owner(var) if var else ""
+        """Keep a value of ``$this`` for the other methods."""
+        owner = self._owner("$this")
         if owner:
-            self._put(owner, prop, taint, place, var == "$this")
+            self._put(owner, _property(key)[1], taint, place)
 
-    def _put(self, owner: str, prop: str, taint: frozenset, place: Step, own: bool) -> None:
+    def _put(self, owner: str, prop: str, taint: frozenset, place: Step, writer: str | None = None) -> None:
         if self.mute:
             return
         known = frozenset(lab for lab in taint if lab[0] == "S" or lab[0] == "F" and lab[1:3] != (owner, prop))
         if known:
             self.repo.fields.setdefault(prop.split("[")[0], {})[
-                (owner, prop, known, place, self.fn.name if own and self.fn is not None else "")] = None
+                (owner, prop, known, place, writer if writer is not None else self.fn.name if self.fn is not None else "")] = None
         given = frozenset(lab for lab in taint if lab[0] == "P")
         if given and self.fn is not None:
             self.fn.sets.add((owner, prop, given, place))
 
-    def save(self, var: str = "$this", only: set[str] | None = None) -> None:
-        """Keep what the properties of an object hold now, for the methods that read them."""
-        for key in [k for k in self.places if k.startswith(var + "->")]:
+    def save(self, only: set[str] | None = None) -> None:
+        """Keep what the properties of ``$this`` hold now, for the methods that read them."""
+        for key in [k for k in self.places if k.startswith("$this->")]:
             if self.env.get(key) and (only is None or any(_same_property(_property(key)[1], p) for p in only)):
                 self.store(key, self.env[key], self.places[key])
 
@@ -965,6 +999,7 @@ class _Walker:
             for k in [k for k in self.env if k.startswith((key + "[", key + "->"))]:
                 del self.env[k]
             self.env[key] = taint
+            self.held.pop(key, None)
             self.types.pop(key, None)
             self.defs.pop(key, None)
         elif target.type == "subscript_expression" and root != "$this":
@@ -978,6 +1013,7 @@ class _Walker:
 
     def _set_property(self, target, key: str, taint: frozenset) -> None:
         var, prop = _property(key)
+        prop = prop.removesuffix("[*]")
         exact = key == f"{var}->{prop}"
         if not exact:                                       # $this->list[] = $x, $this->map[$k] = $x: adds to what is there
             key = f"{var}->{prop}"
@@ -1002,6 +1038,8 @@ class _Walker:
             line = node.start_point[0] + 1 if node is not None else self.line_hint
             return frozenset({("S", self.rel, line, _ALL - _SITE if _NOT_IN_A_LINK.match(root) else _ALL)})
         prop = self._field(key)
+        for given, _place in self._given(*_property(key)) if self.held and _property(key)[0] else ():
+            prop |= given
         if prop and "[" not in key:                         # the whole array: also what was put under its keys here
             prop = prop.union(*(v for k, v in self.env.items() if k.startswith(key + "[")))
         while _is_part(key):
@@ -1035,8 +1073,11 @@ class _Walker:
             taint = self.expr(right)
             if any({SSRF, PATH} & lab[-1] for lab in taint) and _property(_key(left))[1]:
                 taint = self._keeps_host(right, taint)
-            self.assign(left, taint)
             value = _unwrap(right)
+            entries, rest = self._entries(value) if taint and _property(_key(left))[1] and "[" not in _key(left) else ({}, _NONE)
+            self.assign(left, rest if entries else taint)
+            for name, inner in entries.items():
+                self._set_property(left, f"{_key(left)}['{name}']", inner)
             if left is not None and left.type == "variable_name" and value is not None:
                 if not re.search(re.escape(_t(left)) + r"\b", _t(value)):
                     self.defs[_t(left)], self.def_file[_t(left)] = value, self.rel
@@ -1044,6 +1085,8 @@ class _Walker:
                         self.pure[_t(left)] = ((self.rel, value),)
                 if value.type == "object_creation_expression" and _kids(value):
                     self.types[_t(left)] = _t(_kids(value)[0]).rsplit("\\", 1)[-1].lower()
+            if value is not None and value.id in self.made and _key(left):
+                self.held[_key(left)] = self.made[value.id]
             return taint
         if t == "augmented_assignment_expression":
             left, op = node.child_by_field_name("left"), _t(node.child_by_field_name("operator"))
@@ -1111,13 +1154,38 @@ class _Walker:
                         made = self._class("$this")
                     build = self.repo.method(made, "__construct")
                     if build is not None:
-                        self._follow(build, taints, node)
+                        inside: dict[str, tuple[frozenset, Step]] = {}
+                        self._follow(build, taints, node, inside)
+                        self.made[node.id] = inside
+                        if made == self._class("$this"):    # a class that fills its own objects: `new self($_GET)`
+                            for prop, (taint, place) in inside.items():
+                                self._put(self._owner("$this"), prop, frozenset(x for x in taint if x[0] == "S"), place, "")
                     if taints and _t(_kids(node)[0]).rsplit("\\", 1)[-1].lower() in _REDIRECT_CLASSES:
                         self.record(REDIRECT, node, taints[0])
             return _NONE
         if t == "class_constant_access_expression":
             return _NONE
         return self._union(node)          # strings with variables, arrays, heredocs, match, throw, parentheses ...
+
+    def _entries(self, value) -> tuple[dict[str, frozenset], frozenset]:
+        """Taint of an array literal by its keys, and of what has no known key; ``array_merge`` of literals counts as one."""
+        parts = [value]
+        if value is not None and value.type == "function_call_expression" and _t(value.child_by_field_name("function")).lower().lstrip("\\") == "array_merge":
+            parts = [_unwrap(a) for a in _kids(value.child_by_field_name("arguments"))]
+        entries: dict[str, frozenset] = {}
+        rest: frozenset = _NONE
+        muted, self.mute = self.mute, True
+        for part in parts:
+            items = _kids(part) if part is not None and part.type == "array_creation_expression" else [part]
+            for item in items:
+                pair = _kids(item) if item is not None and item.type == "array_element_initializer" else []
+                if len(pair) == 2 and pair[0].type == "string" and re.fullmatch(r"'[^']*'|\"[^\"]*\"", _t(pair[0])):
+                    name = _t(pair[0])[1:-1]
+                    entries[name] = entries.get(name, _NONE) | self.expr(pair[1])
+                else:
+                    rest |= self.expr(item)
+        self.mute = muted
+        return {k: v for k, v in entries.items() if v}, rest
 
     def _keeps_host(self, node, taint: frozenset) -> frozenset:
         """A property keeps no text, so note here whether the value can pick the host (``'https://a.example/' . $x`` cannot)."""
@@ -1299,9 +1367,6 @@ class _Walker:
     # ----- calls
     def _args(self, arguments) -> tuple[list, list[frozenset]]:
         nodes = [_unwrap(a) for a in _kids(arguments)]
-        for n in nodes:
-            if n.type == "variable_name" and any(k.startswith(_t(n) + "->") for k in self.places):
-                self.save(_t(n))
         return nodes, [self.expr(n) if n.type not in _CLOSURES else _NONE for n in nodes]
 
     def _lead(self, node, depth: int = 0) -> frozenset:
@@ -1428,7 +1493,7 @@ class _Walker:
             return self._format(args, taints)
         target = self.repo.functions.get(name)
         if target is not None:
-            return self._follow(target, taints, node)
+            return self._follow(target, taints, node, {}, args)
         return every if name in _PASS else _NONE
 
     @staticmethod
@@ -1454,8 +1519,13 @@ class _Walker:
         target = self.repo.method(cls, name)
         if target is not None:
             self.repo.summary(target)
-            self.save(receiver, target.reads)
-            out = self._follow(target, taints, node, receiver == "$this")
+            if receiver == "$this":
+                self.save(target.reads)
+                out = self._follow(target, taints, node, None, args, "$this")
+            elif made is not None and made.id in self.made:
+                out = self._follow(target, taints, node, self.made[made.id], args)
+            else:
+                out = self._follow(target, taints, node, self.held.setdefault(_key(obj), {}) if _key(obj) else {}, args, _key(obj))
             if receiver == "$this":
                 self._after(target)
             if receiver.startswith("$this->") and name in _SQL_METHODS and _SQL_RECEIVER.search(receiver) \
@@ -1501,8 +1571,8 @@ class _Walker:
             self.repo.summary(target)
             own = self.fn is not None and scope in self.repo.ancestors(self.fn.cls)
             if own:
-                self.save("$this", target.reads)
-            out = self._follow(target, taints, node, own)
+                self.save(target.reads)
+            out = self._follow(target, taints, node, None if own else {}, _args, "$this" if own else "")
             if own:
                 self._after(target)
             return out
@@ -1512,7 +1582,9 @@ class _Walker:
             self.record(SQL, node, taints[0] if taints else _NONE)
         return _NONE
 
-    def _follow(self, fn: _Fn, taints: list[frozenset], node, own: bool = False) -> frozenset:
+    def _follow(self, fn: _Fn, taints: list[frozenset], node, inside: dict[str, tuple[frozenset, Step]] | None, args: list | None = None,
+                receiver: str = "") -> frozenset:
+        """A call of a known function. *inside* is what its object was given so far; None when it runs on ``$this`` itself."""
         self.repo.summary(fn)
         if fn.state != "done":
             return _NONE                                # recursion
@@ -1527,26 +1599,58 @@ class _Walker:
                     out |= {(*a[:-1], a[-1] & lab[-1]) for a in taints[lab[1]] if a[-1] & lab[-1]}
             return frozenset(out)
 
-        for cls, file, line, labels, hops in list(fn.hits):
-            if len(hops) < 8:
-                self.record(cls, node, subst(labels), file, line, (here, *hops))
-        for owner, prop, labels, place in list(fn.sets):
-            self._put(owner, prop, subst(labels), place, own)
-        return self._returned(subst(fn.ret), fn, own)
+        def object_of(lab: tuple) -> str:
+            """The variable here that holds the object whose property the called code read."""
+            if not lab[3].startswith("#"):
+                return receiver
+            i = int(lab[3][1:])
+            return _key(args[i]) if args is not None and i < len(args) else ""
 
-    def _returned(self, taint: frozenset, fn: _Fn, own: bool) -> frozenset:
-        """A property handed back by a method: from the same object, the value this method gave it counts."""
+        def values(lab: tuple) -> list[tuple[frozenset, Step]]:
+            var = object_of(lab)
+            found = self._given(var, lab[2]) if var else []
+            if inside and not lab[3].startswith("#") and not var:
+                found += [v for p, v in inside.items() if _same_property(p, lab[2])]
+            return [(cut, place) for taint, place in found
+                    if (cut := frozenset((*x[:-1], x[-1] & lab[-1]) for x in taint if x[-1] & lab[-1]))]
+
+        def passed_on(lab: tuple) -> frozenset:
+            """The same property, when its object came from the caller of this code."""
+            var = object_of(lab)
+            seat = self._seat(var) if var else ""
+            return frozenset({(*lab[:3], seat, lab[-1])}) if seat else _NONE
+
+        for cls, file, line, labels, hops in list(fn.hits):
+            if len(hops) >= 8:
+                continue
+            for lab in labels:
+                if lab[0] == "P":
+                    self.record(cls, node, subst([lab]), file, line, (here, *hops))
+                    continue
+                for taint, place in values(lab):
+                    self.record(cls, node, taint, file, line, (here, *hops), f"${lab[2].split('[')[0]} (set at {place.file}:{place.line})")
+                if self.fn is not None and not self.mute:
+                    for more in passed_on(lab):
+                        self.fn.hit(cls, file, line, frozenset({more}), (here, *hops))
+        for owner, prop, labels, place in list(fn.sets):
+            taint = subst(labels)
+            if inside is None:
+                self._put(owner, prop, taint, place)
+            elif taint:
+                inside[prop] = (inside.get(prop, (_NONE, place))[0] | taint, place)
+
         out: frozenset = _NONE
-        for lab in taint:
-            if lab[0] != "F" or lab[3] != fn.name or not fn.cls:
+        for lab in subst(fn.ret):
+            if lab[0] != "F" or not (lab[3].startswith("#") or lab[3] == fn.name and fn.cls):
                 out |= {lab}
                 continue
+            for taint, _place in values(lab):
+                out |= taint
             key = f"$this->{lab[2]}"
-            if own and key in self.places and key in self.env and lab[2] not in fn.writes:
-                out |= {(*x[:-1], x[-1] & lab[-1]) for x in self.env[key] if x[-1] & lab[-1]}
-            elif own and self.fn is not None:
-                out |= {(*lab[:3], self.fn.name, lab[-1])}
-            else:
+            if inside is None and not lab[3].startswith("#") and key in self.places and key in self.env and lab[2] not in fn.writes:
+                continue                                # this method set it itself, just before the call
+            out |= passed_on(lab)
+            if inside is not None and not lab[3].startswith("#"):
                 out |= {(*lab[:3], lab[3] + "!", lab[-1])}
         return out
 

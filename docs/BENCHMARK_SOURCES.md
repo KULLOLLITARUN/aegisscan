@@ -75,7 +75,7 @@ Notes on the held-out pairs:
 
 ## 6. Gaps and decisions for you
 
-- **Go, C# and PHP depth:** only gin (Go) and DVWA (PHP, dev) are listed. A C# candidate (for example an intentionally vulnerable ASP.NET app) and a second PHP one need to be found and licence-checked.
+- **Go, C# and PHP depth:** only gin (Go) and DVWA (PHP, dev) are listed. 59 PHP vulnerability/fix pairs, half of them held out, are kept separately in `benchmarks/v2/php_pairs/`. A C# candidate (for example an intentionally vulnerable ASP.NET app) and a second PHP one need to be found and licence-checked.
 - **Held-out size:** held-out needs about 150 labelled locations. Juice Shop, WebGoat and a BenchmarkJava sample can supply them, but they lean towards deliberately vulnerable code, so the real-world part rests on sections 4 and 5.
 - **GPL sources** (DVWA, dvws-node, BenchmarkJava, probably WebGoat): fine to read and label; do not commit their code (`redistributable = false`). Labels (line numbers and CWE) are committed, not code.
 - **No-licence source** (Vulnerable-Flask-App): keep fetch-only, record the licence as `none-declared`.

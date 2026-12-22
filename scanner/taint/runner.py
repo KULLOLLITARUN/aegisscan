@@ -20,6 +20,7 @@ from pathlib import Path
 from scanner.models.finding import Finding, FlowStep, Severity
 from scanner.static_analysis import status
 from scanner.taint.js_tracker import CODE, XSS, analyse_js_repo
+from scanner.taint.php_tracker import PHP_SUFFIXES, analyse_php_repo
 from scanner.taint.python_tracker import CMD, PATH, REDOS, SQL, SSRF, BudgetExceeded, TaintFinding, analyse_repo
 
 log = logging.getLogger(__name__)
@@ -64,6 +65,12 @@ def _has_js(target: Path, files: list[Path] | None) -> bool:
     return any(next(target.rglob(f"*{s}"), None) is not None for s in _JS_SUFFIXES)
 
 
+def _has_php(target: Path, files: list[Path] | None) -> bool:
+    if files is not None:
+        return any(f.suffix.lower() in PHP_SUFFIXES for f in files)
+    return any(next(target.rglob(f"*{s}"), None) is not None for s in PHP_SUFFIXES)
+
+
 def _line(path: Path, line: int) -> str:
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -91,11 +98,11 @@ def _to_finding(target: Path, f: TaintFinding) -> Finding:
 
 
 def run_aegis_taint(target: Path, files: list[Path] | None = None, exclude_dirs: Iterable[str] = ()) -> list[Finding]:
-    """Run the Python cross-file tracker and the JS/TS tracker on *target*. With *files*, keep findings whose
+    """Run the Python, JS/TS and PHP trackers on *target*. With *files*, keep findings whose
     sink is one of them (the analysis itself always reads the whole repository: a flow can start anywhere)."""
     target = target.resolve()
-    use_py, use_js = _has_python(target, files), _has_js(target, files)
-    if not (use_py or use_js):
+    use_py, use_js, use_php = _has_python(target, files), _has_js(target, files), _has_php(target, files)
+    if not (use_py or use_js or use_php):
         return []
     found: list[TaintFinding] = []
     try:
@@ -103,6 +110,8 @@ def run_aegis_taint(target: Path, files: list[Path] | None = None, exclude_dirs:
             found.extend(analyse_repo(target, exclude_dirs=exclude_dirs, budget_s=budget_s()))
         if use_js:
             found.extend(analyse_js_repo(target, exclude_dirs=exclude_dirs, budget_s=budget_s()))
+        if use_php:
+            found.extend(analyse_php_repo(target, exclude_dirs=exclude_dirs, budget_s=budget_s()))
     except BudgetExceeded:
         log.warning("aegis-taint stopped after %.0f s", budget_s())
         status.problem(TOOL, f"ran out of time after {budget_s():.0f} s")

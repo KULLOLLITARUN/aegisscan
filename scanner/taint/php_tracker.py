@@ -1,5 +1,6 @@
 """
-Taint tracker for PHP: request values that reach a command, SQL text, a file path, an outgoing URL, ``eval`` or HTML.
+Taint tracker for PHP: request values that reach a command, SQL text, a file path, an outgoing URL, a redirect, ``eval``
+or HTML.
 
 * Sources: ``$_GET/$_POST/$_REQUEST/$_COOKIE/$_FILES``, the request-controlled keys of ``$_SERVER``, ``php://input``,
   ``filter_input`` and the Laravel / Symfony request object (``$request->input('x')``, ``$request->query->get('x')``).
@@ -9,10 +10,17 @@ Taint tracker for PHP: request values that reach a command, SQL text, a file pat
 * SQL escaping counts only where the value ends up inside quotes: ``"id = '$x'"`` is safe, ``"id = $x"`` is not.
 * Checks count only where they hold: inside ``if (in_array($x, $list))``, or after ``if (!in_array(...)) exit;``. They also
   clear variables computed from the checked value alone.
+* A redirect counts only when the value picks the site: at the start of the URL, or where a literal leaves the host open
+  (``"https://" . $x``, ``"/" . $x``). ``"/page?id=" . $x`` is quiet. Cookies and headers are not redirect sources, because a
+  link cannot set them in the victim's browser.
 * ``include`` / ``require`` run the other file with the same variables when its path can be worked out: literals, constants,
   ``__DIR__`` and variables that are only given literal names (every such file is followed).
 
-Not followed: object properties between methods, templating engines, unknown calls.
+* An object property carries a value from the method that sets it to every method of the same class, its parents and its
+  subclasses that reads it, if both can run on one object: the first is a constructor, one calls the other, or some code
+  calls both. The order of the calls is not known, and all objects of a class are treated as one.
+
+Not followed: properties of traits and of objects made by a container, templating engines, unknown calls.
 Static only: nothing from the scanned repository is executed.
 """
 from __future__ import annotations
@@ -40,9 +48,20 @@ _MAX_FILE_BYTES = 1_000_000
 _SKIP_DIRS = {".git", "node_modules", "vendor", "dist", "build", "third_party", "thirdparty"}
 _NONE: frozenset = frozenset()
 _BARE = "sql_outside_quotes"        # still dangerous in SQL text unless the value sits inside quotes
-_ALL = _JS_ALL | {_BARE}
+REDIRECT = "open_redirect"
+CWE.setdefault(REDIRECT, "CWE-601")
+_HOST = "redirect_host"             # would pick the site if a string put it where a host goes, as in "https://" . $x
+_TWO, _BACK = "redirect_two_slashes", "redirect_backslash"        # "//evil.com" and "/\\evil.com": each needs its own check
+_START = frozenset({REDIRECT, _TWO, _BACK})                       # ways the start of a URL leaves the site
+_SITE = _START | {_HOST}
+_ALL = _JS_ALL | {_BARE} | _SITE
 _SQL_ANY = frozenset({SQL, _BARE})
 _MAX_INCLUDE_DEPTH = 6
+_FIRST = {"", "__construct", "__wakeup", "__unserialize", "init", "initialize", "_initialize", "boot", "booted", "mount", "setup",
+          "beforeaction", "beforefilter", "predispatch"}            # run before the other methods; "": set from outside the class
+_OWN_CALL = re.compile(r"(?:\$this->|\b(?:self|static|parent)::)(\w+)\s*\(")
+_ANY_CALL = re.compile(r"(?:->|::)(\w+)\s*\(")
+_MAX_PROPERTY_STEPS = 400           # property to property, per place a value ends up in
 _MAX_INCLUDES = 300                 # per entry point
 
 _SUPERGLOBALS = {"$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "$_FILES"}
@@ -53,20 +72,23 @@ _REQUEST_METHODS = {"input", "get", "query", "post", "cookie", "header", "all", 
                     "getparam", "getqueryparams", "getparsedbody", "route", "string"}
 _REQUEST_OBJECTS = {"query", "request", "cookies", "headers", "attributes", "files", "server", "session", "user"}
 
-_INJECTIONS = frozenset({CMD, XSS, PATH}) | _SQL_ANY
+_NOT_IN_A_LINK = re.compile(r"^\$_(?:SERVER|COOKIE|FILES)\b")
+_NOT_IN_A_LINK_METHODS = {"cookie", "header"}
+
+_INJECTIONS = frozenset({CMD, XSS, PATH}) | _SQL_ANY | _START
 _SANITIZERS: dict[str, frozenset[str]] = {
     **{n: _ALL for n in ("intval", "floatval", "doubleval", "boolval", "abs", "round", "floor", "ceil", "count", "strlen", "absint",
                          "md5", "sha1", "crc32", "bin2hex", "is_numeric", "in_array", "isset", "empty", "strcmp", "strtotime",
                          "number_format", "ctype_digit", "password_hash", "uniqid", "random_int")},
     **{n: frozenset({XSS}) for n in ("htmlspecialchars", "htmlentities", "strip_tags", "e", "esc_html", "esc_attr", "esc_url", "wp_kses",
-                                     "wp_kses_post", "esc_textarea", "sanitize_text_field", "json_encode", "wp_json_encode",
-                                     "http_build_query")},
-    "urlencode": _INJECTIONS, "rawurlencode": _INJECTIONS, "base64_encode": frozenset({CMD, XSS}) | _SQL_ANY,
+                                     "wp_kses_post", "esc_textarea", "sanitize_text_field", "json_encode", "wp_json_encode")},
+    "http_build_query": frozenset({XSS}) | _SITE,
+    "urlencode": _INJECTIONS, "rawurlencode": _INJECTIONS, "base64_encode": frozenset({CMD, XSS}) | _SQL_ANY | _START,
     "escapeshellarg": frozenset({CMD}), "escapeshellcmd": frozenset({CMD}),
     **{n: frozenset({SQL}) for n in ("addslashes", "mysql_real_escape_string", "mysqli_real_escape_string", "mysql_escape_string",
                                      "pg_escape_string", "sqlite_escape_string", "esc_sql")},
     **{n: _SQL_ANY for n in ("pg_escape_literal", "pg_escape_identifier", "quote", "escape")},      # these add the quotes
-    "basename": frozenset({PATH}), "sanitize_file_name": frozenset({PATH}),
+    "basename": _START | {PATH}, "sanitize_file_name": _START | {PATH},
 }
 _PASS = {"trim", "ltrim", "rtrim", "chop", "strtolower", "strtoupper", "ucfirst", "ucwords", "lcfirst", "substr", "mb_substr",
          "str_replace", "str_ireplace", "preg_replace", "sprintf", "vsprintf", "implode", "join", "explode", "urldecode",
@@ -95,6 +117,15 @@ _HTML_FILTERS = re.compile(r"FILTER_SANITIZE_(?:SPECIAL_CHARS|FULL_SPECIAL_CHARS
 _NOT_HTML = re.compile(r"header\s*\(\s*['\"]content-type\s*:(?!\s*text/html)", re.I)
 _OPEN_HOST = re.compile(r"^(?:https?|ftp)://[^/?#]*$", re.I)
 _URL = re.compile(r"^[a-z][a-z0-9+.]*://", re.I)
+_LOCATION = re.compile(r"^\s*location\s*:\s*", re.I)
+_HOST_NEXT = re.compile(r"^(?:[a-z\0][a-z0-9+.\0-]*:)?//[^/?#\\\0]*$", re.I)       # "\0" stands for a value
+_REDIRECT_CALLS = {"redirect", "wp_redirect"}
+_REDIRECT_METHODS = {"redirect", "withredirect", "redirectto"}
+_REDIRECT_RECEIVER = re.compile(r"(?:^\$this|\bresponse|\bresp?|\bapp|controller|redirector)(?:\(\))?$", re.I)
+_REDIRECT_CLASSES = {"redirectresponse", "trustedredirectresponse"}
+# "^/" followed by something that is neither a slash nor a backslash: browsers read "/\\evil.com" like "//evil.com"
+_LOCAL_PATH = re.compile(r"^\^\\?/(?:\(\?!(?=[^)]*/)(?=[^)]*\\\\)[^)]*\)|(?:\[\^(?=[^\]]*/)(?=[^\]]*\\\\)[^\]]*\]|\\w"
+                         r"|\[(?!\^)(?![^\]]*\\[\\WDS])[\w\\-]+\])(?![?*{]))")
 
 _SPEC = re.compile(r"%(?:\d+\$)?[-+0 ]*(?:'.)?\d*(?:\.\d+)?([a-zA-Z%])")
 _IMPURE = {"assignment_expression", "augmented_assignment_expression", "reference_assignment_expression", "update_expression",
@@ -118,6 +149,9 @@ class _Fn:
     ret: frozenset = _NONE
     hits: list[tuple[str, str, int, frozenset, tuple[Step, ...]]] = field(default_factory=list)   # cls, file, line, labels, hops
     state: str = "new"
+    sets: set[tuple[str, str, frozenset, Step]] = field(default_factory=set)    # class, property, labels of parameters, place
+    reads: set[str] = field(default_factory=set)            # properties of $this, also through its own methods
+    writes: set[str] = field(default_factory=set)
 
 
 def _kids(node) -> list:
@@ -133,9 +167,24 @@ def _unwrap(node):
 def _key(node) -> str:
     """Text of a variable, element or property with quotes normalised: ``$_GET["a"]`` and ``$_GET['a']`` are one key."""
     node = _unwrap(node)
-    if node is None or node.type not in ("variable_name", "subscript_expression", "member_access_expression"):
+    if node is None or node.type not in ("variable_name", "subscript_expression", "member_access_expression",
+                                         "scoped_property_access_expression"):
         return ""
-    return re.sub(r"\s+", "", _t(node)).replace('"', "'")
+    return re.sub(r"^(?:self|static)::\$", "$this->", re.sub(r"\s+", "", _t(node)).replace('"', "'"))
+
+
+_PROPERTY = re.compile(r"^(\$\w+)->(\w+)((?:\['[^']*'\]|\[\d+\])?)(?!\w|\()")
+
+
+def _property(key: str) -> tuple[str, str]:
+    """(variable, property) of ``$this->data['id']``, the property with its first literal key; two empty strings if none."""
+    m = _PROPERTY.match(key)
+    return (m.group(1), m.group(2) + m.group(3)) if m else ("", "")
+
+
+def _same_property(a: str, b: str) -> bool:
+    """``data`` holds ``data['id']``; ``data['id']`` and ``data['name']`` are apart."""
+    return a == b or a.startswith(b + "[") or b.startswith(a + "[")
 
 
 def _is_part(key: str) -> bool:
@@ -208,16 +257,55 @@ def _leaves(node) -> bool:
     return False
 
 
-def _pattern_is_strict(node) -> bool:
+def _regex(node) -> tuple[str, str]:
+    """Body and flags of a literal pattern, or two empty strings."""
     node = _unwrap(node)
     if node is None or node.type not in ("string", "encapsed_string"):
-        return False
+        return "", ""
     text = _t(node)[1:-1]
     if len(text) < 3 or text[0].isalnum() or text[0] in "\\ $":
-        return False
+        return "", ""
     close = {"(": ")", "{": "}", "[": "]", "<": ">"}.get(text[0], text[0])
     body, _, flags = text[1:].rpartition(close)
-    return bool(body) and _strict_pattern(f"/{body}/{flags.replace('D', '')}")
+    return body, flags
+
+
+def _pattern_clears(node) -> frozenset[str]:
+    """Classes ruled out for a value that matches this pattern."""
+    body, flags = _regex(node)
+    if not body:
+        return _NONE
+    strict = _strict_pattern(f"/{body}/{flags.replace('D', '')}")
+    out = _ALL - {SSRF} - _SITE if strict else _NONE
+    if strict and "/" not in body:
+        out |= _START                                       # a bare word is a page of this site
+    local = _LOCAL_PATH.match(body)
+    if local and "m" not in flags and "|" not in body[local.end():]:
+        out |= _SITE
+    return out
+
+
+def _placed(taint: frozenset, before: str) -> frozenset:
+    """Taint of a value put into a string after *before*, by whether it still picks the site a redirect goes to."""
+    before = _LOCATION.sub("", before)
+    if not before:
+        return taint
+    if before in ("/", "\\"):                               # "/" . "/evil.com"
+        return _clean(taint, frozenset({_HOST}))
+    if _HOST_NEXT.match(before):
+        host = frozenset((*lab[:-1], lab[-1] | {REDIRECT}) for lab in taint if _HOST in lab[-1])
+        return host | _clean(frozenset(lab for lab in taint if _HOST not in lab[-1]), _START)
+    return _clean(taint, _SITE)
+
+
+def _strips_slashes(node) -> bool:
+    """``ltrim($x, '/\\\\')``: safe after a slash."""
+    node = _unwrap(node)
+    if node is None or node.type != "function_call_expression" or _t(node.child_by_field_name("function")).lower() not in ("trim", "ltrim"):
+        return False
+    args = _kids(node.child_by_field_name("arguments"))
+    chars = _t(args[1]) if len(args) == 2 else ""
+    return "/" in chars and "\\" in chars
 
 
 _BARE_DETAIL = "The value is escaped, but it is not inside quotes in the SQL text, so escaping does not contain it."
@@ -237,6 +325,14 @@ class _Repo:
         self.tops: dict[str, str] = {}
         self.constants: dict[str, set[str]] = {}
         self.by_name: dict[str, list[str]] = {}
+        self.declared: dict[str, int] = {}                          # class name -> how many classes have it
+        self.kinds: dict[tuple[str, str], str] = {}                 # (class, property) -> class of the object it holds
+        self.of_class: dict[str, set[str]] = {}
+        self.fields: dict[str, dict[tuple, None]] = {}              # property -> what is stored in it
+        self.waiting: dict[tuple, None] = {}                        # sinks that receive a property
+        self.callers: dict[str, set[int]] | None = None             # method name -> numbers of the functions and pages calling it
+        self.reached: dict[tuple[str, str], frozenset[str]] = {}
+        self.links: dict[tuple[str, str, str], int] = {}
 
     def add_file(self, rel: str, root) -> None:
         self.files[rel] = root
@@ -280,12 +376,21 @@ class _Repo:
             n, owner = stack.pop()
             if n.type in _CLASSES:
                 owner = _t(n.child_by_field_name("name")).lower()
+                self.declared[owner] = self.declared.get(owner, 0) + 1
                 base = next((c for c in n.named_children if c.type == "base_clause"), None)
                 if base is not None and _kids(base):
                     self.parents[owner] = _t(_kids(base)[0]).rsplit("\\", 1)[-1].lower()
+            elif n.type == "property_declaration" and n.child_by_field_name("type") is not None:
+                for c in _kids(n):
+                    if c.type == "property_element":
+                        self._holds(owner, _t(_kids(c)[0])[1:], _t(n.child_by_field_name("type")))
             elif n.type in _FUNCTIONS:
                 self._add(n, rel, owner if n.type == "method_declaration" else "")
             stack.extend((c, owner) for c in n.named_children)
+
+    def _holds(self, cls: str, prop: str, kind: str) -> None:
+        kind = kind.lstrip("?").rsplit("\\", 1)[-1].lower()
+        self.kinds[(cls, prop)] = kind if self.kinds.get((cls, prop), kind) == kind else ""
 
     def _add(self, node, rel: str, cls: str) -> None:
         params, types = [], {}
@@ -295,9 +400,16 @@ class _Repo:
             kind = p.child_by_field_name("type")
             if kind is not None:
                 types[var] = _t(kind).lstrip("?").rsplit("\\", 1)[-1].lower()
+                if p.type == "property_promotion_parameter":
+                    self._holds(cls, var[1:], _t(kind))
         fn = _Fn(_t(node.child_by_field_name("name")).lower(), cls, node, rel, params, types)
         self.all.append(fn)
         if cls:
+            self.of_class.setdefault(cls, set()).add(fn.name)
+            for m in re.finditer(r"\$this->(\w+)\s*=\s*(?:(\$\w+)\s*;|new\s+([\w\\]+))", _t(node.child_by_field_name("body"))):
+                kind = m.group(3) or types.get(m.group(2), "")
+                if kind and (cls, m.group(1)) not in self.kinds:
+                    self._holds(cls, m.group(1), kind)
             self.methods[(cls, fn.name)] = None if (cls, fn.name) in self.methods else fn
         else:
             self.functions[fn.name] = None if fn.name in self.functions else fn
@@ -317,6 +429,109 @@ class _Repo:
             cls = self.parents.get(cls, "")
         return None
 
+    def ancestors(self, cls: str) -> list[str]:
+        out: list[str] = []
+        while cls and cls not in out:
+            out.append(cls)
+            cls = self.parents.get(cls, "") if self.declared.get(cls, 1) == 1 else ""
+        return out
+
+    def kind(self, cls: str, prop: str) -> str:
+        return next((self.kinds[(c, prop)] for c in self.ancestors(cls) if (c, prop) in self.kinds), "")
+
+    def identity(self, cls: str, rel: str) -> str:
+        """A class name, with its file when several classes share the name."""
+        return cls if self.declared.get(cls, 0) <= 1 else f"{cls}@{rel}"
+
+    def _calls(self, cls: str, name: str) -> frozenset[str]:
+        """Methods of the same object that a method runs, itself included."""
+        if (cls, name) not in self.reached:
+            seen, todo = {name}, [name]
+            while todo:
+                fn = self.method(cls, todo.pop())
+                for called in _OWN_CALL.findall(_t(fn.node.child_by_field_name("body"))) if fn is not None else ():
+                    if called.lower() not in seen:
+                        seen.add(called.lower())
+                        todo.append(called.lower())
+            self.reached[(cls, name)] = frozenset(seen)
+        return self.reached[(cls, name)]
+
+    def link(self, cls: str, writer: str, reader: str) -> int:
+        """How sure it is that one object runs both methods: 0 sure, 1 some code calls both, 2 nothing shows it.
+
+        A reader ending in ``!`` handed the value to code outside the class: a writer that calls the reader itself proves
+        nothing about that code."""
+        if writer in _FIRST or not reader:
+            return 0
+        key = (cls, writer, reader)
+        if key not in self.links:
+            if writer != reader and (reader in self._calls(cls, writer) or writer in self._calls(cls, reader.rstrip("!"))):
+                self.links[key] = 0
+            else:
+                self.links[key] = 1 if self._together(cls, writer, reader) else 2
+        return self.links[key]
+
+    @staticmethod
+    def _page_calls(root) -> list[str]:
+        """Methods called by the code of a file outside its functions; a class may sit inside ``if (!class_exists(...))``."""
+        out, stack = [], [root]
+        while stack:
+            n = stack.pop()
+            if n.type in ("member_call_expression", "nullsafe_member_call_expression", "scoped_call_expression"):
+                out.append(_t(n.child_by_field_name("name")))
+            stack.extend(c for c in n.named_children if c.type not in _FUNCTIONS)
+        return out
+
+    def _together(self, cls: str, writer: str, reader: str) -> bool:
+        if self.callers is None:
+            self.callers = {}
+            called = [_ANY_CALL.findall(_t(f.node.child_by_field_name("body"))) for f in self.all]
+            for i, found in enumerate(called + [self._page_calls(root) for root in self.files.values()]):
+                for name in found:
+                    self.callers.setdefault(name.lower(), set()).add(i)
+        names = {name for c in self.ancestors(cls) for name in self.of_class.get(c, ())}
+        sides = [{n for n in names if wanted in self._calls(cls, n)} for wanted in (writer, reader)]
+        if reader.endswith("!"):
+            sides[1] = {reader[:-1]}
+        if writer != reader and sides[0] & sides[1]:
+            return True
+        units = [set().union(*(self.callers.get(n, set()) for n in side)) for side in sides]
+        return writer != reader and bool(units[0] & units[1])
+
+    def origins(self, label: tuple) -> list[tuple[int, tuple, str]]:
+        """Request values a property can hold, each with how sure the link is and the property it was read from."""
+        out: list[tuple[int, tuple, str]] = []
+        seen: set[tuple] = set()
+        todo = [(label, "", 0)]
+        while todo and len(seen) < _MAX_PROPERTY_STEPS:
+            (_f, cls, prop, reader, classes), via, far = todo.pop()
+            if (cls, prop, reader, classes) in seen:
+                continue
+            seen.add((cls, prop, reader, classes))
+            up = self.ancestors(cls)
+            for owner, path, labels, place, writer in self.fields.get(prop.split("[")[0], ()):
+                if not _same_property(prop, path) or not (owner in up or cls in self.ancestors(owner)):
+                    continue
+                doubt = self.link(cls if owner in up else owner, writer, reader)
+                if doubt == 2:
+                    continue
+                here = via or f"${prop.split('[')[0]} (set at {place.file}:{place.line})"
+                for lab in sorted(labels, key=lambda x: str(x[:-1])):
+                    if lab[-1] & classes:
+                        cut = (*lab[:-1], lab[-1] & classes)
+                        if lab[0] == "S":
+                            out.append((max(far, doubt), cut, here))
+                        else:
+                            todo.append((cut, here, max(far, doubt)))
+        return out
+
+    def finish(self) -> None:
+        """Report the sinks that receive a property, now that every write is known."""
+        for cls, file, line, label, hops in self.waiting:
+            self.check_time()
+            for _doubt, lab, via in sorted(self.origins(label), key=lambda x: (x[0], x[1][1], x[1][2], x[2])):
+                self.report(cls, file, line, lab, hops, via)
+
     def summary(self, fn: _Fn) -> _Fn:
         if fn.state == "new":
             self.check_time()
@@ -325,15 +540,20 @@ class _Repo:
             for i, p in enumerate(fn.params):
                 walker.env[p] = frozenset({("P", i, _ALL)})
             walker.types.update(fn.types)
+            for p in _kids(fn.node.child_by_field_name("parameters")):
+                if p.type == "property_promotion_parameter":
+                    var = _t(p.child_by_field_name("name"))
+                    walker.store(f"$this->{var[1:]}", walker.env[var], Step(fn.file, p.start_point[0] + 1))
             try:
                 walker.stmt(fn.node.child_by_field_name("body"))
+                walker.save()
             except RecursionError:
                 log.warning("php taint: %s in %s is nested too deeply", fn.name, fn.file)
             fn.ret = frozenset(walker.ret)
             fn.state = "done"
         return fn
 
-    def report(self, cls: str, file: str, line: int, label: tuple, hops: tuple[Step, ...]) -> None:
+    def report(self, cls: str, file: str, line: int, label: tuple, hops: tuple[Step, ...], via: str = "") -> None:
         # One shared output function can print many pages' values: one finding per file the value comes from.
         key = (cls, file, line, label[1] if label[1] != file else "")
         if key in self.seen:
@@ -341,7 +561,7 @@ class _Repo:
         self.seen.add(key)
         self.findings.append(TaintFinding(cls=cls, cwe=CWE[cls], sink_file=file, sink_line=line, source_file=label[1],
                                           source_line=label[2], path=hops,
-                                          detail="" if cls != SQL or SQL in label[-1] else _BARE_DETAIL))
+                                          via=via, detail="" if cls != SQL or SQL in label[-1] else _BARE_DETAIL))
 
 
 class _Walker:
@@ -361,24 +581,84 @@ class _Walker:
         self.active: list[str] = [] if fn is not None else [rel]        # files being included right now
         self.once: set[str] = set(self.active)
         self.included = 0
+        self.places: dict[str, Step] = {}       # property -> where it was last set here
         self.html = not _NOT_HTML.search(scope_text or (_t(fn.node) if fn is not None else ""))
 
     # ----- recording
     def record(self, cls: str, node, taint: frozenset, file: str = "", line: int = 0, hops: tuple[Step, ...] = ()) -> None:
         if self.mute or (cls == XSS and not self.html and not hops):
             return
-        wanted = _SQL_ANY if cls == SQL else frozenset({cls})
+        wanted = {SQL: _SQL_ANY, REDIRECT: _START}.get(cls, frozenset({cls}))
         file, line = file or self.rel, line or node.start_point[0] + 1
         for lab in taint:
             if not wanted & lab[-1]:
                 continue
             if lab[0] == "S":
                 self.repo.report(cls, file, line, lab, hops)
+            elif lab[0] == "F":
+                self.repo.waiting[(cls, file, line, (*lab[:-1], wanted & lab[-1]), hops)] = None
             elif self.fn is not None:
                 self.fn.hits.append((cls, file, line, frozenset({(*lab[:-1], wanted & lab[-1])}), hops))
 
     def source(self, node) -> frozenset:
         return frozenset({("S", self.rel, node.start_point[0] + 1, _ALL)})
+
+    # ----- object properties
+    def _class(self, var: str) -> str:
+        """Class of the object in a variable or in a property of ``$this``."""
+        if var == "$this":
+            return self.fn.cls if self.fn is not None else ""
+        if var.startswith("$this->"):
+            return self.repo.kind(self._class("$this"), var[7:]) if self._class("$this") else ""
+        return self.types.get(var, "")
+
+    def _owner(self, var: str) -> str:
+        cls = self._class(var)
+        if not cls or cls not in self.repo.declared:
+            return ""
+        return self.repo.identity(cls, self.fn.file if var == "$this" and self.fn is not None else "")
+
+    def _field(self, key: str) -> frozenset:
+        """A property this method did not set itself: whatever the other methods put there."""
+        var, prop = _property(key)
+        owner = self._owner(var) if var else ""
+        if not owner:
+            return _NONE
+        if var == "$this" and self.fn is not None:
+            self.fn.reads.add(prop)
+        return frozenset({("F", owner, prop, self.fn.name if var == "$this" and self.fn is not None else "", _ALL)})
+
+    def store(self, key: str, taint: frozenset, place: Step) -> None:
+        var, prop = _property(key)
+        owner = self._owner(var) if var else ""
+        if owner:
+            self._put(owner, prop, taint, place, var == "$this")
+
+    def _put(self, owner: str, prop: str, taint: frozenset, place: Step, own: bool) -> None:
+        if self.mute:
+            return
+        known = frozenset(lab for lab in taint if lab[0] == "S" or lab[0] == "F" and lab[1:3] != (owner, prop))
+        if known:
+            self.repo.fields.setdefault(prop.split("[")[0], {})[
+                (owner, prop, known, place, self.fn.name if own and self.fn is not None else "")] = None
+        given = frozenset(lab for lab in taint if lab[0] == "P")
+        if given and self.fn is not None:
+            self.fn.sets.add((owner, prop, given, place))
+
+    def save(self, var: str = "$this", only: set[str] | None = None) -> None:
+        """Keep what the properties of an object hold now, for the methods that read them."""
+        for key in [k for k in self.places if k.startswith(var + "->")]:
+            if self.env.get(key) and (only is None or any(_same_property(_property(key)[1], p) for p in only)):
+                self.store(key, self.env[key], self.places[key])
+
+    def _join(self, a: dict, b: dict) -> dict:
+        """Join of two paths; a property set on one of them only may still hold what other methods put there."""
+        out = _merge(a, b)
+        for one, other in ((a, b), (b, a)):
+            for k, v in one.items():
+                if k not in other and k in self.places:
+                    out[k] = v | self._field(k)
+        return out
 
     # ----- statements
     def stmt(self, node) -> None:
@@ -411,7 +691,7 @@ class _Walker:
                 self.env = dict(before)
                 for c in _kids(case):
                     self.stmt(c)
-                merged = _merge(merged, self.env)
+                merged = self._join(merged, self.env)
             self.env = dict(merged)
         elif t == "try_statement":
             before = dict(self.env)
@@ -419,10 +699,10 @@ class _Walker:
             for c in _kids(node):
                 if c.type == "catch_clause":
                     after = self.env
-                    self.env = _merge(before, after)             # the block may have stopped anywhere
+                    self.env = self._join(before, after)             # the block may have stopped anywhere
                     body = c.child_by_field_name("body")
                     self.stmt(body)
-                    self.env = after if _leaves(body) else _merge(after, self.env)
+                    self.env = after if _leaves(body) else self._join(after, self.env)
                 elif c.type == "finally_clause":
                     self.stmt(c.child_by_field_name("body"))
 
@@ -437,6 +717,7 @@ class _Walker:
         elif t == "return_statement":
             for c in _kids(node):
                 self.ret |= self.expr(c)
+            self.save()
         elif t == "expression_statement":
             before_tag = node.prev_sibling is not None and _t(node.prev_sibling).endswith("<?=")
             for c in _kids(node):
@@ -482,7 +763,7 @@ class _Walker:
             if _leaves(body) and ends:
                 self.env = ends.pop()
         for e in ends:
-            self.env = _merge(self.env, e)
+            self.env = self._join(self.env, e)
 
     def _loop(self, node) -> None:
         body = node.child_by_field_name("body")
@@ -503,7 +784,7 @@ class _Walker:
             if node.type == "while_statement":
                 self._apply(self.checks(node.child_by_field_name("condition"), True))
             self.stmt(body)
-            self.env = _merge(before, self.env)
+            self.env = self._join(before, self.env)
         self.loops -= 1
 
     # ----- checks
@@ -534,6 +815,12 @@ class _Walker:
             return []
         if cond.type == "unary_op_expression" and _t(cond).startswith("!"):
             return self.checks(cond.child_by_field_name("argument"), not truth)
+        if cond.type == "variable_name":                    # $ok = in_array($x, $list); if ($ok) ...
+            known = self.pure.get(_t(cond), ())
+            return self.checks(known[0][1], truth) if len(known) == 1 else []
+        start = self._start_check(cond, truth)
+        if start:
+            return start
         if cond.type == "binary_expression":
             op = _t(cond.child_by_field_name("operator")).lower()
             left, right = cond.child_by_field_name("left"), cond.child_by_field_name("right")
@@ -554,6 +841,9 @@ class _Walker:
             if (op in ("===", "==") and truth) or (op in ("!==", "!=") and not truth):
                 for a, b in ((left, right), (right, left)):
                     b = _unwrap(b)
+                    if self._host_of(a) and b is not None and b.type not in ("null", "boolean") and _t(b) not in ("''", '""') \
+                            and not self._picks_site(b):            # parse_url($x, PHP_URL_HOST) === 'example.com'
+                        return [(self._host_of(a), _SITE), *([(_key(a), _ALL)] if _key(a) and b.type == "string" else [])]
                     if _subject(a) and b is not None and (b.type == "string" or (
                             b.type == "encapsed_string" and all(c.type == "string_content" for c in _kids(b)))):
                         return [(_subject(a), _ALL)]
@@ -562,6 +852,8 @@ class _Walker:
             return []
         name = _t(cond.child_by_field_name("function")).lower().lstrip("\\")
         args = [_unwrap(a) for a in _kids(cond.child_by_field_name("arguments"))]
+        if name == "in_array" and len(args) >= 2 and self._host_of(args[0]) and not self.expr(args[1]):
+            return [(self._host_of(args[0]), _SITE), *([(_key(args[0]), _ALL)] if _key(args[0]) else [])]
         if name in ("in_array", "array_key_exists") and len(args) >= 2 and _subject(args[0]) and not self.expr(args[1]):
             return [(_subject(args[0]), _ALL)]
         if name == "isset" and len(args) == 1 and args[0].type == "subscript_expression":
@@ -572,9 +864,86 @@ class _Walker:
             return [(_key(args[0]), _ALL)]
         if name == "filter_var" and len(args) >= 2 and _key(args[0]) and _INT_FILTERS.search(_t(args[1])):
             return [(_key(args[0]), _ALL)]
-        if name == "preg_match" and len(args) >= 2 and _key(args[1]) and _pattern_is_strict(args[0]):
-            return [(_key(args[1]), _ALL - {SSRF})]
+        if name == "preg_match" and len(args) >= 2 and _key(args[1]) and _pattern_clears(args[0]):
+            return [(_key(args[1]), _pattern_clears(args[0]))]
         return []
+
+    def _picks_site(self, node) -> bool:
+        return any(_SITE & lab[-1] for lab in self.expr(node))
+
+    def _host_of(self, node) -> str:
+        """The URL variable whose host this is: ``parse_url($u, PHP_URL_HOST)``, or a variable or ``$parts['host']`` set from it."""
+        node = _unwrap(node)
+        if node is not None and node.type == "binary_expression" and _t(node.child_by_field_name("operator")) == "??":
+            node = _unwrap(node.child_by_field_name("left"))
+        whole = False
+        if node is not None and node.type == "subscript_expression":
+            parts = _kids(node)
+            whole = len(parts) == 2 and _t(parts[1]).strip("'\"") == "host"
+            node = _unwrap(parts[0]) if whole else None
+        if node is not None and node.type == "variable_name":       # `pure` forgets it once the URL is given another value
+            node = _unwrap(self.pure.get(_t(node), ((None, None),))[0][1])
+        if node is None or node.type != "function_call_expression" or _t(node.child_by_field_name("function")).lower() != "parse_url":
+            return ""
+        args = _kids(node.child_by_field_name("arguments"))
+        if len(args) != (1 if whole else 2) or not whole and _t(args[1]) != "PHP_URL_HOST":
+            return ""
+        return _key(args[0])
+
+    def _start_check(self, cond, truth: bool) -> list[tuple[str, frozenset[str]]]:
+        """What a test on the start of a URL rules out. ``/`` alone leaves ``//evil.com`` and ``/\\evil.com`` open."""
+        node, same = cond, truth
+        if cond.type == "binary_expression":
+            op = _t(cond.child_by_field_name("operator"))
+            left, right = _unwrap(cond.child_by_field_name("left")), _unwrap(cond.child_by_field_name("right"))
+            if op not in ("==", "===", "!=", "!==") or left is None or right is None:
+                return []
+            if left.type in _LITERALS:
+                left, right = right, left
+            node, same = left, truth == (op in ("==", "==="))
+        if node.type == "subscript_expression" and node is not cond and len(_kids(node)) == 2:              # $u[0] === '/'
+            index, text = _t(_kids(node)[1]), self._text(right)
+            if index == "0" and text == "/" and same:
+                return [(_key(_kids(node)[0]), frozenset({REDIRECT, _HOST}))]
+            if index == "1" and text in ("/", "\\") and not same:
+                return [(_key(_kids(node)[0]), frozenset({_TWO if text == "/" else _BACK}))]
+            return []
+        if node.type != "function_call_expression":
+            return []
+        name = _t(node.child_by_field_name("function")).lower().lstrip("\\")
+        args = [_unwrap(a) for a in _kids(node.child_by_field_name("arguments"))]
+        key = _key(args[0]) if args else ""
+        if not key or name not in ("str_starts_with", "str_contains", "strpos", "stripos", "substr", "mb_substr"):
+            return []
+        if (node is cond) != name.startswith("str_"):
+            return []
+        anywhere = name == "str_contains"
+        if name in ("substr", "mb_substr"):
+            text = self._text(right)
+            if len(args) != 3 or _t(args[1]) != "0" or _t(args[2]) != str(len(text)):
+                return []
+            site = False
+        else:
+            if len(args) != 2:
+                return []
+            if name in ("strpos", "stripos"):
+                if _t(right).lower() == "false" and _t(cond.child_by_field_name("operator")) in ("===", "!=="):
+                    anywhere, same = True, not same
+                elif _t(right) != "0" or same and _t(cond.child_by_field_name("operator")) not in ("===", "!=="):
+                    return []                                                   # false == 0
+            text, site = self._text(args[1]), self._picks_site(args[1])
+        if not same:
+            return [(key, frozenset({_TWO if text == "//" else _BACK}))] if text in ("//", "/\\") or anywhere and text == "\\" else []
+        if anywhere or site:
+            return []
+        if text == "/":
+            return [(key, frozenset({REDIRECT, _HOST}))]
+        return [(key, _SITE)] if re.search(r"^/[^/\\\0]|^[^/]*//[^/\\]+/|^\0/", text) else []
+
+    def _text(self, node) -> str:
+        """A string as text, with values as "\\0"."""
+        out = "".join(self._known(x) if _literal(x) is None else _literal(x) or "" for x in _pieces(node))
+        return out.replace("\\\\", "\\")
 
     # ----- values
     def assign(self, target, taint: frozenset) -> None:
@@ -602,22 +971,44 @@ class _Walker:
             for k in [k for k in self.env if k.startswith(root + "[")]:
                 del self.env[k]
             self.env[root] = self.env.get(root, _NONE) | taint
+        elif root != key and _property(key)[1]:
+            self._set_property(target, key, taint)
         else:
             self.env[key] = taint
 
+    def _set_property(self, target, key: str, taint: frozenset) -> None:
+        var, prop = _property(key)
+        exact = key == f"{var}->{prop}"
+        if not exact:                                       # $this->list[] = $x, $this->map[$k] = $x: adds to what is there
+            key = f"{var}->{prop}"
+            taint |= self._read(key, target)
+        for k in [k for k in self.env if k.startswith((key + "[", key + "->"))]:
+            del self.env[k]
+        self.env[key] = taint
+        if not self.mute:
+            self.places[key] = Step(self.rel, target.start_point[0] + 1)
+            if var == "$this" and self.fn is not None:
+                self.fn.writes.add(prop)
+
     def _read(self, key: str, node) -> frozenset:
         """Taint of a variable, element or property."""
+        if key.endswith("['tmp_name']") and not key.startswith(("$_GET", "$_POST", "$_REQUEST", "$_COOKIE")):
+            return _NONE                                    # PHP names the uploaded file, not the visitor
         if key in self.env:
-            return self.env[key]
+            inner = [v for k, v in self.env.items() if k.startswith(key + "[")] if "->" in key else []
+            return self.env[key].union(*inner)
         root = re.split(r"\[|->", key)[0]
         if root in _SUPERGLOBALS and not _FILES_SAFE.match(key) or _SERVER.match(key):
             line = node.start_point[0] + 1 if node is not None else self.line_hint
-            return frozenset({("S", self.rel, line, _ALL)})
+            return frozenset({("S", self.rel, line, _ALL - _SITE if _NOT_IN_A_LINK.match(root) else _ALL)})
+        prop = self._field(key)
+        if prop and "[" not in key:                         # the whole array: also what was put under its keys here
+            prop = prop.union(*(v for k, v in self.env.items() if k.startswith(key + "[")))
         while _is_part(key):
             key = re.sub(r"(?:\[[^\[]*|->\w*)$", "", key) if re.search(r"(?:\[[^\[]*|->\w*)$", key) else root
             if key in self.env:
-                return self.env[key]
-        return self.env.get(root, _NONE)
+                return self.env[key] | prop if not _is_part(key) else self.env[key]
+        return self.env.get(root, _NONE) | prop
 
     line_hint = 1
 
@@ -628,6 +1019,8 @@ class _Walker:
         self.line_hint = node.start_point[0] + 1
         if t == "variable_name":
             return self._read(_t(node), node)
+        if t == "scoped_property_access_expression":
+            return self._read(_key(node), node) if _key(node).startswith("$this->") else _NONE
         if t in ("subscript_expression", "member_access_expression", "nullsafe_member_access_expression"):
             parts = _kids(node)
             if t != "subscript_expression" and _t(parts[0]) in ("$request", "$this->request") \
@@ -640,6 +1033,8 @@ class _Walker:
         if t in ("assignment_expression", "reference_assignment_expression"):
             left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
             taint = self.expr(right)
+            if any({SSRF, PATH} & lab[-1] for lab in taint) and _property(_key(left))[1]:
+                taint = self._keeps_host(right, taint)
             self.assign(left, taint)
             value = _unwrap(right)
             if left is not None and left.type == "variable_name" and value is not None:
@@ -655,6 +1050,8 @@ class _Walker:
             taint = self.expr(node.child_by_field_name("right"))
             if op in (".=", "??="):
                 before = self.expr(left)
+                if op == ".=":
+                    taint = _placed(taint, self._so_far(_t(left)))
                 first, chain = self.defs.get(_t(left)), self.pure.get(_t(left))
                 self.assign(left, before | taint)
                 added = node.child_by_field_name("right")
@@ -708,11 +1105,28 @@ class _Walker:
         if t == "object_creation_expression":
             for c in _kids(node):
                 if c.type == "arguments":
-                    self._args(c)
+                    _nodes, taints = self._args(c)
+                    made = _t(_kids(node)[0]).rsplit("\\", 1)[-1].lower()
+                    if made in ("self", "static"):
+                        made = self._class("$this")
+                    build = self.repo.method(made, "__construct")
+                    if build is not None:
+                        self._follow(build, taints, node)
+                    if taints and _t(_kids(node)[0]).rsplit("\\", 1)[-1].lower() in _REDIRECT_CLASSES:
+                        self.record(REDIRECT, node, taints[0])
             return _NONE
         if t == "class_constant_access_expression":
             return _NONE
         return self._union(node)          # strings with variables, arrays, heredocs, match, throw, parentheses ...
+
+    def _keeps_host(self, node, taint: frozenset) -> frozenset:
+        """A property keeps no text, so note here whether the value can pick the host (``'https://a.example/' . $x`` cannot)."""
+        muted, self.mute = self.mute, True
+        lead = {lab[:-1] for lab in self._lead(node) if SSRF in lab[-1]}
+        self.mute = muted
+        if _URL.match(self._prefix(node)):
+            taint = _clean(taint, frozenset({PATH}))        # an address, not a file of this machine
+        return frozenset(lab for x in taint for lab in ([x] if x[:-1] in lead else _clean(frozenset({x}), frozenset({SSRF}))))
 
     @staticmethod
     def _is_pure(node) -> bool:
@@ -727,18 +1141,34 @@ class _Walker:
     def _string(self, node) -> frozenset:
         """Taint of a string being built. A value placed inside quotes can no longer break out once it is escaped."""
         out: frozenset = _NONE
-        quote = ""
+        quote = before = ""
         parts = _pieces(node)
         for i, part in enumerate(parts):
             text = _literal(part)
             if text is None:
                 after = _literal(parts[i + 1]) if i + 1 < len(parts) else None
                 inside = bool(quote) or (after or " ")[0] in "'\""
-                taint = self.expr(part)
+                taint = _placed(self.expr(part), before)
+                if before and _strips_slashes(part):
+                    taint = _clean(taint, _START) if _LOCATION.sub("", before) == "/" else taint
                 out |= _clean(taint, frozenset({_BARE})) if inside else taint
+                before += self._known(part)
             else:
                 quote = self._quote_state(text, quote)
+                before += text
         return out
+
+    def _known(self, node) -> str:
+        """Text of a variable that was last given a plain literal; any other value is "\\0"."""
+        value = self.defs.get(_key(node))
+        texts = [_literal(x) for x in _pieces(value)] if value is not None else [None]
+        return "\0" if None in texts else "".join(x or "" for x in texts)
+
+    def _so_far(self, var: str) -> str:
+        """What a string variable holds before something is appended to it, values as "\\0"."""
+        parts = [n for _f, n in self.pure.get(var, ())] or ([self.defs[var]] if var in self.defs else [])
+        texts = [_literal(x) for n in parts for x in _pieces(n)]
+        return "".join("\0" if x is None else x for x in texts) if parts else "\0"
 
     @staticmethod
     def _quote_state(text: str, quote: str) -> str:
@@ -752,13 +1182,16 @@ class _Walker:
         text = "".join(_literal(p) or "" for p in _pieces(args[0])) if all(_literal(p) is not None for p in _pieces(args[0])) else None
         if text is None or re.search(r"%\d+\$", text):
             return frozenset().union(*taints)
-        out, quote, last, i = _NONE, "", 0, 1
+        out, quote, last, i, before = _NONE, "", 0, 1, ""
         for m in _SPEC.finditer(text):
             quote = self._quote_state(text[last:m.start()], quote)
+            before += text[last:m.start()]
             last = m.end()
             if m.group(1) == "%":
+                before += "%"
                 continue
-            taint = taints[i] if i < len(taints) and m.group(1) in "sc" else _NONE
+            taint = _placed(taints[i], before) if i < len(taints) and m.group(1) in "sc" else _NONE
+            before += "\0"
             out |= _clean(taint, frozenset({_BARE})) if quote else taint
             i += 1
         return out
@@ -826,7 +1259,7 @@ class _Walker:
         self.rel, self.ret, self.html = rel, ret, html
         self.env = ends[0]
         for e in ends[1:]:
-            self.env = _merge(self.env, e)
+            self.env = self._join(self.env, e)
         if len(files) > 1:
             self._settle(known)
 
@@ -866,6 +1299,9 @@ class _Walker:
     # ----- calls
     def _args(self, arguments) -> tuple[list, list[frozenset]]:
         nodes = [_unwrap(a) for a in _kids(arguments)]
+        for n in nodes:
+            if n.type == "variable_name" and any(k.startswith(_t(n) + "->") for k in self.places):
+                self.save(_t(n))
         return nodes, [self.expr(n) if n.type not in _CLOSURES else _NONE for n in nodes]
 
     def _lead(self, node, depth: int = 0) -> frozenset:
@@ -890,6 +1326,13 @@ class _Walker:
             return self._lead(_kids(node)[0], depth + 1)
         return self.expr(node)
 
+    @staticmethod
+    def _template(node):
+        """The format string of a ``sprintf`` call."""
+        if node.type != "function_call_expression" or _t(node.child_by_field_name("function")).lower() != "sprintf":
+            return None
+        return next(iter(_kids(node.child_by_field_name("arguments"))), None)
+
     def _prefix(self, node, depth: int = 0) -> str:
         """Literal text a string starts with, or '' when it starts with a value."""
         node = _unwrap(node)
@@ -906,6 +1349,9 @@ class _Walker:
             return start + (_t(right)[1:-1] if start and left.type == "string" and right.type == "string" else "")
         if node.type == "variable_name" and _t(node) in self.defs:
             return self._prefix(self.defs[_t(node)], depth + 1)
+        if node.type == "conditional_expression":           # $https ? 'https://' : 'http://'
+            one, two = (self._prefix(node.child_by_field_name(x), depth + 1) for x in ("body", "alternative"))
+            return one if _URL.match(one) and _URL.match(two) and bool(_OPEN_HOST.match(one)) == bool(_OPEN_HOST.match(two)) else ""
         return ""
 
     def _call(self, node) -> frozenset:
@@ -928,6 +1374,12 @@ class _Walker:
             return self.source(node)
         if name == "file_get_contents" and args and "php://input" in _t(args[0]):
             return self.source(node)
+        if name == "header" and args and _LOCATION.match(self._prefix(args[0]) or self._prefix(self._template(args[0]))):
+            self.record(REDIRECT, node, first)
+            return _NONE
+        if name in _REDIRECT_CALLS and name not in self.repo.functions:
+            self.record(REDIRECT, node, first)
+            return _NONE
         if name in ("die", "exit", "printf", "vprintf", "print_r"):
             if name != "print_r" or len(args) < 2:
                 self.record(XSS, node, every)
@@ -992,12 +1444,31 @@ class _Walker:
         args, taints = self._args(node.child_by_field_name("arguments"))
         self.expr(obj)
         if _REQUEST.match(receiver) and name in _REQUEST_METHODS:
-            return self.source(node)
-        cls = self.fn.cls if receiver == "$this" and self.fn is not None else self.types.get(receiver, "")
+            by_link = name not in _NOT_IN_A_LINK_METHODS and not receiver.endswith(("cookies", "headers", "attributes"))
+            return self.source(node) if by_link else _clean(self.source(node), _SITE)
+        first = taints[0] if taints else _NONE
+        made = _unwrap(obj)
+        cls = self._class(receiver)
+        if made is not None and made.type == "object_creation_expression" and _kids(made):
+            cls = _t(_kids(made)[0]).rsplit("\\", 1)[-1].lower()
         target = self.repo.method(cls, name)
         if target is not None:
-            return self._follow(target, taints, node)
-        first = taints[0] if taints else _NONE
+            self.repo.summary(target)
+            self.save(receiver, target.reads)
+            out = self._follow(target, taints, node, receiver == "$this")
+            if receiver == "$this":
+                self._after(target)
+            if receiver.startswith("$this->") and name in _SQL_METHODS and _SQL_RECEIVER.search(receiver) \
+                    and not any(h[0] == SQL for h in target.hits):
+                self.record(SQL, node, first)               # a wrapper whose own query is not recognised
+            return out
+        if name in _REDIRECT_METHODS and _REDIRECT_RECEIVER.search(receiver) \
+                or name in ("to", "away") and receiver.lower() in ("redirect()", "\\redirect()"):
+            self.record(REDIRECT, node, first)
+            return _NONE
+        if name in ("header", "withheader") and len(args) >= 2 and _t(args[0]).strip("'\"").lower() == "location":
+            self.record(REDIRECT, node, taints[1])
+            return _NONE
         if name in _RAW_BUILDERS or (name in _SQL_METHODS and _SQL_RECEIVER.search(receiver)):
             self.record(SQL, node, first)
             return _NONE
@@ -1005,24 +1476,43 @@ class _Walker:
             return _clean(first, _SQL_ANY if name in ("quote", "escape") else frozenset({SQL}))
         return _NONE
 
+    def _after(self, called: _Fn) -> None:
+        """A method of the same object may have changed its properties."""
+        if self.fn is not None:
+            self.fn.reads |= called.reads
+            self.fn.writes |= called.writes
+        for key in list(self.env):
+            var, prop = _property(key)
+            if var == "$this" and any(_same_property(prop, w) for w in called.writes):
+                self.env[key] |= self._field(key)
+
     def _static(self, node) -> frozenset:
         scope = _t(node.child_by_field_name("scope")).rsplit("\\", 1)[-1].lower()
         name = _t(node.child_by_field_name("name")).lower()
         _args, taints = self._args(node.child_by_field_name("arguments"))
         if scope in ("request", "input") and name in _REQUEST_METHODS:
-            return self.source(node)
+            return _clean(self.source(node), _SITE) if name in _NOT_IN_A_LINK_METHODS else self.source(node)
         if scope in ("self", "static") and self.fn is not None:
             scope = self.fn.cls
         elif scope == "parent" and self.fn is not None:
             scope = self.repo.parents.get(self.fn.cls, "")
         target = self.repo.method(scope, name)
         if target is not None:
-            return self._follow(target, taints, node)
+            self.repo.summary(target)
+            own = self.fn is not None and scope in self.repo.ancestors(self.fn.cls)
+            if own:
+                self.save("$this", target.reads)
+            out = self._follow(target, taints, node, own)
+            if own:
+                self._after(target)
+            return out
+        if scope == "redirect" and name in ("to", "away") or scope == "response" and name == "redirect":
+            self.record(REDIRECT, node, taints[0] if taints else _NONE)
         if scope == "db" and name in _DB_STATIC:
             self.record(SQL, node, taints[0] if taints else _NONE)
         return _NONE
 
-    def _follow(self, fn: _Fn, taints: list[frozenset], node) -> frozenset:
+    def _follow(self, fn: _Fn, taints: list[frozenset], node, own: bool = False) -> frozenset:
         self.repo.summary(fn)
         if fn.state != "done":
             return _NONE                                # recursion
@@ -1031,7 +1521,7 @@ class _Walker:
         def subst(labels: Iterable) -> frozenset:
             out = set()
             for lab in labels:
-                if lab[0] == "S":
+                if lab[0] != "P":
                     out.add(lab)
                 elif lab[1] < len(taints):
                     out |= {(*a[:-1], a[-1] & lab[-1]) for a in taints[lab[1]] if a[-1] & lab[-1]}
@@ -1040,7 +1530,25 @@ class _Walker:
         for cls, file, line, labels, hops in list(fn.hits):
             if len(hops) < 8:
                 self.record(cls, node, subst(labels), file, line, (here, *hops))
-        return subst(fn.ret)
+        for owner, prop, labels, place in list(fn.sets):
+            self._put(owner, prop, subst(labels), place, own)
+        return self._returned(subst(fn.ret), fn, own)
+
+    def _returned(self, taint: frozenset, fn: _Fn, own: bool) -> frozenset:
+        """A property handed back by a method: from the same object, the value this method gave it counts."""
+        out: frozenset = _NONE
+        for lab in taint:
+            if lab[0] != "F" or lab[3] != fn.name or not fn.cls:
+                out |= {lab}
+                continue
+            key = f"$this->{lab[2]}"
+            if own and key in self.places and key in self.env and lab[2] not in fn.writes:
+                out |= {(*x[:-1], x[-1] & lab[-1]) for x in self.env[key] if x[-1] & lab[-1]}
+            elif own and self.fn is not None:
+                out |= {(*lab[:3], self.fn.name, lab[-1])}
+            else:
+                out |= {(*lab[:3], lab[3] + "!", lab[-1])}
+        return out
 
 
 def _production_files(root: Path, exclude_dirs: Iterable[str]) -> list[Path]:
@@ -1087,4 +1595,5 @@ def analyse_php_repo(root: Path, *, exclude_dirs: Iterable[str] = (), budget_s: 
             _Walker(repo, rel, None, repo.top_text(rel) or " ").stmt(tree.root_node)
         except RecursionError:
             log.warning("php taint: %s is nested too deeply, its top-level code was not fully read", rel)
+    repo.finish()
     return sorted(repo.findings, key=lambda f: (f.sink_file, f.sink_line, f.cls))

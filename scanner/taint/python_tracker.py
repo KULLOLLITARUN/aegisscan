@@ -180,6 +180,7 @@ class TaintFinding:
     source_line: int
     path: tuple[Step, ...]   # call hops from the source's function to the sink's function
     detail: str = ""         # extra facts about the sink (for ReDoS: which pattern, and where it is defined)
+    via: str = ""            # an object property that carried the value from one method to another, and where it was set
 
 
 @dataclass(frozen=True)

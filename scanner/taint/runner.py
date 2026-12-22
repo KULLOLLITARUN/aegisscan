@@ -20,7 +20,7 @@ from pathlib import Path
 from scanner.models.finding import Finding, FlowStep, Severity
 from scanner.static_analysis import status
 from scanner.taint.js_tracker import CODE, XSS, analyse_js_repo
-from scanner.taint.php_tracker import PHP_SUFFIXES, analyse_php_repo
+from scanner.taint.php_tracker import PHP_SUFFIXES, REDIRECT, analyse_php_repo
 from scanner.taint.python_tracker import CMD, PATH, REDOS, SQL, SSRF, BudgetExceeded, TaintFinding, analyse_repo
 
 log = logging.getLogger(__name__)
@@ -34,9 +34,11 @@ DEFAULT_BUDGET_S = 300
 # positives on real projects.
 CONFIDENCE = 0.75
 _LABEL = {SQL: "SQL injection", CMD: "OS command injection", PATH: "Path traversal", SSRF: "Server-side request forgery",
-          REDOS: "Regular expression denial of service (ReDoS)", CODE: "Code injection", XSS: "Cross-site scripting (XSS)"}
+          REDOS: "Regular expression denial of service (ReDoS)", CODE: "Code injection", XSS: "Cross-site scripting (XSS)",
+          REDIRECT: "Open redirect"}
 _SEVERITY = {SQL: Severity.HIGH, CMD: Severity.HIGH, PATH: Severity.MEDIUM, SSRF: Severity.MEDIUM, REDOS: Severity.HIGH, CODE: Severity.HIGH,
-             XSS: Severity.MEDIUM}
+             XSS: Severity.MEDIUM, REDIRECT: Severity.MEDIUM}
+_CATEGORY = {REDOS: "other", REDIRECT: "redirect"}          # the rest are injections
 
 
 def enabled() -> bool:
@@ -96,6 +98,8 @@ def _to_finding(target: Path, f: TaintFinding, same_sink: Iterable[TaintFinding]
     hops = "".join(f" -> call at {s.file}:{s.line}" for s in f.path)
     where = f"through {len(f.path)} call(s)" if f.path else (
         "in the same function" if f.source_file == f.sink_file else "through an included file")
+    if f.via:
+        where = f"through the object property {f.via}" + (f" and {len(f.path)} call(s)" if f.path else "")
     explanation = (f"{_LABEL[f.cls]}: a request value read at {f.source_file}:{f.source_line} reaches this call "
                    f"{where} with no sanitizer for this weakness on the way. Path: {f.source_file}:{f.source_line}"
                    f"{hops} -> sink at {f.sink_file}:{f.sink_line}. " + (f"{f.detail} A crafted value of a few dozen "
@@ -106,9 +110,9 @@ def _to_finding(target: Path, f: TaintFinding, same_sink: Iterable[TaintFinding]
     if others:
         more = len(others) - _MAX_SOURCES_LISTED
         explanation += (f" The same line also receives request values read at: {', '.join(others[:_MAX_SOURCES_LISTED])}"
-                        + (f" and {more} more" if more > 0 else "") + ". Fix each of them, or escape once at this line.")
+                        + (f" and {more} more" if more > 0 else "") + f". Fix each of them, or {'check the target' if f.cls == REDIRECT else 'escape'} once at this line.")
     sink = target / f.sink_file
-    return Finding(file_path=sink, issue_type=_LABEL[f.cls], category="other" if f.cls == REDOS else "injection", severity=_SEVERITY[f.cls],
+    return Finding(file_path=sink, issue_type=_LABEL[f.cls], category=_CATEGORY.get(f.cls, "injection"), severity=_SEVERITY[f.cls],
                    confidence=CONFIDENCE, line_start=f.sink_line, line_end=f.sink_line,
                    evidence=_line(sink, f.sink_line), explanation=explanation, rule_source=TOOL, cwe=[f.cwe],
                    flow=[FlowStep(file=f.source_file, line=f.source_line, role="source"),

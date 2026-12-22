@@ -280,3 +280,287 @@ def test_every_page_behind_a_shared_output_line_survives_deduplication(tmp_path)
     found, _dropped = deduplicate(run_aegis_taint(tmp_path))
     assert len(found) == 1
     assert all(f"p{i}.php:2" in found[0].explanation for i in range(3))
+
+
+# ----- open redirects
+@pytest.mark.parametrize("code", [
+    "header('Location: ' . $_GET['u']);",
+    "header (\"location:{$_REQUEST['u']}\", true, 302);",
+    "$u = trim($_GET['u']);\nheader(\"Location: $u\");",
+    "$h = 'Location: ' . $_GET['u'];\nheader($h);",
+    "header(sprintf('Location: %s', $_GET['u']));",
+    "$u = 'index.php';\nif (isset($_GET['u'])) { $u = $_GET['u']; }\nheader('Location: ' . $u);",
+    "header('Location: ' . ($_GET['u'] ?? '/'));",
+    "header('Location: ' . $_GET['u'] . '?ok=1');",
+    # the host is left open by the text before it
+    "header('Location: https://' . $_GET['h'] . '/x');",
+    "header('Location: //' . $_GET['h']);",
+    "header('Location: /' . $_GET['p']);",
+    "header('Location: https://example.com' . $_GET['p']);",
+    "$s = \"https://\";\nheader('Location: ' . $s . $_GET['h']);",
+    "$u = 'https://';\n$u .= $_GET['h'];\nheader('Location: ' . $u);",
+    "$u = '';\n$u .= $_GET['u'];\nheader('Location: ' . $u);",
+    "header('Location: https://' . urlencode($_GET['h']));",
+    "$h = $_GET['h'] . '/x';\nheader('Location: https://' . $h);",
+    "header('Location: ' . $scheme . '://' . $_GET['h']);",
+    # helpers and frameworks
+    "function go($u) { header('Location: ' . $u); exit; }\ngo($_GET['u']);",
+    "function to($p) { return 'https://' . $p; }\nheader('Location: ' . to($_GET['h']));",
+    "wp_redirect($_GET['u']);",
+    "function a($request) { return redirect($request->input('u')); }",
+    "function a($request) { return redirect()->away($request->input('u'))->with('a', 1); }",
+    "function a($request) { return Redirect::to($request->input('u')); }",
+    "function a($request) { return new RedirectResponse($request->query->get('u')); }",
+    "class C extends B { function a($request) { return $this->redirect($request->query->get('u')); } }",
+    "$response->withHeader('Location', $_GET['u']);",
+])
+def test_open_redirects_are_found(tmp_path, code):
+    assert _classes(_scan(tmp_path, code)) == ["open_redirect"]
+
+
+@pytest.mark.parametrize("code", [
+    "header('Location: /page?id=' . $_GET['id']);",
+    "header(\"Location: index.php?id={$_GET['id']}&n={$_GET['n']}\");",
+    "header(sprintf('Location: /p/%s', $_GET['id']));",
+    "header('Location: https://example.com/' . $_GET['p']);",
+    "header('Location: ' . $base . $_GET['p']);",
+    "$u = 'index.php';\n$u .= '?id=' . $_GET['id'];\n$u .= $_GET['n'];\nheader('Location: ' . $u);",
+    "$p = '/' . $_GET['p'];\nheader('Location: https://example.com' . $p);",
+    "header('Location: ' . urlencode($_GET['p']) . '.php');",
+    "header('Location: /' . ltrim($_GET['p'], '/\\\\'));",
+    "header('Location: /u/' . (int) $_GET['id']);",
+    "header('Location: ?' . http_build_query($_GET));",
+    "header('X-Name: ' . $_GET['n']);",
+    # a link cannot set these in the victim's browser
+    "header('Location: ' . $_SERVER['PHP_SELF']);",
+    "header('Location: https://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI']);",
+    "header('Location: ' . $_SERVER['HTTP_REFERER']);",
+    "header('Location: ' . $_COOKIE['back']);",
+    "function a($request) { return redirect($request->header('referer')); }",
+    "function a($request) { return redirect($request->headers->get('referer')); }",
+    # helpers: the caller decides how the URL starts
+    "function go($u) { header('Location: ' . $u); exit; }\ngo('/page?id=' . $_GET['id']);",
+    "function go($q) { header('Location: /page?q=' . $q); exit; }\ngo($_GET['q']);",
+    "function a($request) { return redirect('/posts/' . $request->input('id')); }",
+    "function a($request) { return redirect()->route('posts', $request->input('id')); }",
+    "wp_safe_redirect($_GET['u']);",
+    "function redirect($page) { return 1; }\nredirect($_GET['p']);",
+    # checks that pin the site
+    "$u = $_GET['u'];\nif (!in_array($u, ['/a', '/b'])) { exit; }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\nif (parse_url($u, PHP_URL_HOST) !== 'example.com') { exit; }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\nif (parse_url($u, PHP_URL_HOST) === $_SERVER['HTTP_HOST']) { header('Location: ' . $u); }",
+    "$u = $_GET['u'];\n$h = parse_url($u, PHP_URL_HOST);\nif (!in_array($h, $hosts, true)) { die('no'); }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\n$p = parse_url($u);\nif ($p['host'] !== 'example.com') { exit; }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\nif (strpos($u, 'https://example.com/') === 0) { header('Location: ' . $u); }",
+    "$u = $_GET['u'];\nif (!str_starts_with($u, $base . '/')) { exit; }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\nif (!preg_match('#^/(?!/|\\\\\\\\)#', $u)) { exit; }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\nif (preg_match('/^\\/[a-z0-9_-]+/i', $u)) { header('Location: ' . $u); }",
+    "$u = $_GET['u'];\nif (preg_match('/^[a-z]+\\.php$/', $u)) { header('Location: ' . $u); }",
+    "$u = $_GET['u'];\nif (!str_starts_with($u, '/')) { exit; }\nif (str_starts_with($u, '//') || str_starts_with($u, '/\\\\')) { exit; }\n"
+    "header('Location: ' . $u);",                                               # monica
+    "$u = $_GET['u'];\nif ($u[0] !== '/' || $u[1] === '/' || $u[1] === '\\\\') { exit; }\nheader('Location: ' . $u);",
+    "$u = $_GET['u'];\nif (substr($u, 0, 1) === '/' && strpos($u, '//') === false && strpos($u, '\\\\') === false) { header('Location: ' . $u); }",
+    "$b = url('/');\n$u = $_GET['u'] ?? $b;\n$i = parse_url($u);\n$o = parse_url($b);\n"
+    "$same = ($i['host'] ?? '') === ($o['host'] ?? '') && ($i['port'] ?? 0) === ($o['port'] ?? 0);\n"
+    "if (!$same) { exit; }\nheader('Location: ' . $u);",                         # BookStack
+    "$u = $_GET['u'];\nif (!str_starts_with($u, '/')) { exit; }\nheader('Location: https://example.com' . $u);",
+    "$t = '';\nswitch (intval($_GET['r'])) { case 1: $t = 'a.php'; break; case 2: $t = 'https://b.example'; break; }\nheader('Location: ' . $t);",
+])
+def test_redirects_that_stay_on_a_known_site(tmp_path, code):
+    assert _classes(_scan(tmp_path, code)) == []
+
+
+@pytest.mark.parametrize("check", [
+    "if (preg_match('/https?:\\/\\//i', $u)) { exit; }",                         # //evil.com
+    "if (strpos($u, 'info.php') === false) { exit; }",                           # //evil.com/info.php
+    "if (strpos($u, 'https://example.com') !== 0) { exit; }",                    # https://example.com.evil.com
+    "if (!str_starts_with($u, '/')) { exit; }",                                  # //evil.com
+    "if (!str_starts_with($u, $base)) { exit; }",                                # the base may end without a slash
+    "if (strpos($u, 'https://example.com/')) { exit; }",                         # 0 is false: nothing is rejected
+    "if (strpos($u, 'https://example.com/') != 0) { exit; }",                    # not found is false, and false == 0
+    "if (!str_starts_with($u, '/') || str_starts_with($u, '//')) { exit; }",     # /\\evil.com
+    "if (str_starts_with($u, '//') || str_starts_with($u, '/\\\\')) { exit; }",  # https://evil.com
+    "if ($u[0] !== '/' || $u[1] === '/') { exit; }",
+    "if (substr($u, 0, 1) !== '/') { exit; }",
+    "if (substr($u, 0, 5) !== '/app/x') { exit; }",
+    "if (!str_contains($u, 'https://example.com/')) { exit; }",
+    "$ok = str_starts_with($u, '/app/');\n$u = $_GET['w'];\nif (!$ok) { exit; }",
+    "$i = parse_url($u);\n$ok = $i['host'] === 'example.com' || $debug;\nif (!$ok) { exit; }",
+    "if (!preg_match('#^/#', $u)) { exit; }",
+    "if (!preg_match('#^/[^/]#', $u)) { exit; }",                                # /\evil.com
+    "if (!preg_match('#^/\\w*#', $u)) { exit; }",                                # the word may be empty
+    "if (!preg_match('#^/\\w|x#', $u)) { exit; }",                               # the other alternative
+    "if (!preg_match('#^[\\w/]+$#', $u)) { exit; }",                             # //2130706433
+    "if (parse_url($u, PHP_URL_HOST)) { exit; }",                                # ///evil.com does not parse
+    "if (parse_url($u, PHP_URL_HOST) != '') { exit; }",
+    "if (parse_url($u, PHP_URL_HOST) !== parse_url($_GET['v'], PHP_URL_HOST)) { exit; }",
+    "if (parse_url($u, PHP_URL_HOST) === 'evil.com') { exit; }",                 # a block list
+    "if (parse_url($u, PHP_URL_SCHEME) !== 'https') { exit; }",
+    "$h = parse_url($u, PHP_URL_HOST);\n$u = $_GET['w'];\nif ($h !== 'example.com') { exit; }",
+    "if (parse_url($u, PHP_URL_HOST) !== 'example.com') { log_it(); }",
+    "$u = htmlspecialchars($u);",
+    "$u = filter_var($u, FILTER_VALIDATE_URL);",
+    "$u = '/' . ltrim($u, '/');",                                                # /\evil.com
+])
+def test_weak_redirect_checks_are_still_reported(tmp_path, check):
+    assert _classes(_scan(tmp_path, f"$u = $_GET['u'];\n{check}\nheader('Location: ' . $u);")) == ["open_redirect"]
+
+
+def test_a_host_check_does_not_clear_other_weaknesses(tmp_path):
+    code = "$u = $_GET['u'];\nif (parse_url($u, PHP_URL_HOST) !== 'example.com') { exit; }\necho $u;"
+    assert _classes(_scan(tmp_path, code)) == ["xss"]
+
+
+def test_redirect_findings_share_a_category_with_the_rule_for_the_same_line(tmp_path):
+    (tmp_path / "a.php").write_text("<?php\n$u = $_GET['u'];\nheader('Location: ' . $u);\n", encoding="utf-8")
+    found = run_aegis_taint(tmp_path)
+    assert [(f.category, f.issue_type, f.cwe, f.severity.value) for f in found] == [("redirect", "Open redirect", ["CWE-601"], "medium")]
+
+
+@pytest.mark.parametrize("change,found", [("", []), ("$n = $_GET['m'];\n", ["path_traversal"])])
+def test_a_check_kept_in_a_variable_holds_until_the_value_changes(tmp_path, change, found):
+    code = f"$n = $_GET['n'];\n$ok = in_array($n, ['a', 'b']);\n{change}if (!$ok) {{ exit; }}\ninclude $n;"
+    assert _classes(_scan(tmp_path, code)) == found
+
+
+# ----- object properties between methods
+_RUNS = "\nfunction _all($o) { $o->a(1); $o->b($db); $o->c(); $o->show(); $o->get(); $o->go(); }\n"       # one object runs them all
+
+
+@pytest.mark.parametrize("code,cls", [
+    ("class C { function a() { $this->n = $_GET['n']; } function b() { echo $this->n; } }", "xss"),
+    ("class C { function b() { echo $this->n; } function a() { $this->n = $_GET['n']; } }", "xss"),
+    ("class C { function a() { if ($x) { $this->n = $_GET['n']; } } function b() { echo $this->n; } }", "xss"),
+    ("class C { function a() { if ($x) { $this->n = $_GET['n']; return 1; } $this->n = ''; } function b() { echo $this->n; } }", "xss"),
+    ("class C { private $u; function __construct($u) { $this->u = $u; } function go() { system($this->u); } }\n"
+     "$c = new C($_GET['u']);\n$c->go();", "command_injection"),
+    ("class C { function __construct(private string $u) {} function go() { system($this->u); } }\n(new C($_GET['u']))->go();", "command_injection"),
+    ("class C { function set($v) { $this->v = $v; } function go() { include $this->v; } }\n"
+     "function f(C $c) { $c->set($_GET['v']); }", "path_traversal"),
+    ("class C { function a() { $this->load(); echo $this->n; } function load() { $this->n = $_GET['n']; } }", "xss"),
+    ("class C { function a() { $this->n = ''; $this->load(); echo $this->n; } function load() { $this->n = $_GET['n']; } }", "xss"),
+    ("class C { function a() { $this->n = $_GET['n']; $this->show(); $this->n = ''; } function show() { echo $this->n; } }", "xss"),
+    ("class C { function a() { $this->d['n'] = $_GET['n']; } function b() { echo $this->d['n']; } }", "xss"),
+    ("class C { function a() { $this->d['n'] = $_GET['n']; } function b() { foreach ($this->d as $v) { echo $v; } } }", "xss"),
+    ("class C { function a() { $this->d[] = $_GET['n']; $this->d[] = 'x'; } function b() { echo implode(',', $this->d); } }", "xss"),
+    ("class C { function a($k) { $this->d[$k] = $_GET['n']; } function b() { echo $this->d['title']; } }", "xss"),
+    ("class C { function a() { $this->q = 'SELECT 1'; $this->q .= ' WHERE a=' . $_GET['a']; } function b($db) { $db->query($this->q); } }",
+     "sql_injection"),
+    ("class C { function a() { self::$n = $_GET['n']; } static function b() { echo static::$n; } }", "xss"),
+    ("class B { function show() { echo $this->n; } }\nclass C extends B { function a() { $this->n = $_GET['n']; } }", "xss"),
+    ("class B { function a() { $this->n = $_GET['n']; } }\nclass C extends B { function show() { echo $this->n; } }", "xss"),
+    ("class B { function __construct($n) { $this->n = $n; } function show() { echo $this->n; } }\n"
+     "class C extends B { function __construct($n) { parent::__construct($n); } }\nnew C($_GET['n']);", "xss"),
+    # from property to property, through a getter, and through an object kept in a property
+    ("class C { function a() { $this->x = $_GET['n']; } function b() { $this->y = $this->x; } function c() { echo $this->y; } }", "xss"),
+    ("class C { function a() { $this->n = $_GET['n']; } function get() { return $this->n; } }\n$c = new C();\necho $c->get();", "xss"),
+    ("class R { function __construct() { $this->g = $_GET; } function param($k) { return $this->g[$k]; } }\n"
+     "class C { private R $r; function b() { system($this->r->param('x')); } }", "command_injection"),
+    ("class R { function run($c) { system($c); } }\nclass C { function __construct(private R $r) {} function b() { $this->r->run($_GET['c']); } }",
+     "command_injection"),
+    ("class R { function run($c) { system($c); } }\nclass C { function __construct() { $this->r = new R(); } "
+     "function b() { $this->r->run($_GET['c']); } }", "command_injection"),
+    ("class U { public $n; }\nfunction show(U $u) { echo $u->n; }\n$u = new U();\n$u->n = $_GET['n'];\nshow($u);", "xss"),
+    ("class C { function a() { $this->u = 'https://' . $_GET['h']; } function b() { curl_init($this->u); } }", "ssrf"),
+    ("class C { function a() { $this->to = $_GET['u']; } function b() { header('Location: ' . $this->to); } }", "open_redirect"),
+    ("class Db { function query($q) { return $this->run($q); } }\nclass C { private Db $db; function a() { $this->db->query('SELECT ' . $_GET['a']); } }",
+     "sql_injection"),
+])
+def test_properties_carry_values_between_methods(tmp_path, code, cls):
+    assert _classes(_scan(tmp_path, code + _RUNS)) == [cls]
+
+
+@pytest.mark.parametrize("code", [
+    "class C { function a() { $this->n = (int) $_GET['n']; } function b() { echo $this->n; } }",
+    "class C { function a() { $this->n = $_GET['n']; $this->n = (int) $this->n; } function b() { echo $this->n; } }",
+    "class C { function a() { $this->n = htmlspecialchars($_GET['n']); } function b() { echo $this->n; } }",
+    "class C { function a() { $this->n = $_GET['n']; } function b() { $this->n = 'x'; echo $this->n; } }",
+    "class C { function a() { $this->n = $_GET['n']; } function b() { echo htmlspecialchars($this->n); } }",
+    "class C { function a() { $this->n = $_GET['n']; } function b() { if (!in_array($this->n, ['a'])) { return; } echo $this->n; } }",
+    "class C { function a() { $this->n = $_GET['n']; if (!ctype_digit($this->n)) { $this->n = ''; } } function b() { echo $this->n; } }",
+    "class C { function a() { $this->n = $_GET['n']; } function b() { echo $this->m; } }",
+    "class C { function a() { $this->d['n'] = $_GET['n']; } function b() { echo $this->d['id']; } }",
+    # other classes, also two subclasses of one parent, and two classes with one name
+    "class C { function a() { $this->n = $_GET['n']; } }\nclass D { function b() { echo $this->n; } }",
+    "class B {}\nclass C extends B { function a() { $this->n = $_GET['n']; } }\nclass D extends B { function b() { echo $this->n; } }",
+    "class C { function __construct($n) { $this->n = $n; } function b() { echo $this->n; } }\nnew C('fixed');",
+    "class C { function a() { $this->u = 'https://a.example/' . $_GET['id']; } function b() { curl_init($this->u); } }",
+    "class C { function a() { $this->u = 'https://a.example/' . $_GET['id']; } function b() { return file_get_contents($this->u); } }",
+    "class C { function a() { $this->to = '/page?id=' . $_GET['id']; } function b() { header('Location: ' . $this->to); } }",
+    "class C { function a() { $this->x = $this->y; $this->y = $this->x; } function b() { echo $this->x; } }",
+])
+def test_properties_that_hold_no_request_value(tmp_path, code):
+    assert _classes(_scan(tmp_path, code + _RUNS)) == []
+
+
+@pytest.mark.parametrize("extra,found", [
+    ("", []),                                                                     # two pages of one controller
+    ("function run(C $c) { $c->one(); }\nfunction other(C $c) { $c->two(); }", []),
+    ("function run(C $c) { $c->one(); $c->two(); }", ["xss"]),
+    ("class D extends C { function all() { $this->one(); $this->two(); } }", ["xss"]),
+])
+def test_two_methods_are_linked_only_if_something_runs_both(tmp_path, extra, found):
+    code = "class C { function one() { $this->n = $_GET['n']; } function two() { echo $this->n; } }\n"
+    assert _classes(_scan(tmp_path, code + extra)) == found
+
+
+def test_a_class_inside_a_condition_does_not_link_its_own_methods(tmp_path):
+    code = ("if (!class_exists('C')) { class C { function a() { $this->n = $_GET['n']; } function b() { echo $this->n; }\n"
+            "function p() { $this->a(); } function q() { $this->b(); } } }\n")
+    assert _scan(tmp_path, code) == []
+    assert _classes(_scan(tmp_path, code + "$c = new C();\n$c->p();\n$c->q();")) == ["xss"]
+
+
+@pytest.mark.parametrize("extra,found", [
+    ("function down() { $this->f = $_GET['f']; readfile($this->path()); }", [(4, 4)]),         # its own value, not up()'s
+    ("function down() { $this->f = 'fixed'; readfile($this->path()); }", []),
+    ("function down() { readfile($this->path()); }", []),
+    ("}\nfunction other() { $c = new C(); readfile($c->path());", []),
+    ("}\nfunction other() { $c = new C(); $c->up(); readfile($c->path());", [(5, 3)]),
+    ("}\nfunction other() { $c = new C(); readfile($c->load());", [(5, 2)]),
+])
+def test_a_value_returned_by_a_getter_belongs_to_its_caller(tmp_path, extra, found):
+    code = ("class C { function path() { return '/x/' . $this->f; }\n"
+            "function load() { $this->read(); return $this->f; } function read() { $this->f = $_GET['f']; }\n"
+            "function up() { $this->f = $_POST['f']; $y = $this->path(); }\n")
+    assert [(f.sink_line - 1, f.source_line - 1) for f in _scan(tmp_path, code + extra + " }")] == found
+
+
+def test_the_most_direct_source_is_named(tmp_path):
+    code = ("class C {\n function form() { $this->f = $_GET['f']; }\n function up() { $this->f = $_POST['f']; $this->del(); }\n"
+            " function del() { unlink($this->f); }\n function run() { $this->form(); $this->up(); }\n}")
+    assert [f.source_line for f in _scan(tmp_path, code)] == [4]
+
+
+def test_the_temporary_name_of_an_upload_is_not_a_request_value(tmp_path):
+    code = "class R { function __construct() { $this->f = $_FILES; } function read($n) { return file_get_contents($this->f[$n]['%s']); } }"
+    assert _scan(tmp_path, code % "tmp_name") == []
+    assert _classes(_scan(tmp_path, code % "name")) == ["path_traversal"]
+
+
+def test_an_address_with_a_chosen_scheme_is_not_a_file(tmp_path):
+    code = ("class C { function __construct() { $this->u = ($s ? 'https://' : 'http://') . 'a.example' . $_GET['p']; }"
+            " function b() { unlink($this->u); } }")
+    assert _scan(tmp_path, code) == []
+
+
+def test_classes_sharing_a_name_do_not_share_properties(tmp_path):
+    found = _scan(tmp_path, {"a.php": "class C { function a() { $this->n = $_GET['n']; } }", "b.php": "class C { function b() { echo $this->n; } }"})
+    assert found == []
+
+
+def test_a_finding_names_the_property_and_where_it_was_set(tmp_path):
+    (tmp_path / "a.php").write_text("<?php\nclass C {\n function a() {\n  $v = $_GET['n'];\n  $this->n = $v;\n }\n"
+                                    " function b() { $this->a(); $this->c(); }\n function c() { echo $this->n; }\n}\n", encoding="utf-8")
+    found = run_aegis_taint(tmp_path)
+    assert [f.line_start for f in found] == [8]
+    assert "through the object property $n (set at a.php:5)" in found[0].explanation
+    assert [(s.line, s.role) for s in found[0].flow] == [(4, "source"), (8, "sink")]
+
+
+def test_many_linked_properties_finish_quickly(tmp_path):
+    body = "".join(f"function m{i}() {{ $this->p{i} = $this->p{(i * 7) % 300} . $this->p{(i + 1) % 300}; echo $this->p{i}; }}\n" for i in range(300))
+    started = time.monotonic()
+    found = _scan(tmp_path, f"class C {{ function __construct() {{ $this->p0 = $_GET['a']; }}\n{body} }}\n"
+                  "function _all($o) { " + "".join(f"$o->m{i}(); " for i in range(300)) + "}")
+    assert found and time.monotonic() - started < 20

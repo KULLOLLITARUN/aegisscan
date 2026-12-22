@@ -158,7 +158,21 @@ def _kw_keys_ok(keywords: list[ast.keyword]) -> bool | None:
                               for key in keys) and not any(key.split("__")[0] in ("user", "owner", "author") for key in keys)
 
 
-def _py_findings(path: Path, text: str) -> list[Finding]:
+# Code under an admin directory of the scanned project sits behind staff-only routing, so the permission is in the
+# URL configuration rather than the handler. "dashboard" or "internal" are left out: they often hold user-facing code.
+_STAFF_DIRS = {"admin", "admins", "backoffice", "back-office", "staff"}
+
+
+def _staff_area(path: Path, target: Path) -> bool:
+    """Judged below *target* only: where the project itself is stored says nothing about its routes."""
+    try:
+        parts = path.resolve().relative_to(target).parts[:-1]
+    except (OSError, ValueError):
+        return False
+    return any(part.lower() in _STAFF_DIRS for part in parts)
+
+
+def _py_findings(path: Path, text: str, staff: bool = False) -> list[Finding]:
     tree = ast.parse(text)
     lines = text.splitlines()
     out: list[Finding] = []
@@ -175,7 +189,7 @@ def _py_findings(path: Path, text: str) -> list[Finding]:
             continue
         body_text = _src(fn)
         id_params = {a.arg for a in fn.args.args if _PY_ID_PARAM.match(a.arg)}
-        guarded = bool(_IDENTITY_PY.search(body_text))
+        guarded = bool(_IDENTITY_PY.search(body_text)) or staff
         writes = bool(re.search(r"\.(delete|save|update)\(|session\.(delete|commit)|db\.session\.commit", body_text))
         picked = bool(_PICKED.search(body_text))
         for node in ast.walk(fn):
@@ -236,6 +250,8 @@ def _py_idor_call(path, lines, node: ast.Call, id_params: set[str], writes: bool
     if name in ("get_object_or_404", "get_or_404", "first_or_404") and isinstance(func, ast.Name):
         if node.args:
             model = _src(node.args[0])
+            if model.startswith("self."):
+                return          # self.queryset / self.get_queryset(): the view class decides what the user may see
         ok = _kw_keys_ok(node.keywords)
         hit = bool(ok) and all(id_expr(k.value) for k in node.keywords)
     elif name == "get" and re.search(r"\.objects$|^objects$", receiver):
@@ -313,7 +329,8 @@ def _js_chain_root(fn_node) -> str:
     return text
 
 
-def _js_findings(path: Path, source: bytes, root, guarded_names: frozenset[str] = frozenset()) -> list[Finding]:
+def _js_findings(path: Path, source: bytes, root, guarded_names: frozenset[str] = frozenset(),
+                 staff: bool = False) -> list[Finding]:
     text = source.decode("utf-8", errors="replace")
     lines = text.splitlines()
     out: list[Finding] = []
@@ -326,7 +343,8 @@ def _js_findings(path: Path, source: bytes, root, guarded_names: frozenset[str] 
 
     for func in (n for n in _walk(root) if n.type in _JS_FUNCTIONS):
         body = _no_comments(_t(func))
-        guarded = bool(_IDENTITY_JS.search(body)) or _js_func_name(func) in guarded_names or _behind_guard_middleware(func)
+        guarded = (bool(_IDENTITY_JS.search(body)) or _js_func_name(func) in guarded_names or _behind_guard_middleware(func)
+                   or staff)
         picked = bool(_PICKED.search(body))
         for node in _own(func):
             if node.type == "call_expression":
@@ -369,13 +387,12 @@ def _js_mass_call(path, lines, node, fn, named, add) -> None:
         return
     if prop not in _JS_MASS_CALLS or root in _NOT_MODEL_OWNERS or not owner:
         return
-    # `api.topics.create(req, req.body)` and `pagination.create(page, n, req.query)` are service calls, not ORM writes:
-    # a creator on a lower-case name counts only when it is a known ORM handle.
-    if prop not in ("update", "set") and not (
-            root[:1].isupper() or root in ("prisma", "db", "models", "knex", "mongoose", "sequelize") or owner.startswith("this.")):
-        return
+    # `api.topics.create(req, req.body)` hands the request to a service, which picks the fields itself.
     if any(a.type == "identifier" and _t(a) in ("req", "request") for a in named):
         return
+    # `pagination.create(page, n, req.query)`: a creator on a lower-case name takes the record first.
+    if prop == "create" and not (root[:1].isupper() or root in ("prisma", "db", "models") or owner.startswith("this.")):
+        named = named[:1]
     candidates = list(named)
     # { $set: req.body } / { data: req.body } / { ...req.body }
     for a in named:
@@ -492,14 +509,14 @@ def _guarded_handler_names(root) -> set[str]:
 # --------------------------------------------------------------------------- entry points
 
 
-def analyze_file(path: Path, guarded_names: frozenset[str] = frozenset()) -> list[Finding]:
+def analyze_file(path: Path, guarded_names: frozenset[str] = frozenset(), staff: bool = False) -> list[Finding]:
     """Analyze one Python or JS/TS file; returns [] on any failure."""
     suffix = path.suffix.lower()
     try:
         if path.stat().st_size > _MAX_FILE_BYTES:
             return []
         if suffix == ".py":
-            return _py_findings(path, path.read_text(encoding="utf-8", errors="replace"))
+            return _py_findings(path, path.read_text(encoding="utf-8", errors="replace"), staff)
         lang = _load_language(suffix)
         if lang is None:
             return []
@@ -507,7 +524,7 @@ def analyze_file(path: Path, guarded_names: frozenset[str] = frozenset()) -> lis
         if looks_minified(source.decode("utf-8", errors="replace")):
             return []
         from tree_sitter import Parser  # noqa: PLC0415
-        return _js_findings(path, source, Parser(lang).parse(source).root_node, guarded_names)
+        return _js_findings(path, source, Parser(lang).parse(source).root_node, guarded_names, staff)
     except (OSError, SyntaxError, ValueError, RecursionError) as exc:
         log.debug("route logic check skipped %s: %s", path, exc)
         return []
@@ -572,7 +589,7 @@ def run_route_logic(
         if path.name.lower().endswith((".min.js", ".d.ts")) or not path.is_file():
             continue
         try:
-            found.extend(analyze_file(path, guarded))
+            found.extend(analyze_file(path, guarded, _staff_area(path, target)))
         except Exception as exc:  # one bad file must not stop a scan
             log.debug("route logic check failed on %s: %s", path, exc)
     return found

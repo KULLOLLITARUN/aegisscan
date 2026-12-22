@@ -16,9 +16,10 @@ from the scanned repository is executed.
   traversal, ``shell-quote``/``shellescape`` clear commands, ``mysql.escape`` clears SQL.
 * Tagged templates (``prisma.$queryRaw`\\`...${x}\\```) are parameterised by the driver and never a sink.
 
-A guard that rejects and leaves (``if (!PATTERN.test(x)) throw ...``, ``if (!allowed.includes(x)) return``,
-``if (!full.startsWith(base)) throw``) marks ``x`` as validated for the rest of the function. Validation by a
-helper function is not recognised.
+A guard that rejects and leaves clears the value it checked, from that point on and only for the classes the check
+rules out: an allow-list (``if (!ALLOWED.includes(x)) return``), a strict anchored pattern defined in the same file,
+``!built.startsWith(base)`` on a ``path.join``/``path.resolve`` result, and helpers named like ``isPathInside``.
+Anything weaker (raw ``startsWith``, unanchored or imported patterns, other helpers) does not clear it.
 """
 from __future__ import annotations
 
@@ -132,46 +133,45 @@ def _t(node) -> str:
 
 
 _PATH_BUILDERS = frozenset({"path.join", "path.resolve", "path.normalize", "path.posix.join", "path.win32.join"})
-_VALIDATOR_NAME = re.compile(r"^(?:isPathInside|isInside|isWithin\w*|isSafe\w*|isValid\w*|isAllowed\w*|validate\w*|assertSafe\w*)$")
+_PATH_VALIDATOR = re.compile(r"^(?:isPathInside|isInside|isWithin\w*|is(?:Safe|Valid|Allowed)\w*(?:Path|File|Dir)\w*)$")
+_URL_VALIDATOR = re.compile(r"^is(?:Safe|Valid|Allowed)\w*(?:Url|URL|Host|Origin)\w*$")
+_NAMES = ("identifier", "member_expression")
 
 
 def _leaves(node) -> bool:
-    """True when a statement ends the function or request (``throw``, ``return``) somewhere on its straight path."""
-    return node is not None and any(n.type in ("throw_statement", "return_statement") for n in _iter_nodes(node))
+    """True when the statement always leaves the function: ``throw`` / ``return``, or a block ending in one."""
+    if node is None:
+        return False
+    if node.type == "statement_block":
+        body = [c for c in node.named_children if c.type != "comment"]
+        return bool(body) and _leaves(body[-1])
+    return node.type in ("throw_statement", "return_statement")
 
 
-def _rejected_checks(cond) -> set[str]:
-    """Expressions a condition validates when the branch it guards is left: ``!P.test(x)``, ``!list.includes(x)``,
-    ``!x.startsWith(base)``, joined by ``||`` / ``&&``."""
-    out: set[str] = set()
-    if cond is None:
-        return out
-    if cond.type == "parenthesized_expression":
-        for c in cond.named_children:
-            out |= _rejected_checks(c)
-    elif cond.type == "binary_expression" and _t(cond.child_by_field_name("operator")) in ("||", "&&"):
-        out |= _rejected_checks(cond.child_by_field_name("left")) | _rejected_checks(cond.child_by_field_name("right"))
-    elif cond.type == "unary_expression" and _t(cond.child_by_field_name("operator")) == "!":
-        call = cond.child_by_field_name("argument")
-        while call is not None and call.type == "parenthesized_expression" and call.named_children:
-            call = call.named_children[0]
-        if call is not None and call.type == "call_expression":
-            fn = call.child_by_field_name("function")
-            args = call.child_by_field_name("arguments")
-            named = [c for c in args.named_children if c.type != "comment"] if args is not None else []
-            if fn is not None and fn.type == "identifier" and named and _VALIDATOR_NAME.match(_t(fn)):
-                out |= {_t(a) for a in named if a.type in ("identifier", "member_expression")}
-            elif fn is not None and fn.type == "member_expression" and named:
-                method = _t(fn.child_by_field_name("property"))
-                if method in ("test", "includes", "has") and named[0].type in ("identifier", "member_expression"):
-                    out.add(_t(named[0]))
-                elif _VALIDATOR_NAME.match(method):
-                    out |= {_t(a) for a in named if a.type in ("identifier", "member_expression")}
-                elif method == "startsWith":
-                    recv = fn.child_by_field_name("object")
-                    if recv is not None and recv.type in ("identifier", "member_expression"):
-                        out.add(_t(recv))
-    return out
+def _unwrap(node):
+    while node is not None and node.type == "parenthesized_expression" and node.named_children:
+        node = node.named_children[0]
+    return node
+
+
+def _strict_pattern(regex: str) -> bool:
+    """True for a fully anchored pattern that admits no dots in a set, quotes, spaces or shell characters."""
+    m = re.match(r"^/\^(.*)\$/([a-z]*)$", regex, re.S)
+    if m is None or "m" in m.group(2):
+        return False
+    body = m.group(1)
+    sets = re.findall(r"\[(?:\\.|[^\]\\])*\]", body)
+    if any(c.startswith("[^") or re.search(r"[.;&$`'\"<>|%\s]|\\[sSWD]", c) for c in sets):
+        return False
+    rest = re.sub(r"\[(?:\\.|[^\]\\])*\]", "", body).replace("\\.", "")
+    if re.search(r"[.;&$`'\"<>%\s]|\\[sSWD$|]", rest):
+        return False
+    depth = 0
+    for ch in rest:
+        depth += (ch == "(") - (ch == ")")
+        if ch == "|" and depth == 0:            # /^a|b$/ anchors only one end of each alternative
+            return False
+    return True
 
 
 def _clean(taint: frozenset, classes: frozenset[str]) -> frozenset:
@@ -204,6 +204,7 @@ class _FileAnalyser:
         self.imports: dict[str, tuple[str, str | None]] = {}   # local name -> (module file, export name; None = whole module)
         self.has_child = "child_process" in self.text or "shelljs" in self.text
         # context while walking one function body
+        self.built: dict[str, list[str]] = {}    # path-builder results -> values they are a plain copy of
         self.env: dict[str, frozenset] = {}
         self.hits: list[_Hit] = []
         self.ret: set = set()
@@ -425,8 +426,7 @@ class _FileAnalyser:
         self.lead_env = {}
         self.hits = []
         self.ret = set()
-        self.validated: set[str] = set()
-        self.derived: dict[str, list[str]] = {}
+        self.built = {}
         self.cur_fn = fn
 
     def summary(self, fn: _Fn) -> _Fn:
@@ -435,7 +435,7 @@ class _FileAnalyser:
         if self.deadline is not None and time.monotonic() > self.deadline:
             raise BudgetExceeded("js taint budget")
         fn.state = "running"
-        saved = (self.env, self.hits, self.ret, self.cur_fn, self.lead_env)
+        saved = (self.env, self.hits, self.ret, self.cur_fn, self.lead_env, self.built)
         self._begin(fn)
         for i, p in enumerate(fn.params):
             if p:
@@ -449,7 +449,7 @@ class _FileAnalyser:
         fn.ret = frozenset(self.ret)
         fn.hits = list(self.hits)
         fn.state = "done"
-        self.env, self.hits, self.ret, self.cur_fn, self.lead_env = saved
+        self.env, self.hits, self.ret, self.cur_fn, self.lead_env, self.built = saved
         return fn
 
     def _bind_params(self, fn_node, source_named: bool = False) -> None:
@@ -493,13 +493,19 @@ class _FileAnalyser:
                 self.stmt(alt)
             self.env = self._merge(after_then, self.env)
             if alt is None and _leaves(node.child_by_field_name("consequence")):
-                for name in _rejected_checks(node.child_by_field_name("condition")):
-                    self._validate(name)
+                for name, classes in self._passed_checks(node.child_by_field_name("condition")):
+                    self._validate(name, classes)
         elif t in ("for_statement", "while_statement", "do_statement", "for_in_statement"):
             self._loop(node)
         elif t == "try_statement":
+            before = dict(self.env)
             for child in node.children:
-                if child.type in ("statement_block", "catch_clause", "finally_clause"):
+                if child.type == "catch_clause":
+                    after_try = self.env
+                    self.env = self._merge(before, after_try)      # the block may have stopped anywhere
+                    self.stmt(child)
+                    self.env = after_try if _leaves(child.child_by_field_name("body")) else self._merge(after_try, self.env)
+                elif child.type in ("statement_block", "finally_clause"):
                     self.stmt(child)
         elif t == "switch_statement":
             self.expr(node.child_by_field_name("value"))
@@ -548,21 +554,87 @@ class _FileAnalyser:
         if value.type != "call_expression" or _t(value.child_by_field_name("function")) not in _PATH_BUILDERS:
             return
         args = value.child_by_field_name("arguments")
-        parts = []
-        for a in (args.named_children if args is not None else []):
-            while a.type == "binary_expression" and _t(a.child_by_field_name("operator")) in ("||", "??"):
-                a = a.child_by_field_name("left")          # `req.query.dir || ''`
-            if a.type in ("identifier", "member_expression"):
-                parts.append(_t(a))
-        if parts:
-            self.derived[_t(name_node)] = parts
+        named = [a for a in (args.named_children if args is not None else []) if a.type != "comment"]
+        # Only a one-argument resolve/normalize is the same path as its input; a join says nothing about its parts.
+        same = len(named) == 1 and named[0].type in _NAMES
+        self.built[_t(name_node)] = [_t(named[0])] if same else []
 
-    def _validate(self, name: str, depth: int = 0) -> None:
-        """Mark *name* validated, and the values it was built from when it is a path builder's result."""
-        self.validated.add(name)
-        if depth < 4:
-            for src in self.derived.get(name, []):
-                self._validate(src, depth + 1)
+    def _passed_checks(self, cond) -> list[tuple[str, frozenset[str]]]:
+        """(expression, classes ruled out) that must hold once a branch taken on *cond* has left the function."""
+        cond = _unwrap(cond)
+        if cond is None:
+            return []
+        if cond.type == "binary_expression":
+            op = _t(cond.child_by_field_name("operator"))
+            left, right = _unwrap(cond.child_by_field_name("left")), _unwrap(cond.child_by_field_name("right"))
+            lc, rc = self._passed_checks(left), self._passed_checks(right)
+            if op == "||":
+                return lc + rc
+            if op == "&&":      # `x && !ok(x)`, `x !== base && !ok(x)`: the other half must be about x itself
+                return [c for c in lc if self._about(right, c[0])] + [c for c in rc if self._about(left, c[0])]
+            return []
+        if cond.type != "unary_expression" or _t(cond.child_by_field_name("operator")) != "!":
+            return []
+        call = _unwrap(cond.child_by_field_name("argument"))
+        if call is None or call.type != "call_expression":
+            return []
+        fn, args = call.child_by_field_name("function"), call.child_by_field_name("arguments")
+        named = [c for c in args.named_children if c.type != "comment"] if args is not None else []
+        if fn is None or not named:
+            return []
+        recv = fn.child_by_field_name("object") if fn.type == "member_expression" else None
+        method = _t(fn.child_by_field_name("property")) if recv is not None else _t(fn)
+        names = [_t(a) for a in named if a.type in _NAMES]
+        if _PATH_VALIDATOR.match(method):
+            return [(n, frozenset({PATH})) for n in names]
+        if _URL_VALIDATOR.match(method):
+            return [(n, frozenset({SSRF})) for n in names]
+        if recv is None:
+            return []
+        if method in ("includes", "has") and named[0].type in _NAMES:
+            if recv.type in ("identifier", "member_expression", "array") and not self.expr(recv):
+                return [(_t(named[0]), _ALL)]
+        elif method == "test" and named[0].type in _NAMES:
+            if _strict_pattern(_t(recv) if recv.type == "regex" else self._regex_named(_t(recv))):
+                return [(_t(named[0]), _ALL - {SSRF})]
+        elif method == "startsWith" and _t(recv) in self.built and _t(named[0]).strip("'\"`") not in ("", "/", "."):
+            return [(_t(recv), frozenset({PATH}))]
+        return []
+
+    @staticmethod
+    def _about(node, name: str) -> bool:
+        if node is None:
+            return False
+        if node.type == "binary_expression" and _t(node.child_by_field_name("operator")) in ("!==", "!="):
+            return name in (_t(node.child_by_field_name("left")), _t(node.child_by_field_name("right")))
+        return _t(node) == name
+
+    def _regex_named(self, name: str) -> str:
+        """Source of a regex constant defined exactly once in this file, else ''."""
+        found = re.findall(rf"\bconst\s+{re.escape(name)}\s*=\s*(/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n])+/[a-z]*)", self.text)
+        return found[0] if len(found) == 1 else ""
+
+    def _validate(self, name: str, classes: frozenset[str]) -> None:
+        """Clear *classes* from *name* in the current flow state, and from the value it is a resolved copy of."""
+        for n in (name, *self.built.get(name, [])):
+            if "." in n:
+                self.env[n] = _clean(self.env[n] if n in self.env else self._member_taint(n), classes)
+            elif n in self.env:
+                self.env[n] = _clean(self.env[n], classes)
+            if n in self.lead_env:
+                self.lead_env[n] = _clean(self.lead_env[n], classes)
+
+    def _member_taint(self, text: str) -> frozenset:
+        if _SOURCE_RE.match(text):
+            return frozenset({_src(self.rel, 1 + self.text[:max(self.text.find(text), 0)].count("\n"))})
+        return self.env.get(text.split(".")[0], frozenset())
+
+    def _forget(self, name: str) -> None:
+        """*name* gets a new value: what was known about it, its members and copies of it no longer holds."""
+        for k in [k for k in self.env if k.startswith(name + ".")]:
+            del self.env[k]
+        for k in [k for k, v in self.built.items() if k == name or any(x == name or x.startswith(name + ".") for x in v)]:
+            del self.built[k]
 
     def _loop(self, node) -> None:
         if node.type == "for_in_statement":
@@ -577,9 +649,10 @@ class _FileAnalyser:
 
     @staticmethod
     def _merge(a: dict[str, frozenset], b: dict[str, frozenset]) -> dict[str, frozenset]:
-        out = dict(a)
+        out = {k: v for k, v in a.items() if "." not in k or k in b}     # "req.query.x": checked on both paths
         for k, v in b.items():
-            out[k] = out.get(k, frozenset()) | v
+            if "." not in k or k in a:
+                out[k] = out.get(k, frozenset()) | v
         return out
 
     def _set_lead(self, target, value, taint: frozenset) -> None:
@@ -596,6 +669,7 @@ class _FileAnalyser:
             return
         t = target.type
         if t == "identifier":
+            self._forget(_t(target))
             self.env[_t(target)] = taint
             self.lead_env.pop(_t(target), None)
         elif t in ("object_pattern", "array_pattern"):
@@ -616,6 +690,7 @@ class _FileAnalyser:
                     self.env[_t(c)] = taint
         elif t in ("member_expression", "subscript_expression"):
             obj = target.child_by_field_name("object")
+            self._forget(_t(target).split(".")[0].split("[")[0])
             if obj is not None and obj.type == "identifier" and taint:
                 self.env[_t(obj)] = self.env.get(_t(obj), frozenset()) | taint
 
@@ -625,10 +700,10 @@ class _FileAnalyser:
             return frozenset()
         t = node.type
         if t == "identifier":
-            return frozenset() if _t(node) in self.validated else self.env.get(_t(node), frozenset())
+            return self.env.get(_t(node), frozenset())
         if t in ("member_expression", "subscript_expression"):
-            if self.validated and _t(node) in self.validated:
-                return frozenset()
+            if t == "member_expression" and _t(node) in self.env:       # a member that passed a check
+                return self.env[_t(node)]
             prop = node.child_by_field_name("property")
             if t == "member_expression" and _t(prop) == "length":
                 return frozenset()
@@ -689,9 +764,10 @@ class _FileAnalyser:
 
     def inline(self, fn_node, param_taint: frozenset) -> None:
         """Walk a callback body in place (outer variables stay visible); its parameters start with *param_taint*."""
-        saved_env, saved_ret = dict(self.env), set(self.ret)
+        saved_env, saved_ret, saved_built = dict(self.env), set(self.ret), dict(self.built)
         for p in self._params(fn_node):
             if p:
+                self._forget(p)
                 self.env[p] = param_taint
         body = fn_node.child_by_field_name("body")
         if body is not None:
@@ -701,6 +777,7 @@ class _FileAnalyser:
                 self.expr(body)
         self.env = saved_env
         self.ret = saved_ret
+        self.built = saved_built
 
     # ----- calls -----------------------------------------------------------------------------
     def args_of(self, node) -> list:

@@ -175,7 +175,7 @@ def test_url_built_in_a_variable_keeps_host_vs_path_distinction(tmp_path):
 
 @pytest.mark.parametrize("code", [
     # a pattern test that throws guards the value (found on NodeBB)
-    "app.get('/t', (req, res) => {\n  if (!namePattern.test(req.params.theme)) {\n    throw new Error('bad');\n  }\n"
+    "const namePattern = /^theme-[\\w-]+$/;\napp.get('/t', (req, res) => {\n  if (!namePattern.test(req.params.theme)) {\n    throw new Error('bad');\n  }\n"
     "  fs.readFile(path.join(base, req.params.theme), cb);\n});\n",
     "app.get('/t', (req, res) => {\n  const f = req.query.file;\n  if (!ALLOWED.includes(f)) return res.sendStatus(400);\n  fs.readFile('/d/' + f, cb);\n});\n",
     "app.get('/t', (req, res) => {\n  const p = path.join(base, req.query.p);\n  if (!p.startsWith(base)) throw new Error('x');\n  fs.readFile(p, cb);\n});\n",
@@ -193,10 +193,48 @@ def test_guard_that_does_not_leave_is_not_a_validation(tmp_path):
 @pytest.mark.parametrize("code", [
     # a containment helper that rejects guards the value it was given and what it was built from
     "app.get('/u', async (req, res, next) => {\n  const dir = path.join(root, req.query.dir || '');\n"
-    "  if (!file.isPathInside(root, dir)) return next(new Error('x'));\n  fs.readdir(dir, cb);\n  fs.lstat(path.join(root, req.query.dir), cb);\n});\n",
+    "  if (!file.isPathInside(root, dir)) return next(new Error('x'));\n  fs.readdir(dir, cb);\n});\n",
     # resolve + startsWith on the resolved copy guards the original
     "app.post('/e', async (req, res) => {\n  const local = path.join(base, req.body.name);\n  const resolved = path.resolve(local);\n"
     "  if (!resolved.startsWith(base + path.sep)) return null;\n  await fs.writeFile(local, buf);\n});\n",
 ])
 def test_containment_helpers_and_resolved_copies_validate(tmp_path, code):
     assert _scan(tmp_path, code) == []
+
+
+@pytest.mark.parametrize("body,cls", [
+    # a new value after the check
+    ("  let f = req.query.a;\n  if (!OK.includes(f)) return;\n  f = req.query.b;\n  fs.readFile(f, cb);\n", "path_traversal"),
+    # the check only runs when a flag is on
+    ("  const f = req.query.a;\n  if (strict && !OK.includes(f)) return;\n  fs.readFile(f, cb);\n", "path_traversal"),
+    # the check sits inside a branch
+    ("  const f = req.query.a;\n  if (x) { if (!OK.includes(f)) return; }\n  fs.readFile(f, cb);\n", "path_traversal"),
+    # only a nested callback returns
+    ("  const f = req.query.a;\n  if (!OK.includes(f)) { log(() => { return 1; }); }\n  fs.readFile(f, cb);\n", "path_traversal"),
+    # the rejecting branch may fall through
+    ("  const f = req.query.a;\n  if (!OK.includes(f)) { if (y) return; }\n  fs.readFile(f, cb);\n", "path_traversal"),
+    # a throw that is swallowed
+    ("  const f = req.query.a;\n  try { if (!OK.includes(f)) throw new Error('x'); } catch (e) { log(e); }\n  fs.readFile(f, cb);\n", "path_traversal"),
+    # raw startsWith still allows ../
+    ("  const f = req.query.a;\n  if (!f.startsWith('/srv/')) return;\n  fs.readFile(f, cb);\n", "path_traversal"),
+    # a path check does not make a command safe
+    ("  const p = path.join(b, req.query.a);\n  if (!p.startsWith(b)) return;\n  cp.exec('ls ' + p);\n", "command_injection"),
+    # a checked join does not clear its raw part
+    ("  const p = path.join(b, req.query.a);\n  if (!p.startsWith(b)) return;\n  fs.readFile(req.query.a, cb);\n", "path_traversal"),
+    # unanchored pattern
+    ("  const f = req.query.a;\n  if (!/[a-z]+/.test(f)) return;\n  cp.exec('ls ' + f);\n", "command_injection"),
+    # half-anchored alternatives
+    ("  const f = req.query.a;\n  if (!/^a|b$/.test(f)) return;\n  cp.exec('ls ' + f);\n", "command_injection"),
+    # pattern that lets anything in
+    ("  const f = req.query.a;\n  if (!/^.+$/.test(f)) return;\n  cp.exec('ls ' + f);\n", "command_injection"),
+    # substring of a literal is not an allow-list
+    ("  const f = req.query.a;\n  if (!'a/../b'.includes(f)) return;\n  fs.readFile(f, cb);\n", "path_traversal"),
+])
+def test_weak_or_bypassed_checks_are_still_reported(tmp_path, body, cls):
+    assert _classes(_scan(tmp_path, "const cp = require('child_process');\napp.get('/t', (req, res) => {\n" + body + "});\n")) == [cls]
+
+
+def test_strict_pattern_and_allow_list_clear_a_command(tmp_path):
+    for check in ("/^[a-z0-9-]+$/.test(f)", "OK.has(f)"):
+        code = f"const cp = require('child_process');\napp.get('/t', (req, res) => {{\n  const f = req.query.a;\n  if (!{check}) return;\n  cp.exec('ls ' + f);\n}});\n"
+        assert _scan(tmp_path, code) == [], check

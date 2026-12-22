@@ -146,3 +146,19 @@ def test_input_in_path_or_query_of_a_literal_host_is_not_ssrf(tmp_path):
         "    return requests.post('https://{}/t'.format(host), json=[])\n")})
     assert _found(safe) == set()
     assert {c for c, _, _ in _found(risky)} == {"ssrf"}
+
+
+def test_literal_that_does_not_end_the_host_is_still_ssrf(tmp_path):
+    for i, url in enumerate(("'https://api.example.com' + h", "'https://api.example.com{}'.format(h)",
+                             "'https://a.example/' if x else h")):
+        root = _repo(tmp_path / str(i), {"v.py": (
+            "import requests\nfrom flask import request\n\n\ndef go(x):\n    h = request.args['h']\n"
+            f"    return requests.get({url})\n")})
+        assert {c for c, _, _ in _found(root)} == {"ssrf"}, url
+
+
+def test_adjacent_literals_are_read_as_one_url(tmp_path):
+    root = _repo(tmp_path, {"v.py": (
+        "import requests\nfrom flask import request\n\n\ndef go():\n    h = request.args['h']\n"
+        "    return requests.get('https://api.example.com'\n                        '/t?to={}'.format(h))\n")})
+    assert _found(root) == set()

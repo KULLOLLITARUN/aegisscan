@@ -341,7 +341,7 @@ def analyze_file(path: Path) -> list[Finding]:
 
 
 # Generated bundles of someone else's library (webauthn-json.browser-global.js, app.bundle.js, lib.umd.js).
-_BUNDLED = re.compile(r"[.-](?:browser-global|bundle|bundled|umd|global|esm)\.[cm]?js$", re.I)
+_BUNDLED = re.compile(r"\.(?:browser-global|bundle|umd)\.[cm]?js$", re.I)
 
 
 def run_prototype_pollution(

@@ -589,3 +589,237 @@ def test_many_linked_properties_finish_quickly(tmp_path):
     found = _scan(tmp_path, f"class C {{ function __construct() {{ $this->p0 = $_GET['a']; }}\n{body} }}\n"
                   "function _all($o) { " + "".join(f"$o->m{i}(); " for i in range(300)) + "}")
     assert found and time.monotonic() - started < 20
+
+
+# ----- gaps found on published vulnerabilities (benchmarks/v2/php_pairs)
+@pytest.mark.parametrize("code,cls", [
+    ("function rows($sql, $p = []) { return Eloquent::DB()->select($sql, $p); }\n"
+     "function devices($request) { $o = $request->get('order'); return rows(\"SELECT * FROM d ORDER BY $o\"); }", "sql_injection"),
+    ("$app->get('/', function (Request $request) use ($app) { $s = $request->get('s'); $app['db']->fetchAll(\"select * from t order by $s\"); });",
+     "sql_injection"),
+    ("Route::get('/x', function () { echo $_GET['n']; });", "xss"),
+    ("$app->get('/', fn ($request) => system($request->get('c')));", "command_injection"),
+    ("class C extends Extension { function a() { $u = $this->owner->getRequest()->getVar('BackURL'); if ($u) { $this->owner->redirect($u); } } }",
+     "open_redirect"),
+    ("class C { function a() { $d = $this->params()->fromPost('dir'); return file_get_contents($d . '/x'); } }", "path_traversal"),
+    ("if ($a) { function drop($l) { foreach ($l as $d) { q($d); } } }\nif ($b) { function drop($l) { foreach ($l as $d) { unlink($d); } } }\n"
+     "drop($_POST['db']);", "path_traversal"),
+])
+def test_gaps_seen_in_published_vulnerabilities(tmp_path, code, cls):
+    assert _classes(_scan(tmp_path, code)) == [cls]
+
+
+@pytest.mark.parametrize("code", [
+    "Eloquent::DB()->select('SELECT * FROM d WHERE id = ?', [$_GET['id']]);",
+    "$app['db']->fetchAll('select * from t where id = ?', [$_GET['id']]);",
+    "$n = $_GET['n'];\n$app->get('/', function ($n) { echo $n; });",                             # its own parameter
+    "$app->get('/', function () { echo htmlspecialchars($_GET['n']); });",
+    "$form->select($_GET['x']);\n$app['view']->fetchAll($_GET['x']);",
+    "class C { function a() { $this->owner->redirect('/home?x=' . $this->owner->getRequest()->getVar('x')); } }",
+    "if ($a) { function drop($l) { return 1; } }\nif ($b) { function drop($l) { return (int) $l; } }\nunlink(drop($_POST['db']));",
+])
+def test_look_alikes_of_those_gaps(tmp_path, code):
+    assert _scan(tmp_path, code) == []
+
+
+@pytest.mark.parametrize("check,found", [
+    ("if (strpos(realpath($f), realpath($_SERVER['DOCUMENT_ROOT'])) !== 0) { exit; }", []),
+    ("if (realpath($f) === false || strpos(realpath($f), $base) !== 0) { exit; }", []),
+    ("if (!str_starts_with(realpath($f), $base)) { exit; }", []),
+    ("$r = realpath($f);\nif (strncmp($r, $base, strlen($base)) !== 0) { exit; }", []),
+    ("if (strpos($f, $base) !== 0) { exit; }", ["path_traversal"]),                              # /base/../../etc
+    ("if (strpos(realpath($f), $base) === false) { exit; }", ["path_traversal"]),                # anywhere in the path
+    ("if (strpos(realpath($f), $base) != 0) { exit; }", ["path_traversal"]),                     # false == 0
+    ("if (strpos(realpath($f), realpath($_GET['b'])) !== 0) { exit; }", ["path_traversal"]),
+    ("if (strpos(realpath($f), '/') !== 0) { exit; }", ["path_traversal"]),
+    ("if (strpos(realpath($g), $base) !== 0) { exit; }", ["path_traversal"]),
+    ("if (strpos(realpath($f), $base) !== 0) { log_it(); }", ["path_traversal"]),
+    ("if (!realpath($f)) { exit; }", ["path_traversal"]),
+    ("$r = realpath($f);\n$f = $_GET['g'];\nif (strpos($r, $base) !== 0) { exit; }", ["path_traversal"]),
+])
+def test_a_real_path_kept_inside_a_folder(tmp_path, check, found):
+    assert _classes(_scan(tmp_path, f"$f = $root . $_GET['f'];\n{check}\nreadfile($f);")) == found
+
+
+@pytest.mark.parametrize("kind,found", [("'int'", []), ("'bool'", []), ("PARAM_INT", []), ("'string'", ["path_traversal"]), ("$type", ["path_traversal"]),
+                                        ("'interval'", ["path_traversal"])])
+def test_a_request_helper_told_to_return_a_number(tmp_path, kind, found):
+    code = "function param($n, $type) { return cast($_GET[$n], $type); }\nfunction cast($v, $type) { settype($v, $type); return $v; }\n"
+    assert _classes(_scan(tmp_path, code + f"unlink('/x/' . param('id', {kind}));")) == found
+
+
+@pytest.mark.parametrize("call,found", [
+    ("preg_replace('@[^\\.a-z0-9_\\-]@', '', strtolower($_GET['f']))", []),
+    ("preg_replace('/[^[:alnum:]]+/', '_', $_GET['f'])", []),
+    ("preg_replace('/[^\\w]/', '', $_GET['f'])", []),
+    ("preg_replace('/[^a-z.\\/]/', '', $_GET['f'])", ["path_traversal"]),
+    ("preg_replace('/[^ -~]/', '', $_GET['f'])", ["path_traversal"]),                           # the range holds the slash
+    ("preg_replace('/[^a-z.]/', '/', $_GET['f'])", ["path_traversal"]),
+    ("preg_replace('/[^a-z.]/', $sep, $_GET['f'])", ["path_traversal"]),
+    ("preg_replace('/^[^a-z.]/', '', $_GET['f'])", ["path_traversal"]),
+    ("preg_replace('/[a-z.]/', '', $_GET['f'])", ["path_traversal"]),
+])
+def test_a_filter_that_leaves_only_some_characters(tmp_path, call, found):
+    assert _classes(_scan(tmp_path, f"unlink('/x/' . {call});")) == found
+
+
+@pytest.mark.parametrize("sink,found", [
+    ("echo $f;", []), ("$db->query(\"select * from t where a = '$f'\");", []), ("system('ls ' . $f);", ["command_injection"]),
+    ("$db->query(\"select * from t order by $f\");", ["sql_injection"]),
+])
+def test_what_such_a_filter_does_not_rule_out(tmp_path, sink, found):
+    assert _classes(_scan(tmp_path, f"$f = preg_replace('/[^a-z. ();]/', '', $_GET['f']);\n{sink}")) == found
+
+
+@pytest.mark.parametrize("check,use,found", [
+    ("if (strpos($f, '..') !== false) { exit; }", "$root . '/' . $f", []),
+    ("if (false !== strpos($f, '../')) { exit; }", "\"/x/$f.php\"", []),
+    ("if (str_contains($f, '../') || str_contains($f, '..\\\\')) { exit; }", "'/x/' . $f", []),
+    ("if (preg_match('/\\.\\./', $f)) { exit; }", "'/x/' . $f", []),
+    ("$f = str_replace('..', '', $f);", "'/x/' . $f", []),
+    ("if (strpos($f, '..') !== false) { exit; }\n$p = '/x/';\n$p .= $f;", "$p", []),
+    ("if (strpos($f, '..') !== false) { exit; }", "$f", ["path_traversal"]),                     # /etc/passwd
+    ("if (strpos($f, '..') != false) { exit; }", "'/x/' . $f", ["path_traversal"]),              # 0 == false
+    ("if (strpos($f, '..')) { exit; }", "'/x/' . $f", ["path_traversal"]),
+    ("if (strpos($f, '..') === 0) { exit; }", "'/x/' . $f", ["path_traversal"]),
+    ("if (strpos($f, '/..') !== false) { exit; }", "'/x/' . $f", ["path_traversal"]),
+    ("if (strpos($f, '..') === false) { exit; }", "'/x/' . $f", ["path_traversal"]),
+    ("if (strpos($f, '..') !== false) { log_it(); }", "'/x/' . $f", ["path_traversal"]),
+    ("if (strpos($g, '..') !== false) { exit; }", "'/x/' . $f", ["path_traversal"]),
+    ("$f = str_replace('../', '', $f);", "'/x/' . $f", ["path_traversal"]),                      # ....//
+])
+def test_a_check_for_two_dots(tmp_path, check, use, found):
+    assert _classes(_scan(tmp_path, f"$f = $_GET['f'];\n{check}\nreadfile({use});")) == found
+
+
+def test_a_check_for_two_dots_only_rules_out_paths(tmp_path):
+    code = "$f = $_GET['f'];\nif (strpos($f, '..') !== false) { exit; }\nsystem('ls /x/' . $f);\necho 'x' . $f;"
+    assert sorted(_classes(_scan(tmp_path, code))) == ["command_injection", "xss"]
+
+
+def test_copies_of_one_function(tmp_path):
+    fail = "function fail($m) { die($m); }"
+    same = _scan(tmp_path / "a", {"one.php": fail, "two.php": fail, "page.php": "fail($_GET['m']);"})
+    assert [f.sink_file for f in same] == ["one.php"]
+    own = _scan(tmp_path / "b", {"one.php": "function fail($m) { echo $m; }", "page.php": f"{fail}\nfail($_GET['m']);"})
+    assert [f.sink_file for f in own] == ["page.php"]
+
+
+@pytest.mark.parametrize("helper,call,found", [
+    ("function css($name, $v) { return $name . ':' . $v; }", "css('float', $_GET['x'])", ["xss"]),             # only a word
+    ("function field($label, $v) { $w = (int) $label; return \"<b class='$label'>$v</b>\"; }", "field('numeric', $_GET['x'])", ["xss"]),
+    ("function get($n, $t) { switch ($t) { case 'int': return (int) $_GET[$n]; } return $_GET[$n]; }", "get('x', 'int')", []),
+    ("function get($n, $t) { switch ($t) { case 'int': return (int) $_GET[$n]; } return $_GET[$n]; }", "get('x', 'float')", ["xss"]),
+    ("function get($n, $t) { if ($t === 'bool') { return (bool) $_GET[$n]; } return $_GET[$n]; }", "get('x', 'bool')", []),
+    ("function get($n, $t) { if (in_array($t, ['int', 'integer'])) { return intval($_GET[$n]); } return $_GET[$n]; }", "get('x', 'integer')", []),
+    ("function get($n, $t) { return match (strtolower($t)) { 'int', 'uint' => (int) $_GET[$n], default => $_GET[$n] }; }", "get('x', 'uint')", []),
+    ("function get($n, $t) { return R::read($n, $t); }\nclass R { static function read($n, $t) { return self::cast($_GET[$n], $t); }\n"
+     "static function cast($v, $t) { settype($v, $t); return $v; } }", "get('x', 'int')", []),
+    ("function get($n, $t) { return back($n, $t); }\nfunction back($n, $t) { return $n ? $_GET[$n] : get($n, $t); }", "back('x', 'int')", ["xss"]),
+])
+def test_a_type_name_counts_only_where_it_converts(tmp_path, helper, call, found):
+    assert _classes(_scan(tmp_path, f"{helper}\necho {call};")) == found
+
+
+@pytest.mark.parametrize("cases,found", [
+    ("case 'day': case \"hour\": show($p); break;", []),
+    ("case 'day': $x = 1; case 'hour': show($p); break;", []),
+    ("case 'day': break; default: show($p);", ["xss"]),
+    ("case 'day': default: show($p);", ["xss"]),
+    ("default: $x = 1; case 'day': show($p);", ["xss"]),                                         # runs on into 'day'
+    ("default: break; case 'day': show($p);", []),
+    ("case 0: show($p);", ["xss"]),                                                              # PHP 7: 'abc' == 0
+    ("case $other: show($p);", ["xss"]),
+    ("case \"$other\": show($p);", ["xss"]),
+    ("case 'day': $p = $_GET['q']; case 'hour': show($p); break;", ["xss"]),
+    ("case 'day': $x = 1; }\nshow($p);\nswitch (1) {", ["xss"]),                                 # after the switch
+])
+def test_a_case_says_what_the_value_is(tmp_path, cases, found):
+    assert _classes(_scan(tmp_path, f"function show($v) {{ exit($v); }}\n$p = $_GET['p'];\nswitch ($p) {{ {cases} }}")) == found
+
+
+def test_a_case_inside_a_route_handler(tmp_path):
+    code = ("function hist($request) { return allow(1, function ($id) use ($request) { $t = $request->get('t');\n"
+            "switch (strtolower($t)) { case 'day': case 'hour': show($t); break; } }); }\nfunction show($v) { exit($v); }")
+    assert _scan(tmp_path, code) == []
+    assert _classes(_scan(tmp_path, code.replace("case 'hour'", "default"))) == ["xss"]
+
+
+@pytest.mark.parametrize("check,use,found", [
+    ("if (strpos($f, '..') !== false || strpos($f, $base) !== 0) { exit; }", "$f", []),
+    ("if (strpos($f, '..') !== false || 0 !== strpos($f, $base)) { exit; }", "$f", []),
+    ("$ok = Str::startsWith($f, base_dir());\nif (!$ok || Str::contains($f, '..')) { exit; }", "$f", []),
+    ("$f = str_replace('..', '-', $f);\nif (!str_starts_with($f, '/srv/files/')) { exit; }", "$f", []),
+    ("$p = $base . '/' . $f;\nif (strpos($p, '..') !== false) { exit; }", "$p", []),               # checked after it is put together
+    ("if (0 !== strpos(realpath($f), $base)) { exit; }", "$f", []),
+    ("if (!Str::startsWith($f, $base)) { exit; }", "$f", ["path_traversal"]),                       # /base/../../etc
+    ("if (strpos($f, '..') !== false || !Str::startsWith($f, '/')) { exit; }", "$f", ["path_traversal"]),
+    ("if (strpos($f, '..') !== false || strpos($f, $_GET['base']) !== 0) { exit; }", "$f", ["path_traversal"]),
+    ("if (strpos($f, '..') !== false && strpos($f, $base) !== 0) { exit; }", "$f", ["path_traversal"]),    # one is enough to pass
+    ("if (strpos($f, '..') !== false || strpos($f, $base) === false) { exit; }", "$f", ["path_traversal"]),
+    ("$f = str_replace('..', '.', $f);", "'/x/' . $f", ["path_traversal"]),                          # "...." gives ".."
+    ("$f = str_replace('..', $with, $f);", "'/x/' . $f", ["path_traversal"]),
+    ("if (Text::contains($f, '..')) { exit; }", "'/x/' . $f", ["path_traversal"]),                   # not known
+    ("$f = preg_replace('/[^a-z\\/]/', '', $f);", "'/x/' . $f", []),
+    ("$f = preg_replace('/[^a-z\\/]/', '', $f);", "$f", ["path_traversal"]),                         # /etc/passwd
+])
+def test_a_path_has_two_dangers(tmp_path, check, use, found):
+    assert _classes(_scan(tmp_path, f"$f = $_GET['f'];\n{check}\nreadfile({use});")) == found
+
+
+@pytest.mark.parametrize("check,found", [("if (strpos($f, '..') !== false) { exit; }", []), ("", ["path_traversal"])])
+def test_a_path_checked_by_the_caller(tmp_path, check, found):
+    code = f"function load($n) {{ return file_get_contents('/srv/files/' . $n); }}\n$f = $_GET['f'];\n{check}\nload($f);"
+    assert _classes(_scan(tmp_path, code)) == found
+
+
+@pytest.mark.parametrize("code,found", [
+    ("echo str_replace($_GET['q'], '<b>found</b>', $text);", []),
+    ("echo preg_replace('/' . preg_quote($_GET['q']) . '/', 'x', $text);", []),
+    ("echo str_replace('a', $_GET['q'], $text);", ["xss"]),
+    ("echo str_ireplace('a', 'b', $_GET['q']);", ["xss"]),
+])
+def test_the_text_looked_for_is_not_in_the_result(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, code)) == found
+
+
+@pytest.mark.parametrize("cases,found", [
+    ("case 'a': case 'b': break; default: exit;", []),
+    ("case 'a': $x = 1; break; default: throw new E();", []),
+    ("default: exit; case 'a': break;", []),
+    ("case 'a': case 'b': break;", ["xss"]),                                                      # no default: anything passes
+    ("case 'a': break; default: $x = 1;", ["xss"]),
+    ("case 'a': break; default: if ($y) { break; } exit;", ["xss"]),
+    ("case 'a': break; default: log_it($p); break;", ["xss"]),
+    ("case 'a': $p = $_GET['q']; break; default: exit;", ["xss"]),
+])
+def test_a_switch_that_refuses_everything_else(tmp_path, cases, found):
+    assert _classes(_scan(tmp_path, f"$p = $_GET['p'];\nswitch ($p) {{ {cases} }}\necho $p;")) == found
+
+
+def test_a_switch_on_a_property_in_a_method_of_its_own(tmp_path):
+    code = ("class E { public $t = 'json'; function setT($t) { $this->t = $t; } function go() { switch ($this->t) { case 'json': case 'csv': break;\n"
+            "default: throw new X(); } file_put_contents('/x/a.' . $this->t, 1); } }\n$e = new E(); $e->setT($_GET['t']); $e->go();")
+    assert _scan(tmp_path, code) == []
+    assert _classes(_scan(tmp_path, code.replace("throw new X();", ""))) == ["path_traversal"]
+
+
+@pytest.mark.parametrize("code,found", [
+    ("$_GET['id'] = (int) $_GET['id'];\necho $_GET['id'];", []),
+    ("$d = $_POST;\n$d['id'] = intval($d['id']);\necho $d['id'];", []),
+    ("$d = $_POST;\n$d['id'] = intval($d['id']);\necho $d['name'];", ["xss"]),
+    ("$d = [];\n$d['id'] = 1;\n$d[$k] = $_GET['v'];\necho $d['id'];", ["xss"]),                     # $k may be 'id'
+    ("$_GET['id'] = (int) $_GET['id'];\nif ($x) { $_GET['id'] = $_GET['raw']; }\necho $_GET['id'];", ["xss"]),
+    ("if ($x) { $_GET['id'] = (int) $_GET['id']; }\necho $_GET['id'];", ["xss"]),
+    ("foreach ($rows as $r) { echo $d['id']; $d['id'] = $_GET['v']; }", ["xss"]),
+])
+def test_an_entry_written_back(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, code)) == found
+
+
+def test_a_property_of_another_object_with_the_same_name(tmp_path):
+    code = ("class Job { public $type = 'a'; function setType($t) { $this->type = $t; }\nfunction run() { $w = new Writer(); unlink($w->name()); } }\n"
+            "class Writer { public $type = 'json'; function setType($t) { $this->type = $t; } function name() { return '/b/x.' . $this->type; } }\n"
+            "$j = new Job(); $j->setType($_GET['t']); $j->run();")
+    assert _scan(tmp_path, code) == []
+    assert _classes(_scan(tmp_path, code.replace("new Writer();", "new Writer(); $w->setType($this->type);"))) == ["path_traversal"]

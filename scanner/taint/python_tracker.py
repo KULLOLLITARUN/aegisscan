@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import ast
 import posixpath
+import re
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -115,6 +116,14 @@ class BudgetExceeded(RuntimeError):
 
 Taint = dict  # origin -> frozenset of classes the value is already sanitized for
 # origins: ("P", parameter index) inside a summary, ("SRC", file, line) for a request value
+
+
+_FIXED_HOST = re.compile(r"""^[rbfuRBFU]{0,2}(['"]{1,3})https?://[A-Za-z0-9][A-Za-z0-9.\-]*(?::\d+)?(?:[/?#'"])""")
+
+
+def _fixed_host(url_expr: str) -> bool:
+    """True when a URL expression starts with a literal scheme and host (``"https://api.x.com/" + path``)."""
+    return bool(_FIXED_HOST.match(url_expr.strip().lstrip("(").strip()))
 
 
 def _union(*taints: Taint) -> Taint:
@@ -598,6 +607,10 @@ class _Analyser:
         sink = self.sink_args(qual, segs, receiver, pos, kw)
         if sink is not None:
             cls, tainted = sink
+            if cls == SSRF and _fixed_host(self.t(args.named_children[0]) if args is not None and args.named_children
+                                           and args.named_children[0].type != "keyword_argument"
+                                           else self.t(kw["url"][0]) if "url" in kw and kw["url"][0] is not None else ""):
+                return {}                              # the host is a literal: input only reaches path or query
             for taint in tainted:
                 self.record(cls, self.line(n), taint)
             return {}

@@ -171,3 +171,32 @@ def test_url_built_in_a_variable_keeps_host_vs_path_distinction(tmp_path):
     assert _classes(_scan(tmp_path, bad)) == ["ssrf"]
     bad2 = "app.get('/g', async (req, res) => {\n  const url = req.query.u;\n  await axios.get(url);\n});\n"
     assert _classes(_scan(tmp_path, bad2)) == ["ssrf"]
+
+
+@pytest.mark.parametrize("code", [
+    # a pattern test that throws guards the value (found on NodeBB)
+    "app.get('/t', (req, res) => {\n  if (!namePattern.test(req.params.theme)) {\n    throw new Error('bad');\n  }\n"
+    "  fs.readFile(path.join(base, req.params.theme), cb);\n});\n",
+    "app.get('/t', (req, res) => {\n  const f = req.query.file;\n  if (!ALLOWED.includes(f)) return res.sendStatus(400);\n  fs.readFile('/d/' + f, cb);\n});\n",
+    "app.get('/t', (req, res) => {\n  const p = path.join(base, req.query.p);\n  if (!p.startsWith(base)) throw new Error('x');\n  fs.readFile(p, cb);\n});\n",
+])
+def test_rejecting_guard_marks_value_validated(tmp_path, code):
+    assert _scan(tmp_path, code) == []
+
+
+def test_guard_that_does_not_leave_is_not_a_validation(tmp_path):
+    code = ("app.get('/t', (req, res) => {\n  if (!namePattern.test(req.params.theme)) {\n    console.log('odd');\n  }\n"
+            "  fs.readFile(path.join(base, req.params.theme), cb);\n});\n")
+    assert _classes(_scan(tmp_path, code)) == ["path_traversal"]
+
+
+@pytest.mark.parametrize("code", [
+    # a containment helper that rejects guards the value it was given and what it was built from
+    "app.get('/u', async (req, res, next) => {\n  const dir = path.join(root, req.query.dir || '');\n"
+    "  if (!file.isPathInside(root, dir)) return next(new Error('x'));\n  fs.readdir(dir, cb);\n  fs.lstat(path.join(root, req.query.dir), cb);\n});\n",
+    # resolve + startsWith on the resolved copy guards the original
+    "app.post('/e', async (req, res) => {\n  const local = path.join(base, req.body.name);\n  const resolved = path.resolve(local);\n"
+    "  if (!resolved.startsWith(base + path.sep)) return null;\n  await fs.writeFile(local, buf);\n});\n",
+])
+def test_containment_helpers_and_resolved_copies_validate(tmp_path, code):
+    assert _scan(tmp_path, code) == []

@@ -65,3 +65,9 @@ def test_changed_only_empty_list_scans_nothing(tmp_path):
 def test_bad_file_does_not_raise(tmp_path):
     (tmp_path / "bad.js").write_bytes(b"\xff\xfe(((")
     assert run_prototype_pollution(tmp_path) == []
+
+
+def test_generated_bundles_are_skipped(tmp_path):
+    code = "function merge(a, b) {\n  for (const k in b) {\n    if (typeof b[k] === 'object') merge(a[k], b[k]);\n    else a[k] = b[k];\n  }\n}\n"
+    assert _scan(tmp_path, code, "lib.browser-global.js") == []
+    assert _rules(_scan(tmp_path, code, "own.js")) != []

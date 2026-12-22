@@ -135,3 +135,14 @@ def test_output_is_deterministic(tmp_path):
     first = analyse_repo(_repo(tmp_path / "a", files))
     second = analyse_repo(_repo(tmp_path / "b", files))
     assert first == second and len(first) == 2
+
+
+def test_input_in_path_or_query_of_a_literal_host_is_not_ssrf(tmp_path):
+    safe = _repo(tmp_path / "safe", {"v.py": (
+        "import requests\nfrom flask import request\n\n\ndef go():\n    lang = request.args['l']\n"
+        "    return requests.post('https://api.example.com/t?to={}'.format(lang), json=[])\n")})
+    risky = _repo(tmp_path / "risky", {"v.py": (
+        "import requests\nfrom flask import request\n\n\ndef go():\n    host = request.args['h']\n"
+        "    return requests.post('https://{}/t'.format(host), json=[])\n")})
+    assert _found(safe) == set()
+    assert {c for c, _, _ in _found(risky)} == {"ssrf"}

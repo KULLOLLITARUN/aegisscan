@@ -105,3 +105,8 @@ def test_skips_vendored_dirs_and_respects_file_list(tmp_path):
 def test_invalid_json_is_quiet(tmp_path):
     (tmp_path / "package.json").write_text("{not json", encoding="utf-8")
     assert run_supply_chain(tmp_path) == []
+
+
+def test_psycopg_is_not_a_look_alike_of_psycopg2(tmp_path):
+    (tmp_path / "requirements.txt").write_text("psycopg==3.3.10\n", encoding="utf-8")
+    assert run_supply_chain(tmp_path) == []

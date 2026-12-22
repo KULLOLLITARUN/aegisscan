@@ -16,7 +16,9 @@ from the scanned repository is executed.
   traversal, ``shell-quote``/``shellescape`` clear commands, ``mysql.escape`` clears SQL.
 * Tagged templates (``prisma.$queryRaw`\\`...${x}\\```) are parameterised by the driver and never a sink.
 
-Custom validation (allow-lists, ``startsWith`` checks) is not recognised; findings say so.
+A guard that rejects and leaves (``if (!PATTERN.test(x)) throw ...``, ``if (!allowed.includes(x)) return``,
+``if (!full.startsWith(base)) throw``) marks ``x`` as validated for the rest of the function. Validation by a
+helper function is not recognised.
 """
 from __future__ import annotations
 
@@ -127,6 +129,49 @@ def _iter_nodes(root):
 
 def _t(node) -> str:
     return node.text.decode("utf-8", errors="replace") if node is not None else ""
+
+
+_PATH_BUILDERS = frozenset({"path.join", "path.resolve", "path.normalize", "path.posix.join", "path.win32.join"})
+_VALIDATOR_NAME = re.compile(r"^(?:isPathInside|isInside|isWithin\w*|isSafe\w*|isValid\w*|isAllowed\w*|validate\w*|assertSafe\w*)$")
+
+
+def _leaves(node) -> bool:
+    """True when a statement ends the function or request (``throw``, ``return``) somewhere on its straight path."""
+    return node is not None and any(n.type in ("throw_statement", "return_statement") for n in _iter_nodes(node))
+
+
+def _rejected_checks(cond) -> set[str]:
+    """Expressions a condition validates when the branch it guards is left: ``!P.test(x)``, ``!list.includes(x)``,
+    ``!x.startsWith(base)``, joined by ``||`` / ``&&``."""
+    out: set[str] = set()
+    if cond is None:
+        return out
+    if cond.type == "parenthesized_expression":
+        for c in cond.named_children:
+            out |= _rejected_checks(c)
+    elif cond.type == "binary_expression" and _t(cond.child_by_field_name("operator")) in ("||", "&&"):
+        out |= _rejected_checks(cond.child_by_field_name("left")) | _rejected_checks(cond.child_by_field_name("right"))
+    elif cond.type == "unary_expression" and _t(cond.child_by_field_name("operator")) == "!":
+        call = cond.child_by_field_name("argument")
+        while call is not None and call.type == "parenthesized_expression" and call.named_children:
+            call = call.named_children[0]
+        if call is not None and call.type == "call_expression":
+            fn = call.child_by_field_name("function")
+            args = call.child_by_field_name("arguments")
+            named = [c for c in args.named_children if c.type != "comment"] if args is not None else []
+            if fn is not None and fn.type == "identifier" and named and _VALIDATOR_NAME.match(_t(fn)):
+                out |= {_t(a) for a in named if a.type in ("identifier", "member_expression")}
+            elif fn is not None and fn.type == "member_expression" and named:
+                method = _t(fn.child_by_field_name("property"))
+                if method in ("test", "includes", "has") and named[0].type in ("identifier", "member_expression"):
+                    out.add(_t(named[0]))
+                elif _VALIDATOR_NAME.match(method):
+                    out |= {_t(a) for a in named if a.type in ("identifier", "member_expression")}
+                elif method == "startsWith":
+                    recv = fn.child_by_field_name("object")
+                    if recv is not None and recv.type in ("identifier", "member_expression"):
+                        out.add(_t(recv))
+    return out
 
 
 def _clean(taint: frozenset, classes: frozenset[str]) -> frozenset:
@@ -380,6 +425,8 @@ class _FileAnalyser:
         self.lead_env = {}
         self.hits = []
         self.ret = set()
+        self.validated: set[str] = set()
+        self.derived: dict[str, list[str]] = {}
         self.cur_fn = fn
 
     def summary(self, fn: _Fn) -> _Fn:
@@ -445,6 +492,9 @@ class _FileAnalyser:
             if alt is not None:
                 self.stmt(alt)
             self.env = self._merge(after_then, self.env)
+            if alt is None and _leaves(node.child_by_field_name("consequence")):
+                for name in _rejected_checks(node.child_by_field_name("condition")):
+                    self._validate(name)
         elif t in ("for_statement", "while_statement", "do_statement", "for_in_statement"):
             self._loop(node)
         elif t == "try_statement":
@@ -470,6 +520,7 @@ class _FileAnalyser:
                     taint = self.expr(val)
                     self.assign(d.child_by_field_name("name"), taint)
                     self._set_lead(d.child_by_field_name("name"), val, taint)
+                    self._note_derivation(d.child_by_field_name("name"), val)
         elif t == "return_statement":
             for c in node.children:
                 if c.is_named:
@@ -487,6 +538,31 @@ class _FileAnalyser:
             return                      # nested declarations: handled when called / skipped
         else:
             self.expr(node)
+
+    def _note_derivation(self, name_node, value) -> None:
+        """``const p = path.join(base, x)``: remember that ``p`` is built from ``x`` (path builders only)."""
+        if name_node is None or name_node.type != "identifier" or value is None:
+            return
+        while value.type in ("await_expression", "parenthesized_expression") and value.named_children:
+            value = value.named_children[0]
+        if value.type != "call_expression" or _t(value.child_by_field_name("function")) not in _PATH_BUILDERS:
+            return
+        args = value.child_by_field_name("arguments")
+        parts = []
+        for a in (args.named_children if args is not None else []):
+            while a.type == "binary_expression" and _t(a.child_by_field_name("operator")) in ("||", "??"):
+                a = a.child_by_field_name("left")          # `req.query.dir || ''`
+            if a.type in ("identifier", "member_expression"):
+                parts.append(_t(a))
+        if parts:
+            self.derived[_t(name_node)] = parts
+
+    def _validate(self, name: str, depth: int = 0) -> None:
+        """Mark *name* validated, and the values it was built from when it is a path builder's result."""
+        self.validated.add(name)
+        if depth < 4:
+            for src in self.derived.get(name, []):
+                self._validate(src, depth + 1)
 
     def _loop(self, node) -> None:
         if node.type == "for_in_statement":
@@ -549,8 +625,10 @@ class _FileAnalyser:
             return frozenset()
         t = node.type
         if t == "identifier":
-            return self.env.get(_t(node), frozenset())
+            return frozenset() if _t(node) in self.validated else self.env.get(_t(node), frozenset())
         if t in ("member_expression", "subscript_expression"):
+            if self.validated and _t(node) in self.validated:
+                return frozenset()
             prop = node.child_by_field_name("property")
             if t == "member_expression" and _t(prop) == "length":
                 return frozenset()

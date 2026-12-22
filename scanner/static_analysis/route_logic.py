@@ -369,6 +369,13 @@ def _js_mass_call(path, lines, node, fn, named, add) -> None:
         return
     if prop not in _JS_MASS_CALLS or root in _NOT_MODEL_OWNERS or not owner:
         return
+    # `api.topics.create(req, req.body)` and `pagination.create(page, n, req.query)` are service calls, not ORM writes:
+    # a creator on a lower-case name counts only when it is a known ORM handle.
+    if prop not in ("update", "set") and not (
+            root[:1].isupper() or root in ("prisma", "db", "models", "knex", "mongoose", "sequelize") or owner.startswith("this.")):
+        return
+    if any(a.type == "identifier" and _t(a) in ("req", "request") for a in named):
+        return
     candidates = list(named)
     # { $set: req.body } / { data: req.body } / { ...req.body }
     for a in named:

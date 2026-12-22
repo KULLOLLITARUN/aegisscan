@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 
 RULE_SOURCE = "aegis-proto"
 _MAX_FILE_BYTES = 1_000_000
-_SKIP_DIRS = {".venv", "venv", "node_modules", "__pycache__", "dist", ".git", "build", "site-packages"}
+_SKIP_DIRS = {".venv", "venv", "node_modules", "__pycache__", "dist", ".git", "build", "site-packages", "vendor", "vendors", "third_party", "third-party"}
 
 _FUNCTIONS = {
     "function_declaration", "function_expression", "function", "arrow_function",
@@ -340,6 +340,10 @@ def analyze_file(path: Path) -> list[Finding]:
         return []
 
 
+# Generated bundles of someone else's library (webauthn-json.browser-global.js, app.bundle.js, lib.umd.js).
+_BUNDLED = re.compile(r"[.-](?:browser-global|bundle|bundled|umd|global|esm)\.[cm]?js$", re.I)
+
+
 def run_prototype_pollution(
     target: Path,
     exclude_dirs: Iterable[str] = (),
@@ -360,7 +364,7 @@ def run_prototype_pollution(
     for path in candidates:
         if path.suffix.lower() not in JS_EXTENSIONS:
             continue
-        if path.name.lower().endswith((".min.js", ".d.ts")) or not path.is_file():
+        if path.name.lower().endswith((".min.js", ".d.ts")) or _BUNDLED.search(path.name) or not path.is_file():
             continue
         try:
             found.extend(analyze_file(path))

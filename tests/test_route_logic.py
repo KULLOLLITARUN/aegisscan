@@ -118,3 +118,12 @@ def test_inline_handler_behind_role_middleware_is_quiet(tmp_path):
     code = ("router.delete('/:id', protect, requireRole('admin'), async (req, res) => {\n  await Post.findByIdAndDelete(req.params.id);\n});\n"
             "router.delete('/p/:id', protect, async (req, res) => {\n  await Post.findByIdAndDelete(req.params.id);\n});\n")
     assert [f.line_start for f in _scan(tmp_path, code, "r.js")] == [5]
+
+
+@pytest.mark.parametrize("code", [
+    # a pagination helper and service calls are not ORM writes (found on NodeBB)
+    "app.get('/p', async (req, res) => {\n  const pg = pagination.create(page, pageCount, req.query);\n  res.json(pg);\n});\n",
+    "app.post('/t', async (req, res) => {\n  const t = await api.topics.create(req, req.body);\n  res.json(t);\n});\n",
+])
+def test_js_service_calls_are_not_mass_assignment(tmp_path, code):
+    assert "MA001" not in _rules(_scan(tmp_path, code, "r.js"))

@@ -98,6 +98,8 @@ def _to_finding(target: Path, f: TaintFinding, same_sink: Iterable[TaintFinding]
     hops = "".join(f" -> call at {s.file}:{s.line}" for s in f.path)
     where = f"through {len(f.path)} call(s)" if f.path else (
         "in the same function" if f.source_file == f.sink_file else "through an included file")
+    if f.via:
+        where = f"through the object property {f.via}" + (f" and {len(f.path)} call(s)" if f.path else "")
     explanation = (f"{_LABEL[f.cls]}: a request value read at {f.source_file}:{f.source_line} reaches this call "
                    f"{where} with no sanitizer for this weakness on the way. Path: {f.source_file}:{f.source_line}"
                    f"{hops} -> sink at {f.sink_file}:{f.sink_line}. " + (f"{f.detail} A crafted value of a few dozen "

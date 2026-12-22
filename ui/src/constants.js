@@ -82,6 +82,11 @@ export const SOURCE_LABEL = {
   gitleaks: 'Secret scan',
   osv: 'OSV-Scanner',
   'aegis-opt': 'Optimizer',
+  'aegis-workflow': 'CI workflow check',
+  'aegis-redos': 'ReDoS check',
+  'aegis-proto': 'Prototype pollution check',
+  'aegis-routes': 'Route logic check',
+  'aegis-supplychain': 'Supply-chain check',
   llm: 'AI review',
   correlated: 'Static + AI',
 }

@@ -19,6 +19,7 @@ from pathlib import Path
 
 from scanner.models.finding import Finding, FlowStep, Severity
 from scanner.static_analysis import status
+from scanner.taint.js_tracker import CODE, analyse_js_repo
 from scanner.taint.python_tracker import CMD, PATH, REDOS, SQL, SSRF, BudgetExceeded, TaintFinding, analyse_repo
 
 log = logging.getLogger(__name__)
@@ -31,8 +32,8 @@ DEFAULT_BUDGET_S = 300
 # custom validation (allow-lists, prefix checks) on the way.
 CONFIDENCE = 0.70
 _LABEL = {SQL: "SQL injection", CMD: "OS command injection", PATH: "Path traversal", SSRF: "Server-side request forgery",
-          REDOS: "Regular expression denial of service (ReDoS)"}
-_SEVERITY = {SQL: Severity.HIGH, CMD: Severity.HIGH, PATH: Severity.MEDIUM, SSRF: Severity.MEDIUM, REDOS: Severity.HIGH}
+          REDOS: "Regular expression denial of service (ReDoS)", CODE: "Code injection"}
+_SEVERITY = {SQL: Severity.HIGH, CMD: Severity.HIGH, PATH: Severity.MEDIUM, SSRF: Severity.MEDIUM, REDOS: Severity.HIGH, CODE: Severity.HIGH}
 
 
 def enabled() -> bool:
@@ -47,10 +48,19 @@ def budget_s() -> float:
         return float(DEFAULT_BUDGET_S)
 
 
+_JS_SUFFIXES = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"}
+
+
 def _has_python(target: Path, files: list[Path] | None) -> bool:
     if files is not None:
         return any(f.suffix.lower() == ".py" for f in files)
     return next(target.rglob("*.py"), None) is not None
+
+
+def _has_js(target: Path, files: list[Path] | None) -> bool:
+    if files is not None:
+        return any(f.suffix.lower() in _JS_SUFFIXES for f in files)
+    return any(next(target.rglob(f"*{s}"), None) is not None for s in _JS_SUFFIXES)
 
 
 def _line(path: Path, line: int) -> str:
@@ -80,13 +90,18 @@ def _to_finding(target: Path, f: TaintFinding) -> Finding:
 
 
 def run_aegis_taint(target: Path, files: list[Path] | None = None, exclude_dirs: Iterable[str] = ()) -> list[Finding]:
-    """Run the Python cross-file tracker on *target*. With *files*, keep findings whose sink is one of them
-    (the analysis itself always reads the whole repository: a flow can start anywhere)."""
+    """Run the Python cross-file tracker and the JS/TS tracker on *target*. With *files*, keep findings whose
+    sink is one of them (the analysis itself always reads the whole repository: a flow can start anywhere)."""
     target = target.resolve()
-    if not _has_python(target, files):
+    use_py, use_js = _has_python(target, files), _has_js(target, files)
+    if not (use_py or use_js):
         return []
+    found: list[TaintFinding] = []
     try:
-        found = analyse_repo(target, exclude_dirs=exclude_dirs, budget_s=budget_s())
+        if use_py:
+            found.extend(analyse_repo(target, exclude_dirs=exclude_dirs, budget_s=budget_s()))
+        if use_js:
+            found.extend(analyse_js_repo(target, exclude_dirs=exclude_dirs, budget_s=budget_s()))
     except BudgetExceeded:
         log.warning("aegis-taint stopped after %.0f s", budget_s())
         status.problem(TOOL, f"ran out of time after {budget_s():.0f} s")

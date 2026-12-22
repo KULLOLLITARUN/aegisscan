@@ -10,6 +10,7 @@ import { parseTs } from '../src/lib/time.js'
 import { normPath, relPath, shortRel, shortenTarget } from '../src/lib/paths.js'
 import { pickFixFirst, fixDirection } from '../src/lib/fixfirst.js'
 import { buildCity, MAX_BUILDINGS } from '../src/lib/city.js'
+import { sourceLabel } from '../src/constants.js'
 import { scoreLabel, verdictSentence, startHint, previousScan, scoreDelta } from '../src/lib/verdict.js'
 
 const f = (over = {}) => ({
@@ -291,3 +292,12 @@ test('buildCity caps the buildings, says how many are hidden, and survives no fi
   assert.equal(buildCity([['a', [1]]], () => 'nonsense').cells[0].worst, 'info')
 })
 
+
+test('every scanner tool has a readable source name, unknown ids pass through', () => {
+  for (const id of ['aegis-workflow', 'aegis-redos', 'aegis-proto', 'aegis-routes', 'aegis-supplychain', 'aegis-taint', 'aegis-opt']) {
+    assert.ok(!sourceLabel(id).startsWith('aegis-'), id)
+  }
+  assert.equal(sourceLabel('aegis-routes'), 'Route logic check')
+  assert.equal(sourceLabel('some-new-tool'), 'some-new-tool')
+  assert.equal(sourceLabel(''), 'Unknown')
+})

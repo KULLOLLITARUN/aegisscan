@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from scanner.intelligence.deduplicator import deduplicate
 from scanner.taint.php_tracker import analyse_php_repo
 from scanner.taint.runner import run_aegis_taint
 
@@ -130,3 +131,152 @@ def test_runner_reports_php_as_aegis_taint(tmp_path):
     found = run_aegis_taint(tmp_path)
     assert [(f.rule_source, f.cwe, f.line_start) for f in found] == [("aegis-taint", ["CWE-79"], 2)]
     assert run_aegis_taint(tmp_path, files=[]) == []
+
+
+# ----- include
+
+
+PAGE = "switch (level()) {\n  case 'low': $f = 'low.php'; break;\n  default: $f = 'safe.php';\n}\nrequire_once ROOT . \"src/{$f}\";\n"
+
+
+def test_variables_cross_an_include_chosen_by_a_switch(tmp_path):
+    found = _scan(tmp_path, {
+        "app/index.php": PAGE + "$page['body'] .= \"<div>{$html}</div>\";\nshow($page);\nif (isset($file)) include($file);\n",
+        "app/src/low.php": "$html .= 'Hi ' . $_GET['name'];\n$file = $_GET['page'];\n",
+        "app/src/safe.php": "$html .= 'Hi ' . htmlspecialchars($_GET['name']);\n$file = 'home.php';\n",
+        "lib/page.php": "function show($p) { echo $p['body']; }\n",
+    })
+    assert {(f.cls, f.sink_file, f.source_file) for f in found} == {
+        ("xss", "lib/page.php", "app/src/low.php"), ("path_traversal", "app/index.php", "app/src/low.php")}
+
+
+def test_shared_output_reports_every_page_that_feeds_it(tmp_path):
+    files = {f"p{i}.php": f"$x = $_GET['a'];\nshow($x);\n// {i}\n" for i in range(3)}
+    found = _scan(tmp_path, {**files, "lib.php": "function show($p) { echo $p; }\n"})
+    assert sorted(f.source_file for f in found) == ["p0.php", "p1.php", "p2.php"]
+
+
+def test_a_view_included_from_a_method_sees_its_variables(tmp_path):
+    found = _scan(tmp_path, {"c/ctl.php": "class C { function a() { $q = $_GET['q']; include __DIR__ . '/../v/list.php'; } }",
+                             "v/list.php": "<b><?= $q ?></b>"})
+    assert [(f.cls, f.sink_file, f.source_file) for f in found] == [("xss", "v/list.php", "c/ctl.php")]
+
+
+@pytest.mark.parametrize("files", [
+    # the included file cleans or replaces the value
+    {"a.php": "$x = $_GET['x'];\ninclude 'b.php';\necho $x;", "b.php": "$x = htmlspecialchars($x);"},
+    # not the file that is meant: two files fit an unknown folder
+    {"a.php": "include UNKNOWN . '/b.php';\necho $x;", "p/b.php": "$x = $_GET['x'];", "q/b.php": "$x = $_GET['x'];"},
+    # included the other way round: the value is set after the echo
+    {"a.php": "echo $x;\ninclude 'b.php';", "b.php": "$x = $_GET['x'];"},
+])
+def test_include_safe_cases(tmp_path, files):
+    assert _scan(tmp_path, files) == []
+
+
+def test_only_some_included_files_clean_the_value(tmp_path):
+    files = {"index.php": "$v = $_GET['v'];\n" + PAGE + "echo $v;\n", "src/low.php": "$a = 1;\n", "src/safe.php": "$v = 'x';\n"}
+    assert _classes(_scan(tmp_path, files)) == ["xss"]
+
+
+def test_include_cycles_end(tmp_path):
+    files = {"a.php": "$x = $_GET['x'];\ninclude 'b.php';\necho $x;", "b.php": "include 'a.php';\ninclude 'b.php';"}
+    assert _classes(_scan(tmp_path, files)) == ["xss"]
+
+
+# ----- SQL escaping and quotes
+
+
+ESC = "$id = mysqli_real_escape_string($l, $_GET['id']);\n"
+
+
+@pytest.mark.parametrize("query", [
+    '"SELECT * FROM t WHERE id = $id"',
+    "'SELECT * FROM t WHERE id = ' . $id",
+    "\"SELECT * FROM t WHERE a = 'x' AND id = $id\"",
+    "'SELECT * FROM t ORDER BY ' . $id . ' LIMIT 1'",
+    "sprintf('SELECT * FROM t WHERE id = %s', $id)",
+    "\"SELECT * FROM t WHERE id = '\" . $x . \"' OR id = \" . $id",
+])
+def test_escaped_but_unquoted_values_are_reported(tmp_path, query):
+    found = _scan(tmp_path, ESC + f"mysqli_query($l, {query});")
+    assert _classes(found) == ["sql_injection"]
+    assert "not inside quotes" in found[0].detail
+
+
+@pytest.mark.parametrize("query", [
+    "\"SELECT * FROM t WHERE id = '$id'\"",
+    "\"SELECT * FROM t WHERE a LIKE '%{$id}%' LIMIT 1\"",
+    "'SELECT * FROM t WHERE id = \\'' . $id . '\\''",
+    "'SELECT * FROM t WHERE id = \"' . $id . '\"'",
+    "sprintf(\"SELECT * FROM t WHERE id = '%s'\", $id)",
+    "sprintf('SELECT * FROM t WHERE id = %d', $_GET['id'])",
+    "'SELECT * FROM t WHERE id = ' . $pdo->quote($_GET['id'])",
+])
+def test_escaped_and_quoted_values_are_safe(tmp_path, query):
+    assert _scan(tmp_path, ESC + f"mysqli_query($l, {query});") == []
+
+
+def test_quotes_alone_do_not_make_a_raw_value_safe(tmp_path):
+    assert _classes(_scan(tmp_path, "mysqli_query($l, \"SELECT * FROM t WHERE id = '{$_GET['id']}'\");")) == ["sql_injection"]
+
+
+def test_escape_helper_is_judged_where_the_value_is_used(tmp_path):
+    helper = "function esc($v) { global $l; return mysqli_real_escape_string($l, $v); }\nfunction by($id) { global $l; mysqli_query($l, \"S $id\"); }\n"
+    assert _scan(tmp_path / "q", helper + "mysqli_query($l, \"S '\" . esc($_GET['i']) . \"'\");") == []
+    assert _classes(_scan(tmp_path / "u", helper + "by(esc($_GET['i']));")) == ["sql_injection"]
+
+
+# ----- comparisons joined by ||
+
+
+@pytest.mark.parametrize("code", [
+    "$p = $_GET['p'];\nif ($p == 'a' || $p === 'b') { include $p; }",
+    "$p = $_GET['p'];\nif ($p != 'a' && $p != 'b') { exit; }\ninclude $p;",
+    # the file extension is checked after the name was built from it
+    "$n = $_FILES['f']['name'];\n$e = substr($n, strrpos($n, '.') + 1);\n$t = md5(uniqid()) . '.' . $e;\n$d = sys_get_temp_dir();\n$d .= '/' . $t;\n"
+    "if ((strtolower($e) == 'jpg' || strtolower($e) == 'png') && $size < 9) { rename($d, 'up/' . $t); unlink($d); }",
+])
+def test_comparisons_with_fixed_values_are_checks(tmp_path, code):
+    assert _scan(tmp_path, code) == []
+
+
+@pytest.mark.parametrize("code", [
+    "$p = $_GET['p'];\nif ($p == 'a' || $admin) { include $p; }",
+    "$p = $_GET['p'];\nif ($p == 'a' || $q == 'b') { include $p; }",
+    "$p = $_GET['p'];\nif ($p == 'a' || $p == $_GET['q']) { include $p; }",
+    "$p = $_GET['p'];\nif ($p != 'a' || $p != 'b') { include $p; }",
+    # what was built from a checked value is not clean if something else went into it, or the value changed in between
+    "$e = $_GET['e'];\n$t = $_GET['n'] . $e;\nif ($e == 'jpg') { include $t; }",
+    "$e = $_GET['e'];\n$t = 'a' . $e;\n$e = $_GET['z'];\nif ($e == 'jpg') { include $t; }",
+    "$e = $_GET['e'];\n$t = 'a' . $_GET['n'];\nif ($c) { $t = 'a' . $e; }\nif ($e == 'jpg') { include $t; }",
+])
+def test_comparisons_that_do_not_pin_the_value(tmp_path, code):
+    assert _classes(_scan(tmp_path, code)) == ["path_traversal"]
+
+
+def test_a_url_fixed_on_one_branch_only_is_still_ssrf(tmp_path):
+    code = "$u = $_GET['u'];\nif ($c) { $u = 'https://a.example/'; }\ncurl_init($u);"
+    assert _classes(_scan(tmp_path, code)) == ["ssrf"]
+
+
+def test_ternaries_built_from_a_checked_value_end(tmp_path, caplog):
+    code = ("$a = $c['x'] != '' ? $c['x'] : 'n';\n$b = 'q' . ($c['x'] == 'z' ? 'y' : $a);\nif ($c['x'] == 'k') { $d = 1; }\n"
+            "$e = $c['x'] == 'z' ? 1 : 2;\necho $_GET['n'];")
+    assert _classes(_scan(tmp_path, code)) == ["xss"]
+    assert "nested too deeply" not in caplog.text
+
+
+@pytest.mark.parametrize("value,found", [("text/html; charset=utf-8", ["xss"]), ("  text/html", ["xss"]), ("text/plain", []),
+                                         ("application/json", [])])
+def test_only_a_non_html_content_type_turns_xss_off(tmp_path, value, found):
+    assert _classes(_scan(tmp_path, f"header('Content-Type: {value}');\necho $_GET['n'];")) == found
+
+
+def test_every_page_behind_a_shared_output_line_survives_deduplication(tmp_path):
+    for i in range(3):
+        (tmp_path / f"p{i}.php").write_text(f"<?php\n$x = $_GET['a'];\nshow($x);\n// {i}\n", encoding="utf-8")
+    (tmp_path / "lib.php").write_text("<?php\nfunction show($p) { echo $p; }\n", encoding="utf-8")
+    found, _dropped = deduplicate(run_aegis_taint(tmp_path))
+    assert len(found) == 1
+    assert all(f"p{i}.php:2" in found[0].explanation for i in range(3))

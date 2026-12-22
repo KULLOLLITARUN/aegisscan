@@ -6,15 +6,20 @@ Taint tracker for PHP: request values that reach a command, SQL text, a file pat
 * Functions, static methods, ``$this->method()`` and methods of a variable with a known class are followed across the
   repository through a summary per function. A name defined twice is not followed.
 * Sanitizers are per class: ``htmlspecialchars`` clears XSS only, ``escapeshellarg`` commands only, ``(int)`` everything.
-* Checks count only where they hold: inside ``if (in_array($x, $list))``, or after ``if (!in_array(...)) exit;``.
+* SQL escaping counts only where the value ends up inside quotes: ``"id = '$x'"`` is safe, ``"id = $x"`` is not.
+* Checks count only where they hold: inside ``if (in_array($x, $list))``, or after ``if (!in_array(...)) exit;``. They also
+  clear variables computed from the checked value alone.
+* ``include`` / ``require`` run the other file with the same variables when its path can be worked out: literals, constants,
+  ``__DIR__`` and variables that are only given literal names (every such file is followed).
 
-Not followed: variables shared through ``include``, object properties between methods, templating engines, unknown calls.
+Not followed: object properties between methods, templating engines, unknown calls.
 Static only: nothing from the scanned repository is executed.
 """
 from __future__ import annotations
 
 import logging
 import os
+import posixpath
 import re
 import time
 from collections.abc import Iterable
@@ -24,7 +29,8 @@ from typing import Any
 
 from scanner.chunking.tree_sitter_chunker import _load_grammar
 from scanner.intelligence.context import is_non_production
-from scanner.taint.js_tracker import _ALL, CODE, XSS, _clean, _strict_pattern, _t
+from scanner.taint.js_tracker import _ALL as _JS_ALL
+from scanner.taint.js_tracker import CODE, XSS, _clean, _strict_pattern, _t
 from scanner.taint.python_tracker import CMD, CWE, PATH, SQL, SSRF, BudgetExceeded, Step, TaintFinding
 
 log = logging.getLogger(__name__)
@@ -33,6 +39,11 @@ PHP_SUFFIXES = {".php", ".phtml", ".inc"}
 _MAX_FILE_BYTES = 1_000_000
 _SKIP_DIRS = {".git", "node_modules", "vendor", "dist", "build", "third_party", "thirdparty"}
 _NONE: frozenset = frozenset()
+_BARE = "sql_outside_quotes"        # still dangerous in SQL text unless the value sits inside quotes
+_ALL = _JS_ALL | {_BARE}
+_SQL_ANY = frozenset({SQL, _BARE})
+_MAX_INCLUDE_DEPTH = 6
+_MAX_INCLUDES = 300                 # per entry point
 
 _SUPERGLOBALS = {"$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "$_FILES"}
 _SERVER = re.compile(r"^\$_SERVER\['(?:HTTP_\w+|REQUEST_URI|QUERY_STRING|PHP_SELF|PATH_INFO|ORIG_PATH_INFO)'\]$")
@@ -42,7 +53,7 @@ _REQUEST_METHODS = {"input", "get", "query", "post", "cookie", "header", "all", 
                     "getparam", "getqueryparams", "getparsedbody", "route", "string"}
 _REQUEST_OBJECTS = {"query", "request", "cookies", "headers", "attributes", "files", "server", "session", "user"}
 
-_INJECTIONS = frozenset({SQL, CMD, XSS, PATH})
+_INJECTIONS = frozenset({CMD, XSS, PATH}) | _SQL_ANY
 _SANITIZERS: dict[str, frozenset[str]] = {
     **{n: _ALL for n in ("intval", "floatval", "doubleval", "boolval", "abs", "round", "floor", "ceil", "count", "strlen", "absint",
                          "md5", "sha1", "crc32", "bin2hex", "is_numeric", "in_array", "isset", "empty", "strcmp", "strtotime",
@@ -50,11 +61,11 @@ _SANITIZERS: dict[str, frozenset[str]] = {
     **{n: frozenset({XSS}) for n in ("htmlspecialchars", "htmlentities", "strip_tags", "e", "esc_html", "esc_attr", "esc_url", "wp_kses",
                                      "wp_kses_post", "esc_textarea", "sanitize_text_field", "json_encode", "wp_json_encode",
                                      "http_build_query")},
-    "urlencode": _INJECTIONS, "rawurlencode": _INJECTIONS, "base64_encode": frozenset({SQL, CMD, XSS}),
+    "urlencode": _INJECTIONS, "rawurlencode": _INJECTIONS, "base64_encode": frozenset({CMD, XSS}) | _SQL_ANY,
     "escapeshellarg": frozenset({CMD}), "escapeshellcmd": frozenset({CMD}),
     **{n: frozenset({SQL}) for n in ("addslashes", "mysql_real_escape_string", "mysqli_real_escape_string", "mysql_escape_string",
-                                     "pg_escape_string", "pg_escape_literal", "pg_escape_identifier", "sqlite_escape_string",
-                                     "esc_sql", "real_escape_string", "quote", "escape_string", "escape")},
+                                     "pg_escape_string", "sqlite_escape_string", "esc_sql")},
+    **{n: _SQL_ANY for n in ("pg_escape_literal", "pg_escape_identifier", "quote", "escape")},      # these add the quotes
     "basename": frozenset({PATH}), "sanitize_file_name": frozenset({PATH}),
 }
 _PASS = {"trim", "ltrim", "rtrim", "chop", "strtolower", "strtoupper", "ucfirst", "ucwords", "lcfirst", "substr", "mb_substr",
@@ -81,9 +92,14 @@ _CODE_CALLS = {"eval", "create_function", "assert", "call_user_func", "call_user
 _FULL_CHECKS = {"ctype_digit", "ctype_alnum", "ctype_alpha", "ctype_xdigit", "is_numeric", "is_int", "is_integer"}
 _INT_FILTERS = re.compile(r"FILTER_(?:VALIDATE_(?:INT|FLOAT|BOOL|BOOLEAN|IP)|SANITIZE_NUMBER_INT)\b")
 _HTML_FILTERS = re.compile(r"FILTER_SANITIZE_(?:SPECIAL_CHARS|FULL_SPECIAL_CHARS|STRING)\b")
-_NOT_HTML = re.compile(r"header\s*\(\s*['\"]content-type\s*:\s*(?!text/html)", re.I)
+_NOT_HTML = re.compile(r"header\s*\(\s*['\"]content-type\s*:(?!\s*text/html)", re.I)
 _OPEN_HOST = re.compile(r"^(?:https?|ftp)://[^/?#]*$", re.I)
 _URL = re.compile(r"^[a-z][a-z0-9+.]*://", re.I)
+
+_SPEC = re.compile(r"%(?:\d+\$)?[-+0 ]*(?:'.)?\d*(?:\.\d+)?([a-zA-Z%])")
+_IMPURE = {"assignment_expression", "augmented_assignment_expression", "reference_assignment_expression", "update_expression",
+           "include_expression", "include_once_expression", "require_expression", "require_once_expression",
+           "anonymous_function", "anonymous_function_creation_expression", "arrow_function"}
 
 _FUNCTIONS = {"function_definition", "method_declaration"}
 _CLASSES = {"class_declaration", "trait_declaration", "interface_declaration", "enum_declaration"}
@@ -135,6 +151,48 @@ def _merge(a: dict, b: dict) -> dict:
     return out
 
 
+def _meet(a: frozenset, b: frozenset) -> frozenset:
+    """Origins in both, each with the classes dangerous in both."""
+    other: dict[tuple, frozenset] = {}
+    for lab in b:
+        other[lab[:-1]] = other.get(lab[:-1], _NONE) | lab[-1]
+    return frozenset((*lab[:-1], lab[-1] & other[lab[:-1]]) for lab in a if lab[-1] & other.get(lab[:-1], _NONE))
+
+
+def _subject(node) -> str:
+    """The variable a comparison is about; ``strtolower($x) == 'jpg'`` is about ``$x``."""
+    node = _unwrap(node)
+    if node is not None and node.type == "function_call_expression" \
+            and _t(node.child_by_field_name("function")).lower() in ("strtolower", "strtoupper", "mb_strtolower", "strval"):
+        args = _kids(node.child_by_field_name("arguments"))
+        node = _unwrap(args[0]) if args else None
+    return _key(node)
+
+
+def _literal(node) -> str | None:
+    """Text of a piece of a string, or None when it is a value."""
+    if node.type == "string":
+        return _t(node)[1:-1].replace("\\'", "'")
+    if node.type in ("string_content", "string_value", "nowdoc_string"):
+        return _t(node)
+    if node.type == "escape_sequence":
+        return _t(node)[-1] if _t(node)[-1] in "'\"" else " "
+    return None
+
+
+def _pieces(node) -> list:
+    """A string expression as its parts from left to right: ``"a$b" . $c`` gives a, $b, $c."""
+    node = _unwrap(node)
+    if node is None:
+        return []
+    if node.type == "binary_expression" and _t(node.child_by_field_name("operator")) == ".":
+        return _pieces(node.child_by_field_name("left")) + _pieces(node.child_by_field_name("right"))
+    if node.type in ("encapsed_string", "heredoc", "heredoc_body"):
+        return [x for c in _kids(node) if c.type not in ("heredoc_start", "heredoc_end")
+                for x in (_pieces(c) if c.type == "heredoc_body" else [c])]
+    return [node]
+
+
 def _leaves(node) -> bool:
     if node is None:
         return False
@@ -162,6 +220,9 @@ def _pattern_is_strict(node) -> bool:
     return bool(body) and _strict_pattern(f"/{body}/{flags.replace('D', '')}")
 
 
+_BARE_DETAIL = "The value is escaped, but it is not inside quotes in the SQL text, so escaping does not contain it."
+
+
 class _Repo:
     def __init__(self, deadline: float) -> None:
         self.deadline = deadline
@@ -171,6 +232,43 @@ class _Repo:
         self.all: list[_Fn] = []
         self.findings: list[TaintFinding] = []
         self.seen: set[tuple] = set()
+        self.files: dict[str, Any] = {}                             # path below the root -> syntax tree root
+        self.texts: dict[str, str] = {}
+        self.tops: dict[str, str] = {}
+        self.constants: dict[str, set[str]] = {}
+        self.by_name: dict[str, list[str]] = {}
+
+    def add_file(self, rel: str, root) -> None:
+        self.files[rel] = root
+        self.texts[rel] = _t(root)
+        self.by_name.setdefault(rel.rsplit("/", 1)[-1], []).append(rel)
+        for m in re.finditer(r"\bdefine\s*\(\s*['\"](\w+)['\"]\s*,\s*(?:'([^']*)'\s*\))?", self.texts[rel]):
+            self.constants.setdefault(m.group(1), set()).add(m.group(2) if m.group(2) is not None else "\0")
+
+    def names_given(self, rel: str, var: str) -> list[str]:
+        """The literals assigned to *var* in a file, or an unknown when it is given anything else."""
+        text, name = self.texts[rel], re.escape(var)
+        found = re.findall(rf"{name}\s*=(?!=)\s*(?:'([^'\\]*)'|\"([^\"$\\]*)\")\s*;", text)
+        if len(found) != len(re.findall(rf"{name}\s*(?:\[[^\]]*\]\s*)?(?:[.?]{{0,2}})=(?![=>])", text)):
+            return ["\0"]
+        return sorted({a or b for a, b in found} - {""}) or ["\0"]
+
+    def find(self, path: str, dirs: list[str]) -> str | None:
+        """File an include path means. ``\\1`` starts a path from the root, ``\\0`` stands for an unknown part."""
+        if path.startswith("\1"):
+            full = posixpath.normpath(path[1:].lstrip("/")) if "\0" not in path else ""
+            return full if full in self.files else None
+        rest = path.lstrip("\0")
+        if "\0" in rest or not rest.strip("./"):
+            return None
+        if rest == path:
+            for d in dirs:
+                full = posixpath.normpath(posixpath.join(d, rest))
+                if full in self.files:
+                    return full
+        tail = re.sub(r"^(?:\.{0,2}/)+", "", posixpath.normpath(rest))        # unknown start: the rest must name one file
+        hits = [f for f in self.by_name.get(tail.rsplit("/", 1)[-1], []) if f == tail or f.endswith("/" + tail)]
+        return hits[0] if len(hits) == 1 else None
 
     def check_time(self) -> None:
         if time.monotonic() > self.deadline:
@@ -204,6 +302,12 @@ class _Repo:
         else:
             self.functions[fn.name] = None if fn.name in self.functions else fn
 
+    def top_text(self, rel: str) -> str:
+        """Code of a file outside its functions and classes."""
+        if rel not in self.tops:
+            self.tops[rel] = "\n".join(_t(c) for c in _kids(self.files[rel]) if c.type not in _FUNCTIONS and c.type not in _CLASSES)
+        return self.tops[rel]
+
     def method(self, cls: str, name: str) -> _Fn | None:
         for _ in range(8):
             if not cls:
@@ -224,18 +328,20 @@ class _Repo:
             try:
                 walker.stmt(fn.node.child_by_field_name("body"))
             except RecursionError:
-                log.debug("php taint: %s in %s is nested too deeply", fn.name, fn.file)
+                log.warning("php taint: %s in %s is nested too deeply", fn.name, fn.file)
             fn.ret = frozenset(walker.ret)
             fn.state = "done"
         return fn
 
     def report(self, cls: str, file: str, line: int, label: tuple, hops: tuple[Step, ...]) -> None:
-        key = (cls, file, line)
+        # One shared output function can print many pages' values: one finding per file the value comes from.
+        key = (cls, file, line, label[1] if label[1] != file else "")
         if key in self.seen:
             return
         self.seen.add(key)
         self.findings.append(TaintFinding(cls=cls, cwe=CWE[cls], sink_file=file, sink_line=line, source_file=label[1],
-                                          source_line=label[2], path=hops))
+                                          source_line=label[2], path=hops,
+                                          detail="" if cls != SQL or SQL in label[-1] else _BARE_DETAIL))
 
 
 class _Walker:
@@ -246,22 +352,30 @@ class _Walker:
         self.env: dict[str, frozenset] = {}
         self.types: dict[str, str] = {}
         self.defs: dict[str, Any] = {}          # variable -> expression last assigned to it (to find a URL's start)
+        self.def_file: dict[str, str] = {}
+        self.pure: dict[str, tuple] = {}        # variable -> ((file, expression), ...) it was computed from, no side effects
         self.ret: set = set()
         self.loops = 0
+        self.mute = False
+        self.entry = rel
+        self.active: list[str] = [] if fn is not None else [rel]        # files being included right now
+        self.once: set[str] = set(self.active)
+        self.included = 0
         self.html = not _NOT_HTML.search(scope_text or (_t(fn.node) if fn is not None else ""))
 
     # ----- recording
     def record(self, cls: str, node, taint: frozenset, file: str = "", line: int = 0, hops: tuple[Step, ...] = ()) -> None:
-        if cls == XSS and not self.html and not hops:
+        if self.mute or (cls == XSS and not self.html and not hops):
             return
+        wanted = _SQL_ANY if cls == SQL else frozenset({cls})
         file, line = file or self.rel, line or node.start_point[0] + 1
         for lab in taint:
-            if cls not in lab[-1]:
+            if not wanted & lab[-1]:
                 continue
             if lab[0] == "S":
                 self.repo.report(cls, file, line, lab, hops)
             elif self.fn is not None:
-                self.fn.hits.append((cls, file, line, frozenset({(*lab[:-1], frozenset({cls}))}), hops))
+                self.fn.hits.append((cls, file, line, frozenset({(*lab[:-1], wanted & lab[-1])}), hops))
 
     def source(self, node) -> frozenset:
         return frozenset({("S", self.rel, node.start_point[0] + 1, _ALL)})
@@ -270,6 +384,21 @@ class _Walker:
     def stmt(self, node) -> None:
         if node is None or node.type in _FUNCTIONS or node.type in _CLASSES or node.type == "comment":
             return
+        t = node.type
+        if t in ("if_statement", "switch_statement", "try_statement", "while_statement", "do_statement", "for_statement",
+                 "foreach_statement"):
+            known = (dict(self.defs), dict(self.pure))
+            self._branching(node)
+            self._settle(known)
+            return
+        self._plain(node)
+
+    def _settle(self, known: tuple[dict, dict]) -> None:
+        """After a branch, what a variable was computed from is known only if no path changed it."""
+        self.defs = {k: v for k, v in self.defs.items() if known[0].get(k) == v}
+        self.pure = {k: v for k, v in self.pure.items() if known[1].get(k) == v}
+
+    def _branching(self, node) -> None:
         t = node.type
         if t == "if_statement":
             self._if(node)
@@ -296,7 +425,10 @@ class _Walker:
                     self.env = after if _leaves(body) else _merge(after, self.env)
                 elif c.type == "finally_clause":
                     self.stmt(c.child_by_field_name("body"))
-        elif t == "echo_statement":
+
+    def _plain(self, node) -> None:
+        t = node.type
+        if t == "echo_statement":
             for c in _kids(node):
                 self._echo(c)
         elif t == "exit_statement":
@@ -376,11 +508,24 @@ class _Walker:
 
     # ----- checks
     def _apply(self, checks: list[tuple[str, frozenset[str]]]) -> None:
+        roots = set()
         for key, classes in checks:
+            roots.add(re.split(r"\[|->", key)[0])
             if key in self.env or not _is_part(key):
                 self.env[key] = _clean(self.env.get(key, _NONE), classes)
             else:
                 self.env[key] = _clean(self._read(key, None), classes)
+        if not roots or self.mute:              # a ternary being recomputed has checks of its own: once is enough
+            return
+        before, self.mute = (self.mute, self.rel), True
+        for name, parts in self.pure.items():               # `$ext = ...$name...; if ($name is fine)` clears $ext as well
+            if name in self.env and any(set(re.findall(r"\$\w+", _t(n))) & roots for _f, n in parts):
+                now: frozenset = _NONE
+                for self.rel, part in parts:
+                    now |= self.expr(part)
+                self.env[name] = _meet(self.env[name], now)
+                roots.add(name)
+        self.mute, self.rel = before
 
     def checks(self, cond, truth: bool) -> list[tuple[str, frozenset[str]]]:
         """(variable, classes ruled out) that hold when *cond* is *truth*."""
@@ -392,25 +537,33 @@ class _Walker:
         if cond.type == "binary_expression":
             op = _t(cond.child_by_field_name("operator")).lower()
             left, right = cond.child_by_field_name("left"), cond.child_by_field_name("right")
-            if op in ("&&", "and"):
-                if truth:
-                    return self.checks(left, True) + self.checks(right, True)
-                present = re.sub(r"\s+", "", _t(left)).replace('"', "'")     # isset($x) && !in_array($x, ...)
-                return [c for c in self.checks(right, False) if present in (c[0], f"isset({c[0]})", f"!empty({c[0]})")]
-            if op in ("||", "or"):
-                return [] if truth else self.checks(left, False) + self.checks(right, False)
+            if op in ("&&", "and", "||", "or"):
+                one, two = self.checks(left, truth), self.checks(right, truth)
+                if (op in ("&&", "and")) == truth:
+                    return one + two                        # both sides hold
+                # Only one side holds, so a value is checked if each side checks it: `$x == 'a' || $x == 'b'`.
+                sides: list[dict[str, frozenset]] = [{}, {}]
+                for side, found in zip(sides, (one, two), strict=True):
+                    for key, classes in found:
+                        side[key] = side.get(key, _NONE) | classes
+                out = [(k, c & sides[1][k]) for k, c in sides[0].items() if c & sides[1].get(k, _NONE)]
+                if not truth:                               # isset($x) && !in_array($x, ...)
+                    present = re.sub(r"\s+", "", _t(left)).replace('"', "'")
+                    out += [c for c in two if present in (c[0], f"isset({c[0]})", f"!empty({c[0]})")]
+                return out
             if (op in ("===", "==") and truth) or (op in ("!==", "!=") and not truth):
                 for a, b in ((left, right), (right, left)):
                     b = _unwrap(b)
-                    if _key(a) and b is not None and b.type == "string":
-                        return [(_key(a), _ALL)]
+                    if _subject(a) and b is not None and (b.type == "string" or (
+                            b.type == "encapsed_string" and all(c.type == "string_content" for c in _kids(b)))):
+                        return [(_subject(a), _ALL)]
             return []
         if cond.type != "function_call_expression" or not truth:
             return []
         name = _t(cond.child_by_field_name("function")).lower().lstrip("\\")
         args = [_unwrap(a) for a in _kids(cond.child_by_field_name("arguments"))]
-        if name in ("in_array", "array_key_exists") and len(args) >= 2 and _key(args[0]) and not self.expr(args[1]):
-            return [(_key(args[0]), _ALL)]
+        if name in ("in_array", "array_key_exists") and len(args) >= 2 and _subject(args[0]) and not self.expr(args[1]):
+            return [(_subject(args[0]), _ALL)]
         if name == "isset" and len(args) == 1 and args[0].type == "subscript_expression":
             parts = _kids(args[0])                                       # isset($allowed[$x])
             if len(parts) == 2 and _key(parts[1]) and not self.expr(parts[0]):
@@ -436,6 +589,9 @@ class _Walker:
         if not key:
             return
         root = re.split(r"\[|->", key)[0]
+        if not self.mute:
+            word = re.compile(re.escape(root) + r"\b")
+            self.pure = {k: v for k, v in self.pure.items() if k != root and not any(word.search(_t(n)) for _f, n in v)}
         if target.type == "variable_name":
             for k in [k for k in self.env if k.startswith((key + "[", key + "->"))]:
                 del self.env[k]
@@ -488,7 +644,9 @@ class _Walker:
             value = _unwrap(right)
             if left is not None and left.type == "variable_name" and value is not None:
                 if not re.search(re.escape(_t(left)) + r"\b", _t(value)):
-                    self.defs[_t(left)] = value
+                    self.defs[_t(left)], self.def_file[_t(left)] = value, self.rel
+                    if self._is_pure(value):
+                        self.pure[_t(left)] = ((self.rel, value),)
                 if value.type == "object_creation_expression" and _kids(value):
                     self.types[_t(left)] = _t(_kids(value)[0]).rsplit("\\", 1)[-1].lower()
             return taint
@@ -497,17 +655,22 @@ class _Walker:
             taint = self.expr(node.child_by_field_name("right"))
             if op in (".=", "??="):
                 before = self.expr(left)
-                start = self.defs.get(_t(left))
+                first, chain = self.defs.get(_t(left)), self.pure.get(_t(left))
                 self.assign(left, before | taint)
-                if start is not None:
-                    self.defs[_t(left)] = start             # appending does not change how the string starts
+                added = node.child_by_field_name("right")
+                if chain and op == ".=" and self._is_pure(added) and not re.search(re.escape(_t(left)) + r"\b", _t(added)):
+                    self.pure[_t(left)] = (*chain, (self.rel, added))
+                if first is not None:
+                    self.defs[_t(left)] = first             # appending does not change how the string starts
                 return before | taint
             self.assign(left, _NONE)
             return _NONE
         if t == "binary_expression":
             op = _t(node.child_by_field_name("operator")).lower()
+            if op == ".":
+                return self._string(node)
             both = self.expr(node.child_by_field_name("left")) | self.expr(node.child_by_field_name("right"))
-            return both if op in (".", "??") else _NONE
+            return both if op == "??" else _NONE
         if t == "conditional_expression":
             return self._ternary(node)
         if t == "cast_expression":
@@ -524,8 +687,13 @@ class _Walker:
             return _NONE
         if t in ("include_expression", "include_once_expression", "require_expression", "require_once_expression"):
             for c in _kids(node):
-                self.record(PATH, node, self.expr(c))
+                taint = self.expr(c)
+                self.record(PATH, node, taint)
+                if not taint and not self.mute:
+                    self._include(c, "once" in t)
             return _NONE
+        if t in ("encapsed_string", "heredoc"):
+            return self._string(node)
         if t == "shell_command_expression":
             self.record(CMD, node, self._union(node))
             return _NONE
@@ -545,6 +713,122 @@ class _Walker:
         if t == "class_constant_access_expression":
             return _NONE
         return self._union(node)          # strings with variables, arrays, heredocs, match, throw, parentheses ...
+
+    @staticmethod
+    def _is_pure(node) -> bool:
+        stack = [node]
+        while stack:
+            n = stack.pop()
+            if n.type in _IMPURE:
+                return False
+            stack.extend(n.named_children)
+        return True
+
+    def _string(self, node) -> frozenset:
+        """Taint of a string being built. A value placed inside quotes can no longer break out once it is escaped."""
+        out: frozenset = _NONE
+        quote = ""
+        parts = _pieces(node)
+        for i, part in enumerate(parts):
+            text = _literal(part)
+            if text is None:
+                after = _literal(parts[i + 1]) if i + 1 < len(parts) else None
+                inside = bool(quote) or (after or " ")[0] in "'\""
+                taint = self.expr(part)
+                out |= _clean(taint, frozenset({_BARE})) if inside else taint
+            else:
+                quote = self._quote_state(text, quote)
+        return out
+
+    @staticmethod
+    def _quote_state(text: str, quote: str) -> str:
+        for ch in re.sub(r"\\.", "", text):
+            if ch in "'\"":
+                quote = "" if quote == ch else quote or ch
+        return quote
+
+    def _format(self, args: list, taints: list[frozenset]) -> frozenset:
+        """``sprintf("id = '%s' AND n = %d", $a, $b)``: each value by the place it is put in."""
+        text = "".join(_literal(p) or "" for p in _pieces(args[0])) if all(_literal(p) is not None for p in _pieces(args[0])) else None
+        if text is None or re.search(r"%\d+\$", text):
+            return frozenset().union(*taints)
+        out, quote, last, i = _NONE, "", 0, 1
+        for m in _SPEC.finditer(text):
+            quote = self._quote_state(text[last:m.start()], quote)
+            last = m.end()
+            if m.group(1) == "%":
+                continue
+            taint = taints[i] if i < len(taints) and m.group(1) in "sc" else _NONE
+            out |= _clean(taint, frozenset({_BARE})) if quote else taint
+            i += 1
+        return out
+
+    # ----- include
+    def _paths(self, node, depth: int = 0) -> list[str]:
+        """Values an include path can have. ``\\1`` marks the project root, ``\\0`` an unknown part."""
+        node = _unwrap(node)
+        if node is None or depth > 8:
+            return ["\0"]
+        text = _literal(node)
+        if text is not None:
+            return [text]
+        if node.type in ("binary_expression", "encapsed_string"):
+            out = [""]
+            for part in _pieces(node):
+                if part.id == node.id:                      # an operator other than "."
+                    return ["\0"]
+                out = [a + b for a in out for b in self._paths(part, depth + 1)][:16]
+            return out
+        here = "\1/" + posixpath.dirname(self.rel)
+        if node.type == "variable_name":
+            return self.repo.names_given(self.rel, _t(node))
+        if node.type == "name":
+            name = _t(node)
+            if name == "__DIR__":
+                return [here]
+            if name == "__FILE__":
+                return ["\1/" + self.rel]
+            if name == "DIRECTORY_SEPARATOR":
+                return ["/"]
+            values = self.repo.constants.get(name, set())
+            return list(values) if len(values) == 1 else ["\0"]
+        if node.type == "function_call_expression":
+            args = _kids(node.child_by_field_name("arguments"))
+            name = _t(node.child_by_field_name("function")).lower()
+            if name == "dirname" and len(args) == 1:
+                return [posixpath.dirname(x) if x.startswith("\1") else "\0" for x in self._paths(args[0], depth + 1)]
+            if name == "realpath" and args:
+                return self._paths(args[0], depth + 1)
+        return ["\0"]
+
+    def _include(self, node, once: bool) -> None:
+        dirs = [posixpath.dirname(self.rel), posixpath.dirname(self.entry), ""]
+        files = {f for f in (self.repo.find(x, dirs) for x in self._paths(node)) if f is not None}
+        files = {f for f in files if f not in self.active and not (once and f in self.once)}
+        if not files or len(self.active) > _MAX_INCLUDE_DEPTH or self.included + len(files) > _MAX_INCLUDES:
+            return
+        self.repo.check_time()
+        self.included += len(files)
+        before, known, ends = dict(self.env), (dict(self.defs), dict(self.pure)), []
+        rel, ret, html = self.rel, self.ret, self.html
+        for f in sorted(files):
+            self.env, self.rel, self.ret = dict(before), f, set()
+            self.html = html and not _NOT_HTML.search(self.repo.top_text(f))
+            self.active.append(f)
+            self.once.add(f)
+            try:
+                self.stmt(self.repo.files[f])
+            except RecursionError:
+                log.warning("php taint: %s is nested too deeply to follow from %s", f, rel)
+                self.env = dict(before)
+            self.active.pop()
+            ends.append(self.env)
+        self.rel, self.ret, self.html = rel, ret, html
+        self.env = ends[0]
+        for e in ends[1:]:
+            self.env = _merge(self.env, e)
+        if len(files) > 1:
+            self._settle(known)
 
     def _union(self, node) -> frozenset:
         out: frozenset = _NONE
@@ -593,7 +877,10 @@ class _Walker:
             text = self._prefix(node)
             if text:                                        # `$u = 'https://'; $u .= $x;` leaves the host open
                 return self.env.get(_t(node), _NONE) if _OPEN_HOST.match(text) else _NONE
-            return self._lead(self.defs[_t(node)], depth + 1) & self.env.get(_t(node), _NONE)
+            rel, self.rel = self.rel, self.def_file.get(_t(node), self.rel)
+            begin = self._lead(self.defs[_t(node)], depth + 1)
+            self.rel = rel
+            return _meet(self.env.get(_t(node), _NONE), begin)
         text = self._prefix(node)
         if text:
             return self.expr(node) if _OPEN_HOST.match(text) else _NONE
@@ -645,7 +932,7 @@ class _Walker:
             if name != "print_r" or len(args) < 2:
                 self.record(XSS, node, every)
             return every if name == "print_r" else _NONE
-        if name in _SANITIZERS:
+        if name in _SANITIZERS and not (name in ("e", "escape", "quote") and self.repo.functions.get(name)):
             return _clean(every, _SANITIZERS[name])
         if name in _CMD_CALLS:
             self.record(CMD, node, first)
@@ -685,6 +972,8 @@ class _Walker:
                     return result if name == "array_map" else every
             if name == "array_map" and args and args[0].type == "string":
                 return _clean(every, _SANITIZERS.get(_t(args[0])[1:-1].lower(), _NONE))
+        if name == "sprintf" and args:
+            return self._format(args, taints)
         target = self.repo.functions.get(name)
         if target is not None:
             return self._follow(target, taints, node)
@@ -712,8 +1001,8 @@ class _Walker:
         if name in _RAW_BUILDERS or (name in _SQL_METHODS and _SQL_RECEIVER.search(receiver)):
             self.record(SQL, node, first)
             return _NONE
-        if name in ("real_escape_string", "quote", "escape_string", "escape"):
-            return _clean(first, frozenset({SQL}))
+        if name in ("real_escape_string", "escape_string", "quote", "escape"):
+            return _clean(first, _SQL_ANY if name in ("quote", "escape") else frozenset({SQL}))
         return _NONE
 
     def _static(self, node) -> frozenset:
@@ -788,14 +1077,14 @@ def analyse_php_repo(root: Path, *, exclude_dirs: Iterable[str] = (), budget_s: 
             continue
         rel = path.relative_to(root).as_posix()
         trees.append((rel, tree))
+        repo.add_file(rel, tree.root_node)
         repo.index(tree.root_node, rel)
     for fn in repo.all:
         repo.summary(fn)
     for rel, tree in trees:
         repo.check_time()
-        top = "\n".join(_t(c) for c in _kids(tree.root_node) if c.type not in _FUNCTIONS and c.type not in _CLASSES)
         try:
-            _Walker(repo, rel, None, top or " ").stmt(tree.root_node)
+            _Walker(repo, rel, None, repo.top_text(rel) or " ").stmt(tree.root_node)
         except RecursionError:
-            log.debug("php taint: %s is nested too deeply", rel)
+            log.warning("php taint: %s is nested too deeply, its top-level code was not fully read", rel)
     return sorted(repo.findings, key=lambda f: (f.sink_file, f.sink_line, f.cls))

@@ -80,15 +80,33 @@ def _line(path: Path, line: int) -> str:
     return lines[line - 1].strip()[:2000] if 0 < line <= len(lines) else ""
 
 
-def _to_finding(target: Path, f: TaintFinding) -> Finding:
+_MAX_SOURCES_LISTED = 30
+
+
+def _by_sink(found: list[TaintFinding]) -> list[list[TaintFinding]]:
+    """Flows grouped by the line they end at. The scan keeps one finding per line, so a shared output function that
+    prints many pages' values must name every page in that one finding."""
+    groups: dict[tuple[str, str, int], list[TaintFinding]] = {}
+    for f in found:
+        groups.setdefault((f.cls, f.sink_file, f.sink_line), []).append(f)
+    return list(groups.values())
+
+
+def _to_finding(target: Path, f: TaintFinding, same_sink: Iterable[TaintFinding] = ()) -> Finding:
     hops = "".join(f" -> call at {s.file}:{s.line}" for s in f.path)
-    where = "in the same function" if not f.path else f"through {len(f.path)} call(s)"
+    where = f"through {len(f.path)} call(s)" if f.path else (
+        "in the same function" if f.source_file == f.sink_file else "through an included file")
     explanation = (f"{_LABEL[f.cls]}: a request value read at {f.source_file}:{f.source_line} reaches this call "
                    f"{where} with no sanitizer for this weakness on the way. Path: {f.source_file}:{f.source_line}"
                    f"{hops} -> sink at {f.sink_file}:{f.sink_line}. " + (f"{f.detail} A crafted value of a few dozen "
                    f"characters can freeze the process. A length limit checked before matching is not recognised."
                    if f.cls == REDOS else "Only simple checks are recognised, so look for a custom "
-                   "allow-list, prefix or host check on this path."))
+                   "allow-list, prefix or host check on this path." + (f" {f.detail}" if f.detail else "")))
+    others = sorted({f"{x.source_file}:{x.source_line}" for x in same_sink} - {f"{f.source_file}:{f.source_line}"})
+    if others:
+        more = len(others) - _MAX_SOURCES_LISTED
+        explanation += (f" The same line also receives request values read at: {', '.join(others[:_MAX_SOURCES_LISTED])}"
+                        + (f" and {more} more" if more > 0 else "") + ". Fix each of them, or escape once at this line.")
     sink = target / f.sink_file
     return Finding(file_path=sink, issue_type=_LABEL[f.cls], category="other" if f.cls == REDOS else "injection", severity=_SEVERITY[f.cls],
                    confidence=CONFIDENCE, line_start=f.sink_line, line_end=f.sink_line,
@@ -120,7 +138,7 @@ def run_aegis_taint(target: Path, files: list[Path] | None = None, exclude_dirs:
     except RuntimeError as exc:   # grammar unavailable
         status.problem(TOOL, str(exc))
         return []
-    out = [_to_finding(target, f) for f in found]
+    out = [_to_finding(target, flows[0], flows[1:]) for flows in _by_sink(found)]
     if files is not None:
         wanted = {Path(f).resolve() for f in files}
         out = [f for f in out if f.file_path.resolve() in wanted]

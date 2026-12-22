@@ -1,0 +1,526 @@
+{
+ "seed": 20261222,
+ "since": "2023-01-01",
+ "advisories": {
+  "not a GitHub advisory": 933,
+  "not exactly one fix commit": 906,
+  "candidate": 762,
+  "other weakness": 2008,
+  "too old": 2798,
+  "repository already used": 107,
+  "withdrawn": 139
+ },
+ "candidates": {
+  "sql": 46,
+  "command_code": 33,
+  "path": 25,
+  "ssrf": 10,
+  "redirect": 7,
+  "xss": 91
+ },
+ "kept": {
+  "sql": 12,
+  "command_code": 10,
+  "path": 12,
+  "ssrf": 5,
+  "redirect": 2,
+  "xss": 18
+ },
+ "rejected": [
+  {
+   "ghsa": "GHSA-prcg-mc23-hgjh",
+   "kind": "sql",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-xc69-p8fc-m6m5",
+   "kind": "sql",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-mjgw-f2c4-f8qj",
+   "kind": "sql",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-7g7c-qhf3-x59p",
+   "kind": "sql",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-69wx-xc6j-28v3",
+   "kind": "sql",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-pv87-r9qf-x56p",
+   "kind": "sql",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-75p5-jwx4-qw9h",
+   "kind": "sql",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-87fg-9x5w-j3rm",
+   "kind": "sql",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-2j4g-v4fv-rhwg",
+   "kind": "sql",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-68hv-8926-j34c",
+   "kind": "sql",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-w832-w3p8-cw29",
+   "kind": "sql",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-h4ph-crvj-9h92",
+   "kind": "sql",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-7fgc-3h6c-698r",
+   "kind": "sql",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-mw6p-33vw-46cc",
+   "kind": "sql",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-875v-7m49-8x88",
+   "kind": "sql",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-2453-mppf-46cj",
+   "kind": "sql",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-mrmx-jfw8-qhgv",
+   "kind": "sql",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-2f28-69j7-85hf",
+   "kind": "sql",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-hrwp-4hh9-c8r8",
+   "kind": "command_code",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-x7m9-mwc2-g6w2",
+   "kind": "command_code",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-73gx-x7r9-77x2",
+   "kind": "command_code",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-7vcx-v65q-9wpg",
+   "kind": "command_code",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-27hj-48r9-x2vx",
+   "kind": "command_code",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-hhqm-f4m4-pq39",
+   "kind": "command_code",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-c9q3-r4rv-mjm7",
+   "kind": "command_code",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-26hp-cgjj-m2j3",
+   "kind": "command_code",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-qq5c-677p-737q",
+   "kind": "command_code",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-xwcw-j52r-34x4",
+   "kind": "command_code",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-cv5c-2qv5-w2m2",
+   "kind": "command_code",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-hqp9-mrjw-7qq2",
+   "kind": "command_code",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-3pwp-g2mj-5p3v",
+   "kind": "command_code",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-4rmg-292m-wg3w",
+   "kind": "command_code",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-g4c3-4g96-6g4m",
+   "kind": "command_code",
+   "why": "changes code that is not PHP"
+  },
+  {
+   "ghsa": "GHSA-93cw-f5jj-x85w",
+   "kind": "command_code",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-hv79-p62r-wg3p",
+   "kind": "command_code",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-gp56-f67f-m4px",
+   "kind": "command_code",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-m4q3-832v-44j6",
+   "kind": "path",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-c7r6-vx3h-w5g2",
+   "kind": "path",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-qv4m-m73m-8hj7",
+   "kind": "path",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-jrrg-99xh-5j2q",
+   "kind": "path",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-6363-v5m4-fvq3",
+   "kind": "path",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-wvh6-f5jh-8gw4",
+   "kind": "path",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-gmxh-hjfv-qc2w",
+   "kind": "ssrf",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-6p96-cfg5-4vhp",
+   "kind": "ssrf",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-jhww-fx2j-3rf7",
+   "kind": "ssrf",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-fggg-964j-3j7h",
+   "kind": "ssrf",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-35c5-67fm-cpcp",
+   "kind": "ssrf",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-25gq-jvx2-vg9x",
+   "kind": "redirect",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-wjg8-pxqj-c3c7",
+   "kind": "redirect",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-v8hp-239v-9367",
+   "kind": "redirect",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-3vhm-q4w3-rw8q",
+   "kind": "redirect",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-xffp-6w68-4775",
+   "kind": "redirect",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-7r2v-8wxr-3ch5",
+   "kind": "xss",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-v2f9-rv6w-vw8r",
+   "kind": "xss",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-rmw5-f87r-w988",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-jp3q-wwp3-pwv9",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-6r5g-cq4q-327g",
+   "kind": "xss",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-chgc-rqjr-46gg",
+   "kind": "xss",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-5359-pvf2-pw78",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-7j4m-f87g-5r9r",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-r77c-qv68-j3pp",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-c5xf-rmv4-j85h",
+   "kind": "xss",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-9cq2-pcgr-8h62",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-mf2p-wjp4-99pq",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-p632-58pp-c9xg",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-9h9q-qhxg-89xr",
+   "kind": "xss",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-3c4m-j3g4-hh25",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-6qjf-7g3j-qx25",
+   "kind": "xss",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-rq7f-j68f-mqh3",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-7j46-f57w-76pj",
+   "kind": "xss",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-9278-6hcj-2p4j",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-hwmc-r6mf-jh83",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-76c2-3q6g-xvpm",
+   "kind": "xss",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-ggwq-xc72-33r3",
+   "kind": "xss",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-99fg-2h75-m92h",
+   "kind": "xss",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-8w3p-gf85-qcch",
+   "kind": "xss",
+   "why": "changes code that is not PHP"
+  },
+  {
+   "ghsa": "GHSA-2vc4-3hx7-v7v7",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-gc5h-6jx9-q2qh",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-29mf-w486-v3vc",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-rvx8-p3xp-fj3p",
+   "kind": "xss",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-c29q-5xm7-5p62",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-vhgq-r8gx-5fpv",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-gqr4-cvf4-3957",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-98wm-cxpw-847p",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-2phw-rgr7-5pvh",
+   "kind": "xss",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-mpg7-2rx9-h5qp",
+   "kind": "xss",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-pp7v-wxx9-hm6r",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-59jf-3q9v-rh6g",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-cgr4-c233-h733",
+   "kind": "xss",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-r87q-fj25-f8jf",
+   "kind": "xss",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-j822-46r5-h4qx",
+   "kind": "xss",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-jh5r-qr3c-85q8",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-cf5r-3pvm-w64w",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-q3r2-23r8-wqr9",
+   "kind": "xss",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-ggj9-6x8j-49w9",
+   "kind": "xss",
+   "why": "licence not recognised"
+  },
+  {
+   "ghsa": "GHSA-fq6h-4g8v-qqvm",
+   "kind": "xss",
+   "why": "2 parents"
+  },
+  {
+   "ghsa": "GHSA-rq6g-6g94-jfr4",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-8559-gwj3-q37r",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  },
+  {
+   "ghsa": "GHSA-vwv2-9wcj-64vx",
+   "kind": "xss",
+   "why": "changes 0 or more than 2 code files"
+  }
+ ]
+}

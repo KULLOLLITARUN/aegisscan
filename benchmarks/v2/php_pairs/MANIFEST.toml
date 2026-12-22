@@ -1,0 +1,1654 @@
+# PHP vulnerability/fix pairs, written by select_pairs.py. The rules are in README.md.
+# split = "heldout": never scan or open these to choose a rule change.
+
+[[sources]]
+id = "librenms-jh57-vuln"
+url = "https://github.com/librenms/librenms"
+commit = "36dc9d3c052f32cd1534c63be461c60cdc16ebde"
+license = "AGPL-3.0"
+split = "dev"
+redistributable = false
+advisory = "GHSA-jh57-j3vq-h438"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "vulnerable"
+pair = "librenms-jh57"
+files = ["includes/html/api_functions.inc.php"]
+
+[[sources]]
+id = "librenms-jh57-fix"
+url = "https://github.com/librenms/librenms"
+commit = "83fe4b10c440d69a47fe2f8616e290ba2bd3a27c"
+license = "AGPL-3.0"
+split = "dev"
+redistributable = false
+advisory = "GHSA-jh57-j3vq-h438"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "fixed"
+pair = "librenms-jh57"
+files = ["includes/html/api_functions.inc.php"]
+
+[[sources]]
+id = "yii2-jqgrid-widget-7mg5-vuln"
+url = "https://github.com/himiklab/yii2-jqgrid-widget"
+commit = "55460df283454951c257411d563b2b8118d6b299"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-7mg5-rw39-q67f"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "vulnerable"
+pair = "yii2-jqgrid-widget-7mg5"
+files = ["JqGridAction.php"]
+
+[[sources]]
+id = "yii2-jqgrid-widget-7mg5-fix"
+url = "https://github.com/himiklab/yii2-jqgrid-widget"
+commit = "a117e0f2df729e3ff726968794d9a5ac40e660b9"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-7mg5-rw39-q67f"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "fixed"
+pair = "yii2-jqgrid-widget-7mg5"
+files = ["JqGridAction.php"]
+
+[[sources]]
+id = "silverstripe-kapost-bridge-32gr-vuln"
+url = "https://github.com/webbuilders-group/silverstripe-kapost-bridge"
+commit = "d02049f1510e019f6abd26f9734964880b28cea1"
+license = "BSD"
+split = "dev"
+redistributable = true
+advisory = "GHSA-32gr-x76g-267w"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "vulnerable"
+pair = "silverstripe-kapost-bridge-32gr"
+files = ["code/control/KapostService.php"]
+
+[[sources]]
+id = "silverstripe-kapost-bridge-32gr-fix"
+url = "https://github.com/webbuilders-group/silverstripe-kapost-bridge"
+commit = "2e14b0fd0ea35034f90890f364b130fb4645ff35"
+license = "BSD"
+split = "dev"
+redistributable = true
+advisory = "GHSA-32gr-x76g-267w"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "fixed"
+pair = "silverstripe-kapost-bridge-32gr"
+files = ["code/control/KapostService.php"]
+
+[[sources]]
+id = "adodb-8x27-vuln"
+url = "https://github.com/ADOdb/ADOdb"
+commit = "8659a3e34b5b144a54c24827e94e94f1ccf9492c"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-8x27-jwjr-8545"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "vulnerable"
+pair = "adodb-8x27"
+files = ["drivers/adodb-postgres64.inc.php"]
+
+[[sources]]
+id = "adodb-8x27-fix"
+url = "https://github.com/ADOdb/ADOdb"
+commit = "11107d6d6e5160b62e05dff8a3a2678cf0e3a426"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-8x27-jwjr-8545"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "fixed"
+pair = "adodb-8x27"
+files = ["drivers/adodb-postgres64.inc.php"]
+
+[[sources]]
+id = "pimcore-qvr7-vuln"
+url = "https://github.com/pimcore/pimcore"
+commit = "4e5743880048d000d1acb90621e68e43503ee48a"
+license = "GPL-3.0"
+split = "dev"
+redistributable = false
+advisory = "GHSA-qvr7-7g55-69xj"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "vulnerable"
+pair = "pimcore-qvr7"
+files = ["bundles/AdminBundle/Controller/Searchadmin/SearchController.php"]
+
+[[sources]]
+id = "pimcore-qvr7-fix"
+url = "https://github.com/pimcore/pimcore"
+commit = "25ad8674886f2b938243cbe13e33e204a2e35cc3"
+license = "GPL-3.0"
+split = "dev"
+redistributable = false
+advisory = "GHSA-qvr7-7g55-69xj"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "fixed"
+pair = "pimcore-qvr7"
+files = ["bundles/AdminBundle/Controller/Searchadmin/SearchController.php"]
+
+[[sources]]
+id = "torrentpier-4rwr-vuln"
+url = "https://github.com/torrentpier/torrentpier"
+commit = "76905554ddee6c4a838bcfde12f8bdc9e16b3da6"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-4rwr-8c3m-55f6"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "vulnerable"
+pair = "torrentpier-4rwr"
+files = ["modcp.php"]
+
+[[sources]]
+id = "torrentpier-4rwr-fix"
+url = "https://github.com/torrentpier/torrentpier"
+commit = "6a0f6499d89fa5d6e2afa8ee53802a1ad11ece80"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-4rwr-8c3m-55f6"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "fixed"
+pair = "torrentpier-4rwr"
+files = ["modcp.php"]
+
+[[sources]]
+id = "facturascripts-cjfx-vuln"
+url = "https://github.com/NeoRazorX/facturascripts"
+commit = "6d0c920b57e985ba031595ea8010336edd79997e"
+license = "LGPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-cjfx-qhwm-hf99"
+kind = "sql"
+cwes = ["CWE-1286", "CWE-20", "CWE-89", "CWE-943"]
+role = "vulnerable"
+pair = "facturascripts-cjfx"
+files = ["Core/Base/DataBase/PostgresqlEngine.php", "Core/DbQuery.php"]
+
+[[sources]]
+id = "facturascripts-cjfx-fix"
+url = "https://github.com/NeoRazorX/facturascripts"
+commit = "1b6cdfa9ee1bb3365ea4a4ad753452035a027605"
+license = "LGPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-cjfx-qhwm-hf99"
+kind = "sql"
+cwes = ["CWE-1286", "CWE-20", "CWE-89", "CWE-943"]
+role = "fixed"
+pair = "facturascripts-cjfx"
+files = ["Core/Base/DataBase/PostgresqlEngine.php", "Core/DbQuery.php"]
+
+[[sources]]
+id = "database-8hcf-vuln"
+url = "https://github.com/liftkit/database"
+commit = "5082c01499c37ff4b2f59794551e32b281fd0334"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-8hcf-2m4v-f2rq"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "vulnerable"
+pair = "database-8hcf"
+files = ["src/Query/Query.php"]
+
+[[sources]]
+id = "database-8hcf-fix"
+url = "https://github.com/liftkit/database"
+commit = "42ec8f2b22e0b0b98fb5b4444ed451c1b21d125a"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-8hcf-2m4v-f2rq"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "fixed"
+pair = "database-8hcf"
+files = ["src/Query/Query.php"]
+
+[[sources]]
+id = "paginationserviceprovider-ww43-vuln"
+url = "https://github.com/ttskch/PaginationServiceProvider"
+commit = "f1616a57f4c8f3bf95e2affed8988acefe85e935"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-ww43-mcvh-35p4"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "vulnerable"
+pair = "paginationserviceprovider-ww43"
+files = ["demo/index.php"]
+
+[[sources]]
+id = "paginationserviceprovider-ww43-fix"
+url = "https://github.com/ttskch/PaginationServiceProvider"
+commit = "619de478efce17ece1a3b913ab16e40651e1ea7b"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-ww43-mcvh-35p4"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "fixed"
+pair = "paginationserviceprovider-ww43"
+files = ["demo/index.php"]
+
+[[sources]]
+id = "openstamanager-2fr7-vuln"
+url = "https://github.com/devcode-it/openstamanager"
+commit = "fd1b30698e5ed59a5eb055fc633997536eecc456"
+license = "AGPL-3.0"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-2fr7-cc4f-wh98"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "vulnerable"
+pair = "openstamanager-2fr7"
+files = ["modules/aggiornamenti/actions.php"]
+
+[[sources]]
+id = "openstamanager-2fr7-fix"
+url = "https://github.com/devcode-it/openstamanager"
+commit = "43970676bcd6636ff8663652fd82579f737abb74"
+license = "AGPL-3.0"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-2fr7-cc4f-wh98"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "fixed"
+pair = "openstamanager-2fr7"
+files = ["modules/aggiornamenti/actions.php"]
+
+[[sources]]
+id = "moodle-7mmc-vuln"
+url = "https://github.com/moodle/moodle"
+commit = "a8da761f8bddb4254b6b447b4bb3bb1cf235a6a5"
+license = "AGPL-3.0"
+split = "dev"
+redistributable = false
+advisory = "GHSA-7mmc-22g7-3xq2"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "vulnerable"
+pair = "moodle-7mmc"
+files = ["mod/wiki/classes/external.php"]
+
+[[sources]]
+id = "moodle-7mmc-fix"
+url = "https://github.com/moodle/moodle"
+commit = "5521d1d6e8bb8bebb76ad8154095f6b18ea26e7f"
+license = "AGPL-3.0"
+split = "dev"
+redistributable = false
+advisory = "GHSA-7mmc-22g7-3xq2"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "fixed"
+pair = "moodle-7mmc"
+files = ["mod/wiki/classes/external.php"]
+
+[[sources]]
+id = "cakephp-6g8q-vuln"
+url = "https://github.com/cakephp/cakephp"
+commit = "d229619fe2821a5fc953e76a298bedf2ec51093d"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-6g8q-qfpv-57wp"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "vulnerable"
+pair = "cakephp-6g8q"
+files = ["src/Database/Query.php"]
+
+[[sources]]
+id = "cakephp-6g8q-fix"
+url = "https://github.com/cakephp/cakephp"
+commit = "3f463e7084b5a15e67205ced3a622577cca7a239"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-6g8q-qfpv-57wp"
+kind = "sql"
+cwes = ["CWE-89"]
+role = "fixed"
+pair = "cakephp-6g8q"
+files = ["src/Database/Query.php"]
+
+[[sources]]
+id = "livewire-29cq-vuln"
+url = "https://github.com/livewire/livewire"
+commit = "56aa1bb63a46e06181c56fa64717a7287e19115e"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-29cq-5w36-x7w3"
+kind = "command_code"
+cwes = ["CWE-94"]
+role = "vulnerable"
+pair = "livewire-29cq"
+files = ["src/Mechanisms/HandleComponents/HandleComponents.php"]
+
+[[sources]]
+id = "livewire-29cq-fix"
+url = "https://github.com/livewire/livewire"
+commit = "ef04be759da41b14d2d129e670533180a44987dc"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-29cq-5w36-x7w3"
+kind = "command_code"
+cwes = ["CWE-94"]
+role = "fixed"
+pair = "livewire-29cq"
+files = ["src/Mechanisms/HandleComponents/HandleComponents.php"]
+
+[[sources]]
+id = "grav-c9gp-vuln"
+url = "https://github.com/getgrav/grav"
+commit = "2da91d9c8b7899abccfc327bf6ed26df5ebfa6be"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-c9gp-64c4-2rrh"
+kind = "command_code"
+cwes = ["CWE-1336", "CWE-94"]
+role = "vulnerable"
+pair = "grav-c9gp"
+files = ["system/src/Grav/Common/Security.php"]
+
+[[sources]]
+id = "grav-c9gp-fix"
+url = "https://github.com/getgrav/grav"
+commit = "4149c81339274130742831422de2685f298f3a6e"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-c9gp-64c4-2rrh"
+kind = "command_code"
+cwes = ["CWE-1336", "CWE-94"]
+role = "fixed"
+pair = "grav-c9gp"
+files = ["system/src/Grav/Common/Security.php"]
+
+[[sources]]
+id = "microweber-582p-vuln"
+url = "https://github.com/microweber/microweber"
+commit = "63ee0a7616d668a99259bdfe9ee0785971d77e3c"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-582p-2fpg-x226"
+kind = "command_code"
+cwes = ["CWE-77"]
+role = "vulnerable"
+pair = "microweber-582p"
+files = ["src/MicroweberPackages/App/Http/Middleware/XSS.php"]
+
+[[sources]]
+id = "microweber-582p-fix"
+url = "https://github.com/microweber/microweber"
+commit = "93a906d0bf096c3ab1674012a90c88d101e76c8d"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-582p-2fpg-x226"
+kind = "command_code"
+cwes = ["CWE-77"]
+role = "fixed"
+pair = "microweber-582p"
+files = ["src/MicroweberPackages/App/Http/Middleware/XSS.php"]
+
+[[sources]]
+id = "laravel-filemanager-6569-vuln"
+url = "https://github.com/UniSharp/laravel-filemanager"
+commit = "78c8f26e3e4a4b04ddf24c6dd03cb6f860e0969f"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-6569-3785-r3v6"
+kind = "command_code"
+cwes = ["CWE-94"]
+role = "vulnerable"
+pair = "laravel-filemanager-6569"
+files = ["src/LfmUploadValidator.php"]
+
+[[sources]]
+id = "laravel-filemanager-6569-fix"
+url = "https://github.com/UniSharp/laravel-filemanager"
+commit = "8170760c0ae316d77b9363cd4c76ab68d3f63f0b"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-6569-3785-r3v6"
+kind = "command_code"
+cwes = ["CWE-94"]
+role = "fixed"
+pair = "laravel-filemanager-6569"
+files = ["src/LfmUploadValidator.php"]
+
+[[sources]]
+id = "panel-24wv-vuln"
+url = "https://github.com/pterodactyl/panel"
+commit = "07eb320b4fac47a1c6d13c6173f89cd202e0e533"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-24wv-6c99-f843"
+kind = "command_code"
+cwes = ["CWE-94"]
+role = "vulnerable"
+pair = "panel-24wv"
+files = ["app/Http/Controllers/Base/LocaleController.php"]
+
+[[sources]]
+id = "panel-24wv-fix"
+url = "https://github.com/pterodactyl/panel"
+commit = "24c82b0e335fb5d7a844226b08abf9f176e592f0"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-24wv-6c99-f843"
+kind = "command_code"
+cwes = ["CWE-94"]
+role = "fixed"
+pair = "panel-24wv"
+files = ["app/Http/Controllers/Base/LocaleController.php"]
+
+[[sources]]
+id = "nterchange_backend-cp2p-vuln"
+url = "https://github.com/nonfiction/nterchange_backend"
+commit = "510127dbca17d5d113c0e66620fb0d655a44bb2c"
+license = "BSD"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-cp2p-6xh4-jmcp"
+kind = "command_code"
+cwes = ["CWE-94"]
+role = "vulnerable"
+pair = "nterchange_backend-cp2p"
+files = ["app/controllers/code_caller_controller.php"]
+
+[[sources]]
+id = "nterchange_backend-cp2p-fix"
+url = "https://github.com/nonfiction/nterchange_backend"
+commit = "fba7d89176fba8fe289edd58835fe45080797d99"
+license = "BSD"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-cp2p-6xh4-jmcp"
+kind = "command_code"
+cwes = ["CWE-94"]
+role = "fixed"
+pair = "nterchange_backend-cp2p"
+files = ["app/controllers/code_caller_controller.php"]
+
+[[sources]]
+id = "laradocs-h746-vuln"
+url = "https://github.com/PeteBishwhip/laradocs"
+commit = "6de2f410a5405a7ccd0434daf4ec85846a4ffa83"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-h746-qpxh-ph7g"
+kind = "command_code"
+cwes = ["CWE-78"]
+role = "vulnerable"
+pair = "laradocs-h746"
+files = ["src/Extensions/KatexExtension.php"]
+
+[[sources]]
+id = "laradocs-h746-fix"
+url = "https://github.com/PeteBishwhip/laradocs"
+commit = "100cb1e83920b8d3c9d8d53f98712df80df99435"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-h746-qpxh-ph7g"
+kind = "command_code"
+cwes = ["CWE-78"]
+role = "fixed"
+pair = "laradocs-h746"
+files = ["src/Extensions/KatexExtension.php"]
+
+[[sources]]
+id = "yii2-gii-3mpg-vuln"
+url = "https://github.com/yiisoft/yii2-gii"
+commit = "94f9c6d24c42137ca53f51bb023b19c1fd19bedf"
+license = "BSD"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-3mpg-q26j-83j5"
+kind = "command_code"
+cwes = ["CWE-94"]
+role = "vulnerable"
+pair = "yii2-gii-3mpg"
+files = ["src/Generator.php"]
+
+[[sources]]
+id = "yii2-gii-3mpg-fix"
+url = "https://github.com/yiisoft/yii2-gii"
+commit = "ed61e0d85f43e23f79d7c9d1b4e5e5c09a32ce4b"
+license = "BSD"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-3mpg-q26j-83j5"
+kind = "command_code"
+cwes = ["CWE-94"]
+role = "fixed"
+pair = "yii2-gii-3mpg"
+files = ["src/Generator.php"]
+
+[[sources]]
+id = "pulse-8vwh-vuln"
+url = "https://github.com/laravel/pulse"
+commit = "f8dc1460ae4f361a35cb78efd336a582f01ea2ce"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-8vwh-pr89-4mw2"
+kind = "command_code"
+cwes = ["CWE-94"]
+role = "vulnerable"
+pair = "pulse-8vwh"
+files = ["src/Livewire/Concerns/RemembersQueries.php"]
+
+[[sources]]
+id = "pulse-8vwh-fix"
+url = "https://github.com/laravel/pulse"
+commit = "d1a5bf2eca36c6e3bedb4ceecd45df7d002a1ebc"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-8vwh-pr89-4mw2"
+kind = "command_code"
+cwes = ["CWE-94"]
+role = "fixed"
+pair = "pulse-8vwh"
+files = ["src/Livewire/Concerns/RemembersQueries.php"]
+
+[[sources]]
+id = "pheditor-jvc5-vuln"
+url = "https://github.com/pheditor/pheditor"
+commit = "40489e045cf795b80c556ae88d7c04f71308231a"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-jvc5-6g7q-c843"
+kind = "command_code"
+cwes = ["CWE-78"]
+role = "vulnerable"
+pair = "pheditor-jvc5"
+files = ["pheditor.php"]
+
+[[sources]]
+id = "pheditor-jvc5-fix"
+url = "https://github.com/pheditor/pheditor"
+commit = "62b43df7cb8956a9b0deb9bec278ca8676c890c5"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-jvc5-6g7q-c843"
+kind = "command_code"
+cwes = ["CWE-78"]
+role = "fixed"
+pair = "pheditor-jvc5"
+files = ["pheditor.php"]
+
+[[sources]]
+id = "adminneo-6vfx-vuln"
+url = "https://github.com/adminneo-org/adminneo"
+commit = "aa6f2544a8a65cf5e8317f1a902f74181e136d64"
+license = "Apache-2.0"
+split = "dev"
+redistributable = true
+advisory = "GHSA-6vfx-w7q3-42gq"
+kind = "path"
+cwes = ["CWE-73"]
+role = "vulnerable"
+pair = "adminneo-6vfx"
+files = ["admin/drivers/sqlite.inc.php"]
+
+[[sources]]
+id = "adminneo-6vfx-fix"
+url = "https://github.com/adminneo-org/adminneo"
+commit = "26fcef2f32922629751cbea6c0bb593fbf1e957d"
+license = "Apache-2.0"
+split = "dev"
+redistributable = true
+advisory = "GHSA-6vfx-w7q3-42gq"
+kind = "path"
+cwes = ["CWE-73"]
+role = "fixed"
+pair = "adminneo-6vfx"
+files = ["admin/drivers/sqlite.inc.php"]
+
+[[sources]]
+id = "contao-fp7q-vuln"
+url = "https://github.com/contao/contao"
+commit = "8e211cc29d2d11991f9a1ef47a95ea0b3477966e"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-fp7q-xhhw-6rj3"
+kind = "path"
+cwes = ["CWE-22"]
+role = "vulnerable"
+pair = "contao-fp7q"
+files = ["core-bundle/src/Resources/contao/drivers/DC_Folder.php"]
+
+[[sources]]
+id = "contao-fp7q-fix"
+url = "https://github.com/contao/contao"
+commit = "6f3e705f4ff23f4419563d09d8485793569f31df"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-fp7q-xhhw-6rj3"
+kind = "path"
+cwes = ["CWE-22"]
+role = "fixed"
+pair = "contao-fp7q"
+files = ["core-bundle/src/Resources/contao/drivers/DC_Folder.php"]
+
+[[sources]]
+id = "cockpit-xcq3-vuln"
+url = "https://github.com/cockpit-hq/cockpit"
+commit = "652993286d3351e097cf767b07b2f912aae60e17"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-xcq3-7pf3-5jvc"
+kind = "path"
+cwes = ["CWE-98"]
+role = "vulnerable"
+pair = "cockpit-xcq3"
+files = ["modules/Assets/bootstrap.php"]
+
+[[sources]]
+id = "cockpit-xcq3-fix"
+url = "https://github.com/cockpit-hq/cockpit"
+commit = "800c05f1984db291769ffa5fdfb1d3e50968e95b"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-xcq3-7pf3-5jvc"
+kind = "path"
+cwes = ["CWE-98"]
+role = "fixed"
+pair = "cockpit-xcq3"
+files = ["modules/Assets/bootstrap.php"]
+
+[[sources]]
+id = "php-svg-lib-97m3-vuln"
+url = "https://github.com/dompdf/php-svg-lib"
+commit = "8ffcc41bbde39f09f94b9760768086f12bbdce42"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-97m3-52wr-xvv2"
+kind = "path"
+cwes = ["CWE-502", "CWE-73"]
+role = "vulnerable"
+pair = "php-svg-lib-97m3"
+files = ["src/Svg/Tag/Image.php"]
+
+[[sources]]
+id = "php-svg-lib-97m3-fix"
+url = "https://github.com/dompdf/php-svg-lib"
+commit = "732faa9fb4309221e2bd9b2fda5de44f947133aa"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-97m3-52wr-xvv2"
+kind = "path"
+cwes = ["CWE-502", "CWE-73"]
+role = "fixed"
+pair = "php-svg-lib-97m3"
+files = ["src/Svg/Tag/Image.php"]
+
+[[sources]]
+id = "carbon-j3f9-vuln"
+url = "https://github.com/briannesbitt/Carbon"
+commit = "f01cfa96468f4c38325f507ab81a4f1d2cd93cfe"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-j3f9-p6hm-5w6q"
+kind = "path"
+cwes = ["CWE-98"]
+role = "vulnerable"
+pair = "carbon-j3f9"
+files = ["src/Carbon/AbstractTranslator.php"]
+
+[[sources]]
+id = "carbon-j3f9-fix"
+url = "https://github.com/briannesbitt/Carbon"
+commit = "129700ed449b1f02d70272d2ac802357c8c30c58"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-j3f9-p6hm-5w6q"
+kind = "path"
+cwes = ["CWE-98"]
+role = "fixed"
+pair = "carbon-j3f9"
+files = ["src/Carbon/AbstractTranslator.php"]
+
+[[sources]]
+id = "snipe-it-xr9m-vuln"
+url = "https://github.com/grokability/snipe-it"
+commit = "df0ee6020a4850a2c4fc1d478f42ad4a63a7f909"
+license = "AGPL-3.0"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-xr9m-gphc-9p63"
+kind = "path"
+cwes = ["CWE-22"]
+role = "vulnerable"
+pair = "snipe-it-xr9m"
+files = ["app/Http/Controllers/Assets/AssetsController.php", "app/Importer/AssetImporter.php"]
+
+[[sources]]
+id = "snipe-it-xr9m-fix"
+url = "https://github.com/grokability/snipe-it"
+commit = "abc4363e8393b29a5566b8c50144426af72bbc97"
+license = "AGPL-3.0"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-xr9m-gphc-9p63"
+kind = "path"
+cwes = ["CWE-22"]
+role = "fixed"
+pair = "snipe-it-xr9m"
+files = ["app/Http/Controllers/Assets/AssetsController.php", "app/Importer/AssetImporter.php"]
+
+[[sources]]
+id = "cecil-q8hr-vuln"
+url = "https://github.com/cecilapp/cecil"
+commit = "8f4884e0a8aaa66ce5acb0ec2b847e374ee1ed91"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-q8hr-4w58-985p"
+kind = "path"
+cwes = ["CWE-22", "CWE-23"]
+role = "vulnerable"
+pair = "cecil-q8hr"
+files = ["resources/server/router.php"]
+
+[[sources]]
+id = "cecil-q8hr-fix"
+url = "https://github.com/cecilapp/cecil"
+commit = "00dc79f10ce723034b7140d79f4ac731d1d902eb"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-q8hr-4w58-985p"
+kind = "path"
+cwes = ["CWE-22", "CWE-23"]
+role = "fixed"
+pair = "cecil-q8hr"
+files = ["resources/server/router.php"]
+
+[[sources]]
+id = "kirby-9p3p-vuln"
+url = "https://github.com/getkirby/kirby"
+commit = "95a51480a426a8ed0df799cc017403be9b987ced"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-9p3p-w5jf-8xxg"
+kind = "path"
+cwes = ["CWE-22", "CWE-23"]
+role = "vulnerable"
+pair = "kirby-9p3p"
+files = ["router.php"]
+
+[[sources]]
+id = "kirby-9p3p-fix"
+url = "https://github.com/getkirby/kirby"
+commit = "3ebc9ad3f5adcbd4838ce60219f1c9a561231235"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-9p3p-w5jf-8xxg"
+kind = "path"
+cwes = ["CWE-22", "CWE-23"]
+role = "fixed"
+pair = "kirby-9p3p"
+files = ["router.php"]
+
+[[sources]]
+id = "yii2-5vpg-vuln"
+url = "https://github.com/yiisoft/yii2"
+commit = "f635d552241c348be8a0020f531a3e278e89b6d9"
+license = "BSD"
+split = "dev"
+redistributable = true
+advisory = "GHSA-5vpg-rj7q-qpw2"
+kind = "path"
+cwes = ["CWE-20", "CWE-98"]
+role = "vulnerable"
+pair = "yii2-5vpg"
+files = ["framework/base/View.php", "framework/web/ErrorHandler.php"]
+
+[[sources]]
+id = "yii2-5vpg-fix"
+url = "https://github.com/yiisoft/yii2"
+commit = "109878b491dbffa541032bc99fb5e26d12cd0375"
+license = "BSD"
+split = "dev"
+redistributable = true
+advisory = "GHSA-5vpg-rj7q-qpw2"
+kind = "path"
+cwes = ["CWE-20", "CWE-98"]
+role = "fixed"
+pair = "yii2-5vpg"
+files = ["framework/base/View.php", "framework/web/ErrorHandler.php"]
+
+[[sources]]
+id = "auth0-php-9mh6-vuln"
+url = "https://github.com/auth0/auth0-PHP"
+commit = "7f4414045fc7dc257baf8451a9cda2aacb7ed03b"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-9mh6-g99m-ppcw"
+kind = "path"
+cwes = ["CWE-22", "CWE-434"]
+role = "vulnerable"
+pair = "auth0-php-9mh6"
+files = ["src/Utility/Assert.php", "src/Utility/HttpRequest.php"]
+
+[[sources]]
+id = "auth0-php-9mh6-fix"
+url = "https://github.com/auth0/auth0-PHP"
+commit = "9026da58f5c381cd4cb5932de829eff6eacbb65c"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-9mh6-g99m-ppcw"
+kind = "path"
+cwes = ["CWE-22", "CWE-434"]
+role = "fixed"
+pair = "auth0-php-9mh6"
+files = ["src/Utility/Assert.php", "src/Utility/HttpRequest.php"]
+
+[[sources]]
+id = "yourls-f8ff-vuln"
+url = "https://github.com/YOURLS/YOURLS"
+commit = "410274cf5e6d114ee1bd8f67281e44ee0c3d53fb"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-f8ff-652m-j5rx"
+kind = "path"
+cwes = ["CWE-98"]
+role = "vulnerable"
+pair = "yourls-f8ff"
+files = ["includes/functions-shorturls.php", "includes/functions.php"]
+
+[[sources]]
+id = "yourls-f8ff-fix"
+url = "https://github.com/YOURLS/YOURLS"
+commit = "4e85972160a96e03a419a442d5bd8f21f2f02ddb"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-f8ff-652m-j5rx"
+kind = "path"
+cwes = ["CWE-98"]
+role = "fixed"
+pair = "yourls-f8ff"
+files = ["includes/functions-shorturls.php", "includes/functions.php"]
+
+[[sources]]
+id = "browsershot-f2q5-vuln"
+url = "https://github.com/spatie/browsershot"
+commit = "bcfd608b264fab654bf78e199bdfbb03e9323eb7"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-f2q5-6mx7-q9qq"
+kind = "path"
+cwes = ["CWE-20", "CWE-22"]
+role = "vulnerable"
+pair = "browsershot-f2q5"
+files = ["src/Browsershot.php", "src/Exceptions/FileUrlNotAllowed.php"]
+
+[[sources]]
+id = "browsershot-f2q5-fix"
+url = "https://github.com/spatie/browsershot"
+commit = "e3273974506865a24fbb5b65b534d8d4b8dfbf72"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-f2q5-6mx7-q9qq"
+kind = "path"
+cwes = ["CWE-20", "CWE-22"]
+role = "fixed"
+pair = "browsershot-f2q5"
+files = ["src/Browsershot.php", "src/Exceptions/FileUrlNotAllowed.php"]
+
+[[sources]]
+id = "sharp-g6f8-vuln"
+url = "https://github.com/code16/sharp"
+commit = "c78601329097101aa3db7faa9189b6dd058218c0"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-g6f8-c3x9-jv7f"
+kind = "ssrf"
+cwes = ["CWE-625", "CWE-918"]
+role = "vulnerable"
+pair = "sharp-g6f8"
+files = ["src/Http/Controllers/Api/ApiFormAutocompleteController.php"]
+
+[[sources]]
+id = "sharp-g6f8-fix"
+url = "https://github.com/code16/sharp"
+commit = "339f89110f36d06eaad3f2b4bd048fa5424e5558"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-g6f8-c3x9-jv7f"
+kind = "ssrf"
+cwes = ["CWE-625", "CWE-918"]
+role = "fixed"
+pair = "sharp-g6f8"
+files = ["src/Http/Controllers/Api/ApiFormAutocompleteController.php"]
+
+[[sources]]
+id = "phpspreadsheet-6hq5-vuln"
+url = "https://github.com/PHPOffice/PhpSpreadsheet"
+commit = "85f2556b0bf5269061bf45932ecda8a128d81750"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-6hq5-7373-42rg"
+kind = "ssrf"
+cwes = ["CWE-918"]
+role = "vulnerable"
+pair = "phpspreadsheet-6hq5"
+files = ["src/PhpSpreadsheet/Calculation/Web/Service.php"]
+
+[[sources]]
+id = "phpspreadsheet-6hq5-fix"
+url = "https://github.com/PHPOffice/PhpSpreadsheet"
+commit = "7ef7b25e8548a6ded79dac74e2e2c7acdac38d8d"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-6hq5-7373-42rg"
+kind = "ssrf"
+cwes = ["CWE-918"]
+role = "fixed"
+pair = "phpspreadsheet-6hq5"
+files = ["src/PhpSpreadsheet/Calculation/Web/Service.php"]
+
+[[sources]]
+id = "webhooks-p4xx-vuln"
+url = "https://github.com/TYPO3-CMS/webhooks"
+commit = "93b9f32081667a0bcf74309e66a8edfc4b1f6b60"
+license = "LGPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-p4xx-m758-3hpx"
+kind = "ssrf"
+cwes = ["CWE-918"]
+role = "vulnerable"
+pair = "webhooks-p4xx"
+files = ["Classes/MessageHandler/WebhookMessageHandler.php"]
+
+[[sources]]
+id = "webhooks-p4xx-fix"
+url = "https://github.com/TYPO3-CMS/webhooks"
+commit = "0df8b8adae577876fa253679c9ef3fe2a7ee64fd"
+license = "LGPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-p4xx-m758-3hpx"
+kind = "ssrf"
+cwes = ["CWE-918"]
+role = "fixed"
+pair = "webhooks-p4xx"
+files = ["Classes/MessageHandler/WebhookMessageHandler.php"]
+
+[[sources]]
+id = "core-bundle-dev-app-rc55-vuln"
+url = "https://github.com/roadiz/core-bundle-dev-app"
+commit = "17ddb5934cdfe9aa617707081ca4765dc988b1d6"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-rc55-58f4-687g"
+kind = "ssrf"
+cwes = ["CWE-918"]
+role = "vulnerable"
+pair = "core-bundle-dev-app-rc55"
+files = ["lib/Documents/src/DownloadedFile.php"]
+
+[[sources]]
+id = "core-bundle-dev-app-rc55-fix"
+url = "https://github.com/roadiz/core-bundle-dev-app"
+commit = "7904f690a51b88b1c72c02149ebdf85fa81f19f2"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-rc55-58f4-687g"
+kind = "ssrf"
+cwes = ["CWE-918"]
+role = "fixed"
+pair = "core-bundle-dev-app-rc55"
+files = ["lib/Documents/src/DownloadedFile.php"]
+
+[[sources]]
+id = "vufind-wx24-vuln"
+url = "https://github.com/vufind-org/vufind"
+commit = "51f2ddac0dc1047e6fd3b27e6d984b19e1601d00"
+license = "LGPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-wx24-vqrg-m6m5"
+kind = "ssrf"
+cwes = ["CWE-918"]
+role = "vulnerable"
+pair = "vufind-wx24"
+files = ["module/VuFind/src/VuFind/Config/Upgrade.php", "module/VuFind/src/VuFind/Controller/UpgradeController.php"]
+
+[[sources]]
+id = "vufind-wx24-fix"
+url = "https://github.com/vufind-org/vufind"
+commit = "a19577d3d87d68e5c3f8ade63added44882a193c"
+license = "LGPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-wx24-vqrg-m6m5"
+kind = "ssrf"
+cwes = ["CWE-918"]
+role = "fixed"
+pair = "vufind-wx24"
+files = ["module/VuFind/src/VuFind/Config/Upgrade.php", "module/VuFind/src/VuFind/Controller/UpgradeController.php"]
+
+[[sources]]
+id = "silverstripe-seed-wm32-vuln"
+url = "https://github.com/symbiote/silverstripe-seed"
+commit = "573d695aa7ed4d68c70cc3d2de3728051b4b495d"
+license = "BSD"
+split = "dev"
+redistributable = true
+advisory = "GHSA-wm32-3r4m-jvcc"
+kind = "redirect"
+cwes = ["CWE-601"]
+role = "vulnerable"
+pair = "silverstripe-seed-wm32"
+files = ["code/extensions/SecurityLoginExtension.php"]
+
+[[sources]]
+id = "silverstripe-seed-wm32-fix"
+url = "https://github.com/symbiote/silverstripe-seed"
+commit = "b065ebd82da53009d273aa7e989191f701485244"
+license = "BSD"
+split = "dev"
+redistributable = true
+advisory = "GHSA-wm32-3r4m-jvcc"
+kind = "redirect"
+cwes = ["CWE-601"]
+role = "fixed"
+pair = "silverstripe-seed-wm32"
+files = ["code/extensions/SecurityLoginExtension.php"]
+
+[[sources]]
+id = "core-72jf-vuln"
+url = "https://github.com/TYPO3-CMS/core"
+commit = "18df4d25d5b5d3754e69ee618c85b8e3a8c601ee"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-72jf-5fg5-3cw3"
+kind = "redirect"
+cwes = ["CWE-601"]
+role = "vulnerable"
+pair = "core-72jf"
+files = ["Classes/Utility/GeneralUtility.php"]
+
+[[sources]]
+id = "core-72jf-fix"
+url = "https://github.com/TYPO3-CMS/core"
+commit = "862b9da870815132c31119cd85bc454a5010793c"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-72jf-5fg5-3cw3"
+kind = "redirect"
+cwes = ["CWE-601"]
+role = "fixed"
+pair = "core-72jf"
+files = ["Classes/Utility/GeneralUtility.php"]
+
+[[sources]]
+id = "core-utility-pw57-vuln"
+url = "https://github.com/drupal/core-utility"
+commit = "152c5d946b28e599ba6d2b7aa1bffa1ee4372b75"
+license = "LGPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-pw57-w545-279f"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "core-utility-pw57"
+files = ["Xss.php"]
+
+[[sources]]
+id = "core-utility-pw57-fix"
+url = "https://github.com/drupal/core-utility"
+commit = "98e5c565979a79748f94024901f16703ca6ede7e"
+license = "LGPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-pw57-w545-279f"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "core-utility-pw57"
+files = ["Xss.php"]
+
+[[sources]]
+id = "ux-38x5-vuln"
+url = "https://github.com/symfony/ux"
+commit = "a6e9bf808476ae43895cf80f088af392a79537ea"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-38x5-rcv4-xf7x"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "ux-38x5"
+files = ["src/LiveComponent/src/Util/ChildComponentPartialRenderer.php"]
+
+[[sources]]
+id = "ux-38x5-fix"
+url = "https://github.com/symfony/ux"
+commit = "fbc5e9a1bda7e4556be21bb1d970f382760ed9a9"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-38x5-rcv4-xf7x"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "ux-38x5"
+files = ["src/LiveComponent/src/Util/ChildComponentPartialRenderer.php"]
+
+[[sources]]
+id = "redaxo-vqc7-vuln"
+url = "https://github.com/redaxo/redaxo"
+commit = "10b4eaee8a6403b30b231791f7cc03fecfb70f89"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-vqc7-7fj4-3fm3"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "redaxo-vqc7"
+files = ["redaxo/src/addons/mediapool/lib/service_media.php", "redaxo/src/addons/mediapool/pages/media.list.php"]
+
+[[sources]]
+id = "redaxo-vqc7-fix"
+url = "https://github.com/redaxo/redaxo"
+commit = "58929062312cf03e344ab04067a365e6b6ee66aa"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-vqc7-7fj4-3fm3"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "redaxo-vqc7"
+files = ["redaxo/src/addons/mediapool/lib/service_media.php", "redaxo/src/addons/mediapool/pages/media.list.php"]
+
+[[sources]]
+id = "core-8mvq-vuln"
+url = "https://github.com/drupal/core"
+commit = "22b83b3f1db039fcfa86d7dcb5b50927526366d9"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-8mvq-8h2v-j9vf"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "core-8mvq"
+files = ["lib/Drupal/Core/Ajax/MessageCommand.php"]
+
+[[sources]]
+id = "core-8mvq-fix"
+url = "https://github.com/drupal/core"
+commit = "276ac67ad891605052e0a24fb36ece9caaa511e8"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-8mvq-8h2v-j9vf"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "core-8mvq"
+files = ["lib/Drupal/Core/Ajax/MessageCommand.php"]
+
+[[sources]]
+id = "dom-sanitizer-2ghm-vuln"
+url = "https://github.com/rhukster/dom-sanitizer"
+commit = "4db3ef1ac3d5505d044c5eb12aa106ba745bf129"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-2ghm-r75j-pjx2"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "dom-sanitizer-2ghm"
+files = ["src/DOMSanitizer.php"]
+
+[[sources]]
+id = "dom-sanitizer-2ghm-fix"
+url = "https://github.com/rhukster/dom-sanitizer"
+commit = "c2a98f27ad742668b254282ccc5581871d0fb601"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-2ghm-r75j-pjx2"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "dom-sanitizer-2ghm"
+files = ["src/DOMSanitizer.php"]
+
+[[sources]]
+id = "contao-cookiebar-296q-vuln"
+url = "https://github.com/oveleon/contao-cookiebar"
+commit = "cff5f475fa30cdc3572c635ecf9a676f77e153bc"
+license = "AGPL-3.0"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-296q-rj83-g9rq"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "contao-cookiebar-296q"
+files = ["src/Controller/CookiebarController.php"]
+
+[[sources]]
+id = "contao-cookiebar-296q-fix"
+url = "https://github.com/oveleon/contao-cookiebar"
+commit = "1d57470be5878f66d5e1e23f624dd387564b9b8d"
+license = "AGPL-3.0"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-296q-rj83-g9rq"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "contao-cookiebar-296q"
+files = ["src/Controller/CookiebarController.php"]
+
+[[sources]]
+id = "svg-sanitizer-9rjx-vuln"
+url = "https://github.com/darylldoyle/svg-sanitizer"
+commit = "c1ad90f6a3819ec40fb98fff0193f14fdeab35c8"
+license = "LGPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-9rjx-3jch-6vjf"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "svg-sanitizer-9rjx"
+files = ["src/Sanitizer.php"]
+
+[[sources]]
+id = "svg-sanitizer-9rjx-fix"
+url = "https://github.com/darylldoyle/svg-sanitizer"
+commit = "23877db7e76f1e1df5c3e65ab30239219c3d2867"
+license = "LGPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-9rjx-3jch-6vjf"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "svg-sanitizer-9rjx"
+files = ["src/Sanitizer.php"]
+
+[[sources]]
+id = "core-xfvg-vuln"
+url = "https://github.com/TypiCMS/Core"
+commit = "06a25ea08095b2c975b841e24ac3345ed59c0748"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-xfvg-8v67-j7wp"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "core-xfvg"
+files = ["src/Services/FileUploader.php"]
+
+[[sources]]
+id = "core-xfvg-fix"
+url = "https://github.com/TypiCMS/Core"
+commit = "d480a0be1e8e7c0600bb9a325bb11920ee66497d"
+license = "MIT"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-xfvg-8v67-j7wp"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "core-xfvg"
+files = ["src/Services/FileUploader.php"]
+
+[[sources]]
+id = "thinkcmf-4847-vuln"
+url = "https://github.com/thinkcmf/thinkcmf"
+commit = "d632bbf65a4f72fe00d25a8ff22da53c98161bb9"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-4847-gqxx-v9xp"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "thinkcmf-4847"
+files = ["vendor/thinkcmf/cmf-app/src/admin/controller/UserController.php"]
+
+[[sources]]
+id = "thinkcmf-4847-fix"
+url = "https://github.com/thinkcmf/thinkcmf"
+commit = "27e1fbea5aed5619d15c1257614df45298f04436"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-4847-gqxx-v9xp"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "thinkcmf-4847"
+files = ["vendor/thinkcmf/cmf-app/src/admin/controller/UserController.php"]
+
+[[sources]]
+id = "mediawiki-extensions-cargo-gr6v-vuln"
+url = "https://github.com/wikimedia/mediawiki-extensions-Cargo"
+commit = "7bc2dc7deb4d547272db8d6d8b77c7b26e7462a0"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-gr6v-3pmp-996p"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "mediawiki-extensions-cargo-gr6v"
+files = ["drilldown/CargoDrilldownPage.php"]
+
+[[sources]]
+id = "mediawiki-extensions-cargo-gr6v-fix"
+url = "https://github.com/wikimedia/mediawiki-extensions-Cargo"
+commit = "e50915626c0d9a7b222dabc94ddfcb516caf557d"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-gr6v-3pmp-996p"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "mediawiki-extensions-cargo-gr6v"
+files = ["drilldown/CargoDrilldownPage.php"]
+
+[[sources]]
+id = "graby-3h6j-vuln"
+url = "https://github.com/j0k3r/graby"
+commit = "5c5870bd0e8b03c9ea3e7c056d013cd9e4ab2f9a"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-3h6j-9x8m-rg3g"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "graby-3h6j"
+files = ["src/Graby.php"]
+
+[[sources]]
+id = "graby-3h6j-fix"
+url = "https://github.com/j0k3r/graby"
+commit = "0295d828822f7a59c5751a8199973a4f965a99b0"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-3h6j-9x8m-rg3g"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "graby-3h6j"
+files = ["src/Graby.php"]
+
+[[sources]]
+id = "simplesamlphp-vpr3-vuln"
+url = "https://github.com/simplesamlphp/simplesamlphp"
+commit = "9fee58c3cf93cf12c60823e848026d78b0ba8b73"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-vpr3-cw3h-prw8"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "simplesamlphp-vpr3"
+files = ["lib/SimpleSAML/Utils/HTTP.php", "modules/core/www/postredirect.php"]
+
+[[sources]]
+id = "simplesamlphp-vpr3-fix"
+url = "https://github.com/simplesamlphp/simplesamlphp"
+commit = "ce2294e092b3be7db2fc4e18e774b791d4564ff3"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-vpr3-cw3h-prw8"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "simplesamlphp-vpr3"
+files = ["lib/SimpleSAML/Utils/HTTP.php", "modules/core/www/postredirect.php"]
+
+[[sources]]
+id = "cs_seo-vmgw-vuln"
+url = "https://github.com/clickstorm/cs_seo"
+commit = "e4c177d0f5f7b571e79103f2adcf034c0e00fbaa"
+license = "LGPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-vmgw-24w6-9v82"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "cs_seo-vmgw"
+files = ["Classes/Controller/AbstractModuleController.php", "Classes/Controller/ModuleFileController.php"]
+
+[[sources]]
+id = "cs_seo-vmgw-fix"
+url = "https://github.com/clickstorm/cs_seo"
+commit = "46e15a22d52da227b110bf6e95c2bcbb2fe4f55f"
+license = "LGPL"
+split = "dev"
+redistributable = false
+advisory = "GHSA-vmgw-24w6-9v82"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "cs_seo-vmgw"
+files = ["Classes/Controller/AbstractModuleController.php", "Classes/Controller/ModuleFileController.php"]
+
+[[sources]]
+id = "phpxmlrpc-extras-ww6p-vuln"
+url = "https://github.com/gggeek/phpxmlrpc-extras"
+commit = "7ff78d83244e472d02f68df2f3a9622187882e30"
+license = "BSD"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-ww6p-q26w-fr6m"
+kind = "xss"
+cwes = ["CWE-80"]
+role = "vulnerable"
+pair = "phpxmlrpc-extras-ww6p"
+files = ["docxmlrpcserver/docxmlrpcs.inc"]
+
+[[sources]]
+id = "phpxmlrpc-extras-ww6p-fix"
+url = "https://github.com/gggeek/phpxmlrpc-extras"
+commit = "65c336e3def9ce71b3e799104d3a6ad15668ddb0"
+license = "BSD"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-ww6p-q26w-fr6m"
+kind = "xss"
+cwes = ["CWE-80"]
+role = "fixed"
+pair = "phpxmlrpc-extras-ww6p"
+files = ["docxmlrpcserver/docxmlrpcs.inc"]
+
+[[sources]]
+id = "chrome-3432-vuln"
+url = "https://github.com/chrome-php/chrome"
+commit = "e3bd5857914a885e768293fdda135298f866034b"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-3432-fmrf-7vmh"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "chrome-3432"
+files = ["src/Dom/Selector/CssSelector.php"]
+
+[[sources]]
+id = "chrome-3432-fix"
+url = "https://github.com/chrome-php/chrome"
+commit = "34b2b8d1691f4e3940b1e1e95d388fffe81169c8"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-3432-fmrf-7vmh"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "chrome-3432"
+files = ["src/Dom/Selector/CssSelector.php"]
+
+[[sources]]
+id = "wiki-seo-84mm-vuln"
+url = "https://github.com/tinymighty/wiki-seo"
+commit = "b8a947ea85858388a27c9d602066c2078bf31313"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-84mm-prjg-49xm"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "wiki-seo-84mm"
+files = ["WikiSEO.body.php"]
+
+[[sources]]
+id = "wiki-seo-84mm-fix"
+url = "https://github.com/tinymighty/wiki-seo"
+commit = "089a5797be612b18a820f9f1e6593ad9a91b1dba"
+license = "LGPL"
+split = "heldout"
+redistributable = false
+advisory = "GHSA-84mm-prjg-49xm"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "wiki-seo-84mm"
+files = ["WikiSEO.body.php"]
+
+[[sources]]
+id = "cimage-6hv3-vuln"
+url = "https://github.com/mosbth/cimage"
+commit = "f0ab9479d611374813d97ea7813e60b424c0f9b2"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-6hv3-9fqx-8pg5"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "cimage-6hv3"
+files = ["webroot/check_system.php"]
+
+[[sources]]
+id = "cimage-6hv3-fix"
+url = "https://github.com/mosbth/cimage"
+commit = "401478c8393989836beeddfeac5ce44570af162b"
+license = "MIT"
+split = "dev"
+redistributable = true
+advisory = "GHSA-6hv3-9fqx-8pg5"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "cimage-6hv3"
+files = ["webroot/check_system.php"]
+
+[[sources]]
+id = "silverstripe-versioned-m4g4-vuln"
+url = "https://github.com/silverstripe/silverstripe-versioned"
+commit = "98e2bb9e5f3a42b1e7b677c0347b4660ecdc0b39"
+license = "BSD"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-m4g4-86qc-v8w7"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "vulnerable"
+pair = "silverstripe-versioned-m4g4"
+files = ["src/RestoreAction.php"]
+
+[[sources]]
+id = "silverstripe-versioned-m4g4-fix"
+url = "https://github.com/silverstripe/silverstripe-versioned"
+commit = "6e30a2cf8d4b9233690464da61bd0fc4d3e92952"
+license = "BSD"
+split = "heldout"
+redistributable = true
+advisory = "GHSA-m4g4-86qc-v8w7"
+kind = "xss"
+cwes = ["CWE-79"]
+role = "fixed"
+pair = "silverstripe-versioned-m4g4"
+files = ["src/RestoreAction.php"]

@@ -877,6 +877,26 @@ def test_a_case_says_nothing_about_the_other_cases(tmp_path, cases, found):
     assert _classes(_scan(tmp_path, f"$y = $_GET['a'];\nswitch ($_GET['t']) {{ {cases} }}")) == found
 
 
+@pytest.mark.parametrize("code,found", [
+    ("echo 'https://' . $_SERVER['HTTP_HOST'] . '/a';", []),
+    ("function base() { return 'https://' . $_SERVER[\"HTTP_HOST\"]; }\necho base();", []),
+    ("echo $request->header('Host');", []),
+    ("echo $request->headers->get('host');", []),
+    ("echo Request::header('Host');", []),
+    ("echo $_SERVER['HTTP_HOST'] . $_GET['p'];", ["xss"]),                                        # the rest of the text still counts
+    ("echo $_SERVER['HTTP_USER_AGENT'];", ["xss"]),
+    ("echo $_GET['HTTP_HOST'];", ["xss"]),
+    ("echo $request->header('X-Name');", ["xss"]),
+    ("echo $request->cookie('host');", ["xss"]),
+    ("echo $request->attributes->get('host');", ["xss"]),
+    ("mysqli_query($c, \"SELECT * FROM sites WHERE host = '\" . $_SERVER['HTTP_HOST'] . \"'\");", ["sql_injection"]),
+    ("system('ping ' . $_SERVER['HTTP_HOST']);", ["command_injection"]),
+    ("include 'sites/' . $_SERVER['HTTP_HOST'] . '.php';", ["path_traversal"]),
+])
+def test_the_host_header_is_no_xss(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, code)) == found
+
+
 def test_a_property_of_another_object_with_the_same_name(tmp_path):
     code = ("class Job { public $type = 'a'; function setType($t) { $this->type = $t; }\nfunction run() { $w = new Writer(); unlink($w->name()); } }\n"
             "class Writer { public $type = 'json'; function setType($t) { $this->type = $t; } function name() { return '/b/x.' . $this->type; } }\n"

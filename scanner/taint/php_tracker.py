@@ -90,6 +90,9 @@ _REQUEST_OBJECTS = {"query", "request", "cookies", "headers", "attributes", "fil
 
 _NOT_IN_A_LINK = re.compile(r"^\$_(?:SERVER|COOKIE|FILES)\b")
 _NOT_IN_A_LINK_METHODS = {"cookie", "header"}
+# A page cannot make someone else's browser send another Host, so printing it is no XSS. In SQL, a command or a path it still counts:
+# there the attacker sends the request.
+_HOST_HEADER = "$_SERVER['HTTP_HOST']"
 
 _INJECTIONS = frozenset({CMD, XSS}) | _PATHS | _SQL_ANY | _START
 _SANITIZERS: dict[str, frozenset[str]] = {
@@ -738,6 +741,12 @@ class _Walker:
     def source(self, node) -> frozenset:
         return frozenset({("S", self.rel, node.start_point[0] + 1, _ALL)})
 
+    def _header(self, node, args: list) -> frozenset:
+        """A header or cookie read from a request object: ``$request->header('Host')``."""
+        asked = _t(node).removesuffix(_t(node.child_by_field_name("arguments"))).lower()
+        host = asked.endswith(("header", "headers->get")) and bool(args) and _t(args[0]).strip("'\"").lower() == "host"
+        return _clean(self.source(node), _SITE | {XSS} if host else _SITE)
+
     # ----- object properties
     def _class(self, var: str) -> str:
         """Class of the object in a variable or in a property of ``$this``."""
@@ -1255,7 +1264,8 @@ class _Walker:
         root = re.split(r"\[|->", key)[0]
         if root in _SUPERGLOBALS and not _FILES_SAFE.match(key) or _SERVER.match(key):
             line = node.start_point[0] + 1 if node is not None else self.line_hint
-            return frozenset({("S", self.rel, line, _ALL - _SITE if _NOT_IN_A_LINK.match(root) else _ALL)})
+            classes = _ALL - _SITE if _NOT_IN_A_LINK.match(root) else _ALL
+            return frozenset({("S", self.rel, line, classes - {XSS} if key == _HOST_HEADER else classes)})
         prop = self._field(key)
         for given, _place in self._given(*_property(key)) if self.held and _property(key)[0] else ():
             prop |= given
@@ -1761,7 +1771,7 @@ class _Walker:
         self._run_closures(args)
         if _REQUEST.match(receiver) and name in _REQUEST_METHODS:
             by_link = name not in _NOT_IN_A_LINK_METHODS and not receiver.endswith(("cookies", "headers", "attributes"))
-            return self.source(node) if by_link else _clean(self.source(node), _SITE)
+            return self.source(node) if by_link else self._header(node, args)
         if name in _LAMINAS_METHODS and receiver.endswith("params()"):
             return self.source(node)
         first = taints[0] if taints else _NONE
@@ -1816,7 +1826,7 @@ class _Walker:
         _args, taints = self._args(node.child_by_field_name("arguments"))
         self._run_closures(_args)
         if scope in ("request", "input") and name in _REQUEST_METHODS:
-            return _clean(self.source(node), _SITE) if name in _NOT_IN_A_LINK_METHODS else self.source(node)
+            return self._header(node, _args) if name in _NOT_IN_A_LINK_METHODS else self.source(node)
         if scope in ("self", "static") and self.fn is not None:
             scope = self.fn.cls
         elif scope == "parent" and self.fn is not None:

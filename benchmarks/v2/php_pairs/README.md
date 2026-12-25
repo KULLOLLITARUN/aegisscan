@@ -104,7 +104,7 @@ The full report is `results_dev_after.json`. Moodle still runs out of time.
 | cecil | Reported before the fix and gone after it. |
 | adminneo | Reported on the advisory's line. Still reported after the fix, so it does not count as removed. |
 | silverstripe-seed | Reported in the function the fix changed. Still reported after the fix, because the check it adds belongs to the framework, whose code is not in the repository. |
-| librenms | The advisory's query is reached, but the finding names another request value of the same file, because a finding shows one source line per file. The query runs in a shared database file, so no measure counts it. |
+| librenms | Reported, and since the commit after `f0a2eba` the finding also names the advisory's own request value (every source line is listed now, not one per file). The query runs in a shared database file, so no measure counts it. |
 | yourls | As before: the fix's check is in a function that answers yes or no, and such answers are not followed. |
 | redaxo | Still missed: the value passes through a page dispatcher. |
 

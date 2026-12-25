@@ -252,7 +252,7 @@ def test_comparisons_with_fixed_values_are_checks(tmp_path, code):
     "$e = $_GET['e'];\n$t = 'a' . $_GET['n'];\nif ($c) { $t = 'a' . $e; }\nif ($e == 'jpg') { include $t; }",
 ])
 def test_comparisons_that_do_not_pin_the_value(tmp_path, code):
-    assert _classes(_scan(tmp_path, code)) == ["path_traversal"]
+    assert set(_classes(_scan(tmp_path, code))) == {"path_traversal"}
 
 
 def test_a_url_fixed_on_one_branch_only_is_still_ssrf(tmp_path):
@@ -859,7 +859,7 @@ def test_an_assignment_inside_a_condition(tmp_path, code, found):
     ("if ($c) { $y = $_GET['b']; exit; } else { if (isset($_GET['b'])) { exit; } echo $y; }", ["xss"]),
     ("if ($c) { $y = 1; } else { $y = 2; }\necho $y;", []),
     ("if ($c) { $z = 1; }\nif (!ctype_digit($_GET['a'])) { exit; }\necho $y;", []),               # untouched: still known
-    ("if ($c) { $y .= $_GET['b']; }\nif (!ctype_digit($_GET['a'])) { exit; }\necho $y;", ["xss"]),
+    ("if ($c) { $y .= $_GET['b']; }\nif (!ctype_digit($_GET['a'])) { exit; }\necho $y;", ["xss", "xss"]),       # 'a' and 'b'
 ])
 def test_a_branch_says_nothing_about_the_path_around_it(tmp_path, code, found):
     assert _classes(_scan(tmp_path, f"$y = $_GET['a'];\n{code}")) == found
@@ -895,6 +895,23 @@ def test_a_case_says_nothing_about_the_other_cases(tmp_path, cases, found):
 ])
 def test_the_host_header_is_no_xss(tmp_path, code, found):
     assert _classes(_scan(tmp_path, code)) == found
+
+
+def test_every_source_line_is_named(tmp_path):
+    code = "if ($c) {\n$x = $_GET['a'];\n} else {\n$x = $_POST['b'];\n}\n$x .= $_COOKIE['c'] . $_GET['d'];\necho $x;"
+    assert [(f.source_line, f.sink_line) for f in _scan(tmp_path, code)] == [(3, 8), (5, 8), (7, 8)]
+    found = run_aegis_taint(tmp_path)
+    assert len(found) == 1                                          # one finding per line, naming them all
+    assert "read at a.php:3 " in found[0].explanation and "also receives request values read at: a.php:5, a.php:7." in found[0].explanation
+
+
+def test_the_source_named_first_is_the_clearest(tmp_path):
+    found = _scan(tmp_path, {
+        "a.php": "function show($v) {\n echo $v . $_GET['near'];\n}\nshow($_GET['far']);",
+        "b.php": "$x = $_GET['x'];\nif ($c) { $x = addslashes($_GET['y']);\n$x = trim($x); }\nmysqli_query($l, 'SELECT ' . $x);",
+    })
+    assert [(f.source_file, f.source_line, len(f.path)) for f in found] == [("a.php", 3, 0), ("a.php", 5, 1), ("b.php", 2, 0), ("b.php", 3, 0)]
+    assert [bool(f.detail) for f in found if f.sink_file == "b.php"] == [False, True]        # escaped, only the quotes are missing
 
 
 def test_a_property_of_another_object_with_the_same_name(tmp_path):

@@ -403,8 +403,7 @@ class _Repo:
         self.methods: dict[tuple[str, str], _Fn | None] = {}
         self.parents: dict[str, str] = {}
         self.all: list[_Fn] = []
-        self.findings: list[TaintFinding] = []
-        self.seen: set[tuple] = set()
+        self.found: dict[tuple, tuple[tuple, TaintFinding]] = {}     # one per sink and source line, with its rank
         self.files: dict[str, Any] = {}                             # path below the root -> syntax tree root
         self.texts: dict[str, str] = {}
         self.tops: dict[str, str] = {}
@@ -662,8 +661,8 @@ class _Repo:
         """Report the sinks that receive a property, now that every write is known."""
         for cls, file, line, label, hops in self.waiting:
             self.check_time()
-            for _doubt, lab, via in sorted(self.origins(label), key=lambda x: (x[0], x[1][1], x[1][2], x[2])):
-                self.report(cls, file, line, lab, hops, via)
+            for doubt, lab, via in self.origins(label):
+                self.report(cls, file, line, lab, hops, via, doubt)
 
     def summary(self, fn: _Fn) -> _Fn:
         if fn.state == "new":
@@ -686,15 +685,24 @@ class _Repo:
             fn.state = "done"
         return fn
 
-    def report(self, cls: str, file: str, line: int, label: tuple, hops: tuple[Step, ...], via: str = "") -> None:
-        # One shared output function can print many pages' values: one finding per file the value comes from.
-        key = (cls, file, line, label[1] if label[1] != file else "")
-        if key in self.seen:
-            return
-        self.seen.add(key)
-        self.findings.append(TaintFinding(cls=cls, cwe=CWE[cls], sink_file=file, sink_line=line, source_file=label[1],
-                                          source_line=label[2], path=hops,
-                                          via=via, detail="" if cls != SQL or SQL in label[-1] else _BARE_DETAIL))
+    def report(self, cls: str, file: str, line: int, label: tuple, hops: tuple[Step, ...], via: str = "", doubt: int = 0) -> None:
+        """Keep the clearest way from each source line to this sink. The rank never depends on the order they were found in."""
+        detail = "" if cls != SQL or SQL in label[-1] else _BARE_DETAIL
+        rank = (bool(detail), doubt, len(hops), label[1] != file, label[1], label[2], [(s.file, s.line) for s in hops], via)
+        key = (cls, file, line, label[1], label[2])
+        if key not in self.found or rank < self.found[key][0]:
+            self.found[key] = rank, TaintFinding(cls=cls, cwe=CWE[cls], sink_file=file, sink_line=line, source_file=label[1],
+                                                 source_line=label[2], path=hops, via=via, detail=detail)
+
+    def findings(self) -> list[TaintFinding]:
+        """By sink; the clearest source of a sink comes first, because it is the one a report leads with.
+
+        A doubtful source (another method may have replaced it) is left out when its file has a surer one for the same sink."""
+        surest: dict[tuple, int] = {}
+        for key, (rank, _f) in self.found.items():
+            surest[key[:4]] = min(rank[1], surest.get(key[:4], rank[1]))
+        kept = [x for key, x in self.found.items() if x[0][1] == surest[key[:4]]]
+        return [f for _rank, f in sorted(kept, key=lambda x: (x[1].sink_file, x[1].sink_line, x[1].cls, x[0]))]
 
 
 class _Walker:
@@ -1969,4 +1977,4 @@ def analyse_php_repo(root: Path, *, exclude_dirs: Iterable[str] = (), budget_s: 
         except RecursionError:
             log.warning("php taint: %s is nested too deeply, its top-level code was not fully read", rel)
     repo.finish()
-    return sorted(repo.findings, key=lambda f: (f.sink_file, f.sink_line, f.cls))
+    return repo.findings()

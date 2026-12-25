@@ -63,10 +63,11 @@ Checked by hand, two of the 30 flaws are reported at the right place, but the fi
 | The value is stored first and used in a later request | vufind, thinkcmf |
 | The source is one the tracker does not treat as controlled by the visitor | cimage (`SERVER_SOFTWARE`) |
 | The file is in a folder that is skipped on purpose (`demo/`) | paginationserviceprovider |
-| The request reaches the dangerous call or the page, and the tracker lost it on the way | librenms, adminneo, redaxo, silverstripe-seed, silverstripe-kapost-bridge, pimcore |
+| The request reaches the dangerous call or the page, and the tracker lost it on the way | librenms, adminneo, redaxo, silverstripe-seed |
+| The value goes into a query object of the framework, which normally quotes or binds what it is given | silverstripe-kapost-bridge, pimcore |
 | Out of time | moodle |
 
-Most of these advisories are about libraries. The tracker looks for request values reaching dangerous calls inside one application, which is what that second-to-last row and the two flaws above are about.
+Most of these advisories are about libraries. The tracker looks for request values reaching dangerous calls inside one application, which is what the "lost it on the way" row and the two flaws above are about.
 
 ### Findings per application
 
@@ -85,3 +86,38 @@ Findings before the fix, one per line of code. They were not all checked, so thi
 | vufind | 2 |
 | cecil, silverstripe-kapost-bridge | 1 each |
 | the other 17 that finished | 0 |
+
+## After the tracker was changed (2026-12-25, tracker at `f0a2eba`)
+
+The tracker now follows most of the values it had lost on the way, understands the real-path check, and no longer counts the `Host` header as an XSS source. **Those changes were made while looking at these pairs, so the new score only shows that they work here.** Whether they help on other code has to come from the held-out pairs, which are still unread.
+
+| | At `405facd` | At `f0a2eba` |
+|---|---|---|
+| `region` | 0 | 1 |
+| `function` | 0 | 2 |
+| `removed` | 0 | **1 of 30** (95% interval 1 to 17%) |
+
+The full report is `results_dev_after.json`. Moodle still runs out of time.
+
+| Pair | Now |
+|---|---|
+| cecil | Reported before the fix and gone after it. |
+| adminneo | Reported on the advisory's line. Still reported after the fix, so it does not count as removed. |
+| silverstripe-seed | Reported in the function the fix changed. Still reported after the fix, because the check it adds belongs to the framework, whose code is not in the repository. |
+| librenms | The advisory's query is reached, but the finding names another request value of the same file, because a finding shows one source line per file. The query runs in a shared database file, so no measure counts it. |
+| yourls | As before: the fix's check is in a function that answers yes or no, and such answers are not followed. |
+| redaxo | Still missed: the value passes through a page dispatcher. |
+
+Applications where the number of findings changed:
+
+| Application | At `405facd` | At `f0a2eba` |
+|---|---|---|
+| microweber | 571 | 73 |
+| redaxo | 23 | 15 |
+| adminneo | 22 | 24 |
+| pimcore | 19 | 21 |
+| cimage | 9 | 13 |
+| vufind | 2 | 3 |
+| silverstripe-seed | 0 | 1 |
+
+The drop in microweber comes from the `Host` header, which the application uses to build its own links. Just before that change it had 586 findings, and 513 of them went away.

@@ -1,0 +1,423 @@
+{
+ "split": "dev",
+ "totals": {
+  "sql": {
+   "pairs": 6,
+   "region": 0,
+   "function": 0,
+   "removed": 0
+  },
+  "command_code": {
+   "pairs": 5,
+   "region": 0,
+   "function": 0,
+   "removed": 0
+  },
+  "path": {
+   "pairs": 6,
+   "region": 1,
+   "function": 1,
+   "removed": 1
+  },
+  "ssrf": {
+   "pairs": 3,
+   "region": 0,
+   "function": 0,
+   "removed": 0
+  },
+  "redirect": {
+   "pairs": 1,
+   "region": 0,
+   "function": 1,
+   "removed": 0
+  },
+  "xss": {
+   "pairs": 9,
+   "region": 0,
+   "function": 0,
+   "removed": 0
+  },
+  "all": {
+   "pairs": 30,
+   "region": 1,
+   "function": 2,
+   "removed": 1
+  }
+ },
+ "out_of_time": 1,
+ "ci95": {
+  "region": [
+   0.0059084379948573795,
+   0.16670751396958874
+  ],
+  "function": [
+   0.01847663532769335,
+   0.21323817721072091
+  ],
+  "removed": [
+   0.0059084379948573795,
+   0.16670751396958874
+  ]
+ },
+ "pairs": [
+  {
+   "pair": "librenms-jh57",
+   "kind": "sql",
+   "seconds": 168.6,
+   "out_of_time": false,
+   "findings": 13,
+   "findings_after": 13,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "silverstripe-kapost-bridge-32gr",
+   "kind": "sql",
+   "seconds": 0.2,
+   "out_of_time": false,
+   "findings": 1,
+   "findings_after": 1,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "pimcore-qvr7",
+   "kind": "sql",
+   "seconds": 109.6,
+   "out_of_time": false,
+   "findings": 21,
+   "findings_after": 21,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "facturascripts-cjfx",
+   "kind": "sql",
+   "seconds": 32.6,
+   "out_of_time": false,
+   "findings": 35,
+   "findings_after": 35,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "paginationserviceprovider-ww43",
+   "kind": "sql",
+   "seconds": 0.1,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "moodle-7mmc",
+   "kind": "sql",
+   "seconds": 313.5,
+   "out_of_time": true,
+   "region": false,
+   "function": false,
+   "removed": false
+  },
+  {
+   "pair": "livewire-29cq",
+   "kind": "command_code",
+   "seconds": 24.6,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "microweber-582p",
+   "kind": "command_code",
+   "seconds": 173.8,
+   "out_of_time": false,
+   "findings": 73,
+   "findings_after": 73,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "panel-24wv",
+   "kind": "command_code",
+   "seconds": 31.4,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "laradocs-h746",
+   "kind": "command_code",
+   "seconds": 7.6,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "pulse-8vwh",
+   "kind": "command_code",
+   "seconds": 3.2,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "adminneo-6vfx",
+   "kind": "path",
+   "seconds": 10.1,
+   "out_of_time": false,
+   "findings": 24,
+   "findings_after": 24,
+   "region": true,
+   "function": true,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "cockpit-xcq3",
+   "kind": "path",
+   "seconds": 8.7,
+   "out_of_time": false,
+   "findings": 27,
+   "findings_after": 27,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "carbon-j3f9",
+   "kind": "path",
+   "seconds": 24.8,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "cecil-q8hr",
+   "kind": "path",
+   "seconds": 5.0,
+   "out_of_time": false,
+   "findings": 1,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": true,
+   "flows": [
+    "path_traversal resources/server/router.php:28 -> resources/server/router.php:92"
+   ]
+  },
+  {
+   "pair": "yii2-5vpg",
+   "kind": "path",
+   "seconds": 30.0,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "yourls-f8ff",
+   "kind": "path",
+   "seconds": 5.1,
+   "out_of_time": false,
+   "findings": 19,
+   "findings_after": 19,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "sharp-g6f8",
+   "kind": "ssrf",
+   "seconds": 27.9,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "webhooks-p4xx",
+   "kind": "ssrf",
+   "seconds": 1.2,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "vufind-wx24",
+   "kind": "ssrf",
+   "seconds": 112.9,
+   "out_of_time": false,
+   "findings": 3,
+   "findings_after": 3,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "silverstripe-seed-wm32",
+   "kind": "redirect",
+   "seconds": 0.8,
+   "out_of_time": false,
+   "findings": 1,
+   "findings_after": 1,
+   "region": false,
+   "function": true,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "core-utility-pw57",
+   "kind": "xss",
+   "seconds": 1.6,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "redaxo-vqc7",
+   "kind": "xss",
+   "seconds": 28.8,
+   "out_of_time": false,
+   "findings": 15,
+   "findings_after": 15,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "dom-sanitizer-2ghm",
+   "kind": "xss",
+   "seconds": 0.1,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "svg-sanitizer-9rjx",
+   "kind": "xss",
+   "seconds": 0.7,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "thinkcmf-4847",
+   "kind": "xss",
+   "seconds": 0.1,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "graby-3h6j",
+   "kind": "xss",
+   "seconds": 0.8,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "cs_seo-vmgw",
+   "kind": "xss",
+   "seconds": 2.8,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "chrome-3432",
+   "kind": "xss",
+   "seconds": 2.6,
+   "out_of_time": false,
+   "findings": 0,
+   "findings_after": 0,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  },
+  {
+   "pair": "cimage-6hv3",
+   "kind": "xss",
+   "seconds": 2.0,
+   "out_of_time": false,
+   "findings": 13,
+   "findings_after": 13,
+   "region": false,
+   "function": false,
+   "removed": false,
+   "flows": []
+  }
+ ]
+}

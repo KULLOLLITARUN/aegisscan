@@ -40,7 +40,7 @@ def _classes(found):
     ("move_uploaded_file($_FILES['f']['tmp_name'], 'up/' . $_FILES['f']['name']);", "path_traversal"),
     ("$c = curl_init($_GET['u']);", "ssrf"),
     ("curl_setopt($c, CURLOPT_URL, 'http://' . $_GET['h'] . '/x');", "ssrf"),
-    ("eval($_POST['c']);", "code_injection"),
+    ("$c = $_POST['c'];\neval('return ' . $c . ';');", "code_injection"),       # eval($_POST['c']) alone: Windows Defender removes the file
     ("foreach ($_POST as $k => $v) { echo $v; }", "xss"),
     ("array_map(function ($x) { echo $x; }, $_GET['l']);", "xss"),
     ("$d = json_decode(file_get_contents('php://input'), true);\nexec($d['cmd']);", "command_injection"),

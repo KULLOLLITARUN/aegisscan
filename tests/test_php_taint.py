@@ -1039,3 +1039,69 @@ def test_a_property_of_another_object_with_the_same_name(tmp_path):
             "$j = new Job(); $j->setType($_GET['t']); $j->run();")
     assert _scan(tmp_path, code) == []
     assert _classes(_scan(tmp_path, code.replace("new Writer();", "new Writer(); $w->setType($this->type);"))) == ["path_traversal"]
+
+
+_LIBRENMS = (r"""if (preg_match('/^([a-z_]+)(?: (desc|asc))?$/i', $x, $m)) { $x = "d.`$m[1]` " . ($m[2] ?? 'ASC'); } else { $x = 'a ASC'; }"""
+             "\nmysqli_query($c, \"SELECT * FROM d ORDER BY $x\");")
+
+
+@pytest.mark.parametrize("code,found", [
+    (_LIBRENMS, []),
+    (_LIBRENMS.replace("[a-z_]+", ".+"), ["sql_injection"]),
+    # each group on its own, anchored or not
+    (r"preg_match('/^(\d+)-(.*)$/', $x, $m); echo $m[1];", []),
+    (r"preg_match('/^(\d+)-(.*)$/', $x, $m); echo $m[2];", ["xss"]),
+    (r"preg_match('/^(\d+)-(.*)$/', $x, $m); echo $m[0];", ["xss"]),
+    (r"preg_match('/id=(\d+)/', $x, $m); echo $m[1];", []),
+    (r"preg_match('/id=(\d+)/', $x, $m); echo $m[0];", []),
+    (r"preg_match('/id=(\d+)/', $x, $m); echo $x;", ["xss"]),                         # the value itself is not checked
+    (r"if (!preg_match('/(\d+)/', $x, $m)) { exit; } echo $m[1];", []),
+    (r"echo preg_match('/(\d+)/', $x, $m) ? $m[1] : '';", []),
+    # numbering: groups that capture nothing do not count, inner groups do
+    (r"preg_match('/(?:a|b)(?=c)(\d+)(.*)/', $x, $m); echo $m[1];", []),
+    (r"preg_match('/(?:a|b)(?=c)(\d+)(.*)/', $x, $m); echo $m[2];", ["xss"]),
+    (r"preg_match('/((\d+)<)/', $x, $m); echo $m[2];", []),
+    (r"preg_match('/((\d+)<)/', $x, $m); echo $m[1];", ["xss"]),
+    (r"preg_match('/\((\d+)\)(.*)/', $x, $m); echo $m[1];", []),
+    (r"preg_match('/[(](.*)([\])]+)/', $x, $m); echo $m[1];", ["xss"]),
+    (r"preg_match('/[(](.*)([\])]+)/', $x, $m); echo $m[2];", []),
+    # names
+    (r"preg_match('/(?<id>\d+)(?P<rest>.*)/', $x, $m); echo $m['id'] . $m[1];", []),
+    (r"preg_match('/(?<id>\d+)(?P<rest>.*)/', $x, $m); echo $m['rest'];", ["xss"]),
+    # only what the characters rule out
+    (r"preg_match('/^([\w ]+)$/', $x, $m); echo $m[1];", []),
+    (r"preg_match('/^([\w ]+)$/', $x, $m); mysqli_query($c, 'SELECT ' . $m[1]);", ["sql_injection"]),
+    (r"preg_match('/^([\w.\/]+)$/', $x, $m); readfile('/a/' . $m[1]);", ["path_traversal"]),
+    (r"preg_match('/^(\w+)$/', $x, $m); readfile('/a/' . $m[1]);", []),
+    (r"preg_match('/^([^<>]+)$/', $x, $m); echo $m[1];", ["xss"]),                    # quotes are left
+    (r"preg_match('/^([\w.]+)$/', $x, $m); curl_init('http://' . $m[1]);", ["ssrf"]),
+    (r"preg_match('/^(\w+)$/', $x, $m); header('Location: https://' . $m[1]);", ["open_redirect"]),
+    # not known which group it is, or what it holds: still the visitor's
+    (r"preg_match('/(\d+)/', $x, $m); echo $m[$i];", ["xss"]),
+    (r"preg_match('/(\d+)/', $x, $m); echo implode($m);", ["xss"]),
+    (r"preg_match('/(\d+)/', $x, $m); $m[1] = $x; echo $m[1];", ["xss"]),
+    (r"preg_match('/(\d+)/', $x, $m); preg_match('/(.+)/', $x, $m); echo $m[1];", ["xss"]),
+    (r"if ($c) { preg_match('/(\d+)/', $x, $m); } else { preg_match('/(.+)/', $x, $m); } echo $m[1];", ["xss"]),
+    (r"preg_match($p, $x, $m); echo $m[1];", ["xss"]),
+    (r"""preg_match("/($p)(\d+)/", $x, $m); echo $m[2];""", ["xss"]),
+    (r"""preg_match("/(\\d+)/", $x, $m); echo $m[1];""", []),
+    (r"""preg_match("/\x28.*)(\d+)/", $x, $m); echo $m[1];""", ["xss"]),
+    (r"preg_match('/(\\\\d+)(.)/', $x, $m); echo $m[2];", ["xss"]),
+    (r"preg_match('/(?|(\d+)|(.+))/', $x, $m); echo $m[1];", ["xss"]),                # both are group 1
+    (r"preg_match('/(.+)(?:=(?1))(\d+)/', $x, $m); echo $m[2];", ["xss"]),
+    (r"preg_match('/\Q(\E(.+)(\d+)/', $x, $m); echo $m[2];", ["xss"]),
+    ("preg_match('/a # (\n(.+)(\\d+)/x', $x, $m); echo $m[2];", ["xss"]),
+    (r"preg_match('/(.)(\1)/', $x, $m); echo $m[2];", ["xss"]),
+    (r"preg_match('/(\D+)/', $x, $m); echo $m[1];", ["xss"]),
+    (r"preg_match('/([\d[:punct:]]+)/', $x, $m); echo $m[1];", ["xss"]),
+    (r"preg_match('/([\pN]+)/', $x, $m); echo $m[1];", ["xss"]),                      # a set that cannot be read
+    (r"preg_match('/(\d{1,3})({.*})/', $x, $m); echo $m[1];", []),
+])
+def test_what_a_pattern_captures(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, "$x = $_GET['x'];\n" + code)) == found
+
+
+def test_captured_text_is_followed_out_of_a_function(tmp_path):
+    code = "function part($v) {{ preg_match('/^(\\w+):(.*)$/', $v, $m); return $m[{}]; }}\necho part($_GET['x']);"
+    assert _scan(tmp_path, code.format(1)) == []
+    assert _classes(_scan(tmp_path, code.format(2))) == ["xss"]

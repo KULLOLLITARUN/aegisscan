@@ -11,6 +11,8 @@ or HTML.
 * SQL escaping counts only where the value ends up inside quotes: ``"id = '$x'"`` is safe, ``"id = $x"`` is not.
 * Checks count only where they hold: inside ``if (in_array($x, $list))``, or after ``if (!in_array(...)) exit;``. They also
   clear variables computed from the checked value alone.
+* ``preg_match('/^(\\d+)-(.*)$/', $x, $m)``: each group is judged by the characters it can match, so ``$m[1]`` is a number and
+  ``$m[2]`` is still the visitor's.
 * Inside ``case 'day':`` the value is that word, and after a ``switch`` whose ``default`` throws it is one of the words. A helper
   told to return a number, ``rex_request('id', 'int')``, is trusted only if it, or a function it hands the word to, makes a
   number for that word.
@@ -331,19 +333,104 @@ def _filter_clears(args: list) -> frozenset[str]:
     put = _literal(args[1]) if body else None
     if put is None or "e" in flags or not re.fullmatch(r"\[\^(?:\\.|\[:\w+:\]|[^\]\\])+\]\+*", body, re.S):
         return _NONE
+    removed = _set_chars(body.rstrip("+"), "i" in flags)
+    return _NONE if removed is None else _chars_clear((_ANY_CHAR - removed) | set(put))
+
+
+_ANY_CHAR = frozenset(map(chr, range(9, 127)))
+
+
+def _set_chars(text: str, fold: bool) -> frozenset[str] | None:
+    """Characters that a set such as ``[a-z\\d]`` matches, or None if it cannot be read."""
     for name, chars in (("[:alnum:]", "a-zA-Z0-9"), ("[:alpha:]", "a-zA-Z"), ("[:digit:]", "0-9"), ("\\pL", "a-zA-Z"), ("\\p{L}", "a-zA-Z")):
-        body = body.replace(name, chars)
+        text = text.replace(name, chars)
+    if "[:" in text or "\\v" in text:                       # PCRE's \v is every line break, Python's only one of them
+        return None
     try:
-        removed = re.compile(body.rstrip("+"), re.I if "i" in flags else 0)
+        wanted = re.compile(text, re.I if fold else 0)
     except re.error:
-        return _NONE
-    left = {c for c in map(chr, range(9, 127)) if not removed.match(c)} | set(put)
+        return None
+    return frozenset(c for c in _ANY_CHAR if wanted.match(c))
+
+
+def _chars_clear(left: Iterable[str]) -> frozenset[str]:
+    """Classes ruled out for a value made of these characters only."""
+    left = set(left)
     if not left & set("'\"`;&|$<>()\\%.\t\n\r "):
         return _ALL - {SSRF} - _SITE - {_ROOT} if "/" in left else _ALL - {SSRF, _HOST}
     out = _NONE if left & {"/", "\\"} else _START | _PATHS
     out |= _NONE if "." in left else frozenset({_DOTS})
     out |= _NONE if left & set("<>\"'") else frozenset({XSS})
     return out | (_NONE if left & set("'\"\\") else frozenset({SQL}))
+
+
+_GROUP_OPEN = re.compile(r"\((?:\?(?:(?P<plain>:|=|!|<=|<!|>|[ims]+:)|(?P<flags>[ims]+\))|P?<(?P<name>[A-Za-z_]\w*)>|'(?P<quoted>[A-Za-z_]\w*)')|(?![?*]))")
+_SET = re.compile(r"\[\^?\]?(?:\\.|\[:\^?\w+:\]|[^\]\\])*\]", re.S)
+_ESCAPES = {"d": "0123456789", "s": " \t\n\r\f\v", "h": " \t", "v": "\n\r\f\v", "R": "\n\r\f\v", "n": "\n", "r": "\r", "t": "\t", "f": "\f",
+            "w": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", **dict.fromkeys("bBAzZG", "")}
+
+
+def _group_clears(node) -> dict[str, frozenset[str]]:
+    """What each group of a literal pattern rules out for the text it captures: ``{"[0]": ..., "[1]": ..., "['name']": ...}``.
+
+    A group holds only characters its own part of the pattern can match, wherever in the value it matched, so the pattern need
+    not be anchored. Empty if the pattern has syntax that is not known here."""
+    node = _unwrap(node)
+    body, flags = _regex(node)
+    if not body or set(flags) - set("imsuDAUS") or "\\Q" in body or "\\c" in body \
+            or node.type == "encapsed_string" and (re.search(r"\\[0-7xu]", body)      # PHP would turn "\x28" into a parenthesis
+                                                   or any(c.type not in ("string_content", "escape_sequence") for c in _kids(node))):
+        return {}
+    body = re.sub(r"\\([\\'])" if node.type == "string" else r'\\([\\"$])', r"\1", body)       # as PHP reads the string
+    fold = "i" in flags or re.search(r"\(\?[ms]*i", body) is not None
+    held: dict[str, set[str]] = {"[0]": set()}
+    names: dict[str, str] = {}
+    open_groups = ["[0]"]                                   # "" for a group that captures nothing
+    i = 0
+    while i < len(body):
+        ch, step, chars = body[i], 1, _NONE
+        if ch == "(":
+            m = _GROUP_OPEN.match(body, i)
+            if m is None:
+                return {}
+            step = len(m[0])
+            if not m["flags"]:
+                key = "" if m["plain"] else f"[{len(held)}]"
+                open_groups.append(key)
+                if key:
+                    held[key] = set()
+                name = m["name"] or m["quoted"]
+                if name in names:
+                    return {}
+                if name:
+                    names[name] = key
+        elif ch == ")":
+            if len(open_groups) == 1:
+                return {}
+            open_groups.pop()
+        elif ch == "[":
+            m = _SET.match(body, i)
+            if m is None:
+                return {}
+            step, found = len(m[0]), _set_chars(m[0], fold)
+            chars = _ANY_CHAR if found is None else found
+        elif ch == "\\":
+            step, after = 2, body[i + 1:i + 2]
+            chars = frozenset(_ESCAPES[after]) if after in _ESCAPES else _ANY_CHAR if after.isalnum() else frozenset(after)
+        elif ch == "{" and re.match(r"\{\d*,?\d*\}", body[i:]):
+            step = body.index("}", i) - i + 1
+        elif ch == ".":
+            chars = _ANY_CHAR
+        elif ch not in "^$|*+?":
+            chars = frozenset({ch, ch.swapcase()} if fold else {ch})
+        for key in open_groups:
+            if key:
+                held[key] |= chars
+        i += step
+    if len(open_groups) != 1:
+        return {}
+    out = {key: _chars_clear(chars) for key, chars in held.items()}
+    return out | {f"['{name}']": out[key] for name, key in names.items()}
 
 
 def _placed(taint: frozenset, before: str) -> frozenset:
@@ -1885,6 +1972,8 @@ class _Walker:
             return _NONE
         if name == "preg_match" and len(args) >= 3:
             self.assign(args[2], taints[1])
+            if taints[1] and args[2].type == "variable_name":              # /^(\d+)-(.*)$/ makes $m[1] a number, not $m[2]
+                self.env.update({_t(args[2]) + key: _clean(taints[1], classes) for key, classes in _group_clears(args[0]).items()})
             return _NONE
         if name == "parse_str" and len(args) >= 2:
             self.assign(args[1], first)

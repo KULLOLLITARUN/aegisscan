@@ -87,11 +87,11 @@ Findings before the fix, one per line of code. They were not all checked, so thi
 | cecil, silverstripe-kapost-bridge | 1 each |
 | the other 17 that finished | 0 |
 
-## After the tracker was changed (2026-12-25, tracker at `f0a2eba`)
+## After the tracker was changed (2026-12-25, tracker at `c2b5b71`)
 
-The tracker now follows most of the values it had lost on the way, understands the real-path check, and no longer counts the `Host` header as an XSS source. **Those changes were made while looking at these pairs, so the new score only shows that they work here.** Whether they help on other code has to come from the held-out pairs, which are still unread.
+The tracker now follows most of the values it had lost on the way, understands the real-path check, keeps the keys of an array apart, and no longer counts the `Host` header as an XSS source. **Those changes were made while looking at these pairs, so the new score only shows that they work here.** Whether they help on other code has to come from the held-out pairs, which are still unread.
 
-| | At `405facd` | At `f0a2eba` |
+| | At `405facd` | At `c2b5b71` |
 |---|---|---|
 | `region` | 0 | 1 |
 | `function` | 0 | 2 |
@@ -104,20 +104,22 @@ The full report is `results_dev_after.json`. Moodle still runs out of time.
 | cecil | Reported before the fix and gone after it. |
 | adminneo | Reported on the advisory's line. Still reported after the fix, so it does not count as removed. |
 | silverstripe-seed | Reported in the function the fix changed. Still reported after the fix, because the check it adds belongs to the framework, whose code is not in the repository. |
-| librenms | Reported, and since the commit after `f0a2eba` the finding also names the advisory's own request value (every source line is listed now, not one per file). The query runs in a shared database file, so no measure counts it. |
+| librenms | Reported, and the finding also names the advisory's own request value. The query runs in a shared database file, so no measure counts it. |
 | yourls | As before: the fix's check is in a function that answers yes or no, and such answers are not followed. |
 | redaxo | Still missed: the value passes through a page dispatcher. |
 
 Applications where the number of findings changed:
 
-| Application | At `405facd` | At `f0a2eba` |
+| Application | At `405facd` | At `c2b5b71` |
 |---|---|---|
-| microweber | 571 | 73 |
+| microweber | 571 | 68 |
+| facturascripts | 35 | 23 |
 | redaxo | 23 | 15 |
 | adminneo | 22 | 24 |
 | pimcore | 19 | 21 |
+| yourls | 19 | 18 |
 | cimage | 9 | 13 |
 | vufind | 2 | 3 |
 | silverstripe-seed | 0 | 1 |
 
-The drop in microweber comes from the `Host` header, which the application uses to build its own links. Just before that change it had 586 findings, and 513 of them went away.
+Most of the drop in microweber comes from the `Host` header, which the application uses to build its own links: 513 findings went away when it stopped counting as an XSS source.

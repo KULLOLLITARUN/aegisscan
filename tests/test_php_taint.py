@@ -817,6 +817,66 @@ def test_an_entry_written_back(tmp_path, code, found):
     assert _classes(_scan(tmp_path, code)) == found
 
 
+@pytest.mark.parametrize("code,found", [
+    ("isset($_GET['id']) || $_GET['id'] = 1;\necho $_GET['id'];", ["xss"]),
+    ("isset($_GET['id']) or $_GET['id'] = 1;\necho $_GET['id'];", ["xss"]),
+    ("!isset($_GET['id']) && ($_GET['id'] = 1);\necho $_GET['id'];", ["xss"]),
+    ("$c and $_GET['id'] = 1;\necho $_GET['id'];", ["xss"]),
+    ("$c ?? $_GET['id'] = 1;\necho $_GET['id'];", ["xss"]),
+    ("$x = $_GET['x'];\n$c && $x = 1;\necho $x;", ["xss"]),
+    ("$x = 1;\n$c && $x = $_GET['x'];\necho $x;", ["xss"]),
+    ("($_GET['id'] = 1) && $c;\necho $_GET['id'];", []),                                         # the left side always runs
+    ("isset($_GET['id']) && $_GET['id'] = (int) $_GET['id'];\necho $_GET['id'];", []),           # nothing there otherwise
+    ("empty($_GET['id']) || $_GET['id'] = (int) $_GET['id'];\necho $_GET['id'];", []),
+    ("if (isset($_GET['id'])) { $_GET['id'] = (int) $_GET['id']; }\necho $_GET['id'];", []),
+    ("isset($_GET['a']) && $_GET['id'] = (int) $_GET['id'];\necho $_GET['id'];", ["xss"]),
+    ("ctype_digit($_GET['id']) || $_GET['id'] = 1;\necho $_GET['id'];", []),
+    ("ctype_digit($_GET['id']) && $_GET['id'] = 1;\necho $_GET['id'];", ["xss"]),
+])
+def test_the_right_side_of_and_and_or_may_not_run(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, code)) == found
+
+
+@pytest.mark.parametrize("code,found", [
+    ("if ($c && ($x = (int) $x)) { echo $x; }", []),                                              # both sides ran
+    ("if ($c && ($x = (int) $x)) { }\necho $x;", ["xss"]),
+    ("if ($c || ($x = (int) $x)) { echo $x; }", ["xss"]),
+    ("if ($c || ($x = (int) $x)) { } else { echo $x; }", []),
+    ("if (!($c && ($x = (int) $x))) { exit; }\necho $x;", []),
+    ("while ($c && ($x = (int) $x)) { echo $x; }", []),
+    ("while ($c && ($x = (int) $x)) { }\necho $x;", ["xss"]),
+    ("echo $c && ($x = (int) $x) ? $x : '';", []),
+    ("echo $c && ($x = (int) $x) ? '' : $x;", ["xss"]),
+])
+def test_an_assignment_inside_a_condition(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, f"$x = $_GET['x'];\n{code}")) == found
+
+
+@pytest.mark.parametrize("code,found", [
+    ("if (isset($_GET['b'])) { $y = $_GET['b']; exit; }\necho $y;", ["xss"]),                    # $y is still what 'a' held
+    ("if (isset($_GET['b'])) { $y = $_GET['b']; $y = 1; }\necho $y;", ["xss"]),
+    ("if ($c) { $y = $_GET['b']; exit; } elseif (isset($_GET['b'])) { exit; }\necho $y;", ["xss"]),
+    ("if ($c) { $y = $_GET['b']; exit; } else { if (isset($_GET['b'])) { exit; } echo $y; }", ["xss"]),
+    ("if ($c) { $y = 1; } else { $y = 2; }\necho $y;", []),
+    ("if ($c) { $z = 1; }\nif (!ctype_digit($_GET['a'])) { exit; }\necho $y;", []),               # untouched: still known
+    ("if ($c) { $y .= $_GET['b']; }\nif (!ctype_digit($_GET['a'])) { exit; }\necho $y;", ["xss"]),
+])
+def test_a_branch_says_nothing_about_the_path_around_it(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, f"$y = $_GET['a'];\n{code}")) == found
+
+
+@pytest.mark.parametrize("cases,found", [
+    ("case 'x': $y = $_GET['t']; exit; case 'z': echo $y;", ["xss"]),                             # $y is still what 'a' held
+    ("case 'x': $y = $_GET['t']; break; case 'z': $y = 1; break; default: exit; } if (true) { echo $y;", []),      # 'x' or 1
+    ("case 'x': $y = $_GET['t']; exit; case 'z': break; } if (ctype_digit($_GET['t'])) { echo $y;", ["xss"]),
+    ("case 'x': $y = 1; case 'z': echo $y;", ["xss"]),                                            # 'z' is also reached directly
+    ("case 'x': $z = 1; break; } if (ctype_digit($_GET['a'])) { echo $y;", []),                   # untouched: still known
+    ("case 'x': $y = $_GET['t']; echo $y;", []),
+])
+def test_a_case_says_nothing_about_the_other_cases(tmp_path, cases, found):
+    assert _classes(_scan(tmp_path, f"$y = $_GET['a'];\nswitch ($_GET['t']) {{ {cases} }}")) == found
+
+
 def test_a_property_of_another_object_with_the_same_name(tmp_path):
     code = ("class Job { public $type = 'a'; function setType($t) { $this->type = $t; }\nfunction run() { $w = new Writer(); unlink($w->name()); } }\n"
             "class Writer { public $type = 'json'; function setType($t) { $this->type = $t; } function name() { return '/b/x.' . $this->type; } }\n"

@@ -841,20 +841,26 @@ class _Walker:
             before, cases = self.env, _kids(node.child_by_field_name("body"))
             above: dict | None = None
             after: dict | None = None if any(c.type == "default_statement" for c in cases) else before
+            start = (self.defs, self.pure)
+            known: list[tuple[dict, dict]] = []
             for case in cases:
-                self.env = dict(before)
+                self.env, self.defs, self.pure = dict(before), dict(start[0]), dict(start[1])
                 value = case.child_by_field_name("value")
                 if subject and value is not None and value.type in ("string", "encapsed_string") and None not in map(_literal, _pieces(value)):
                     self._apply([(subject, _ALL)])                  # here the value is this very word
                 if above is not None:
                     self.env = self._join(self.env, above)          # no `break` above: also reached from there
+                    self._settle(known[-1])
                 body = [c for c in _kids(case) if c != value]
                 for c in body:
                     self.stmt(c)
+                known.append((self.defs, self.pure))
                 above = None if body and _leaves(body[-1]) else self.env
                 if any(map(_breaks, body)) or above is not None and case is cases[-1]:      # else it returns or throws
                     after = self._join(after, self.env) if after is not None else self.env
-            self.env = dict(before if after is None else after)
+            self.env, (self.defs, self.pure) = dict(before if after is None else after), start
+            for k in known:
+                self._settle(k)
         elif t == "try_statement":
             before = dict(self.env)
             self.stmt(node.child_by_field_name("body"))
@@ -906,18 +912,21 @@ class _Walker:
 
     def _if(self, node) -> None:
         ends: list[dict] = []
+        known: list[tuple[dict, dict]] = []
         branches = [node, *(c for c in _kids(node) if c.type == "else_if_clause")]
         for b in branches:
             cond = b.child_by_field_name("condition")
-            self.expr(cond)
-            fall = dict(self.env)
+            _value, yes, self.env = self._sides(cond)
+            start = (dict(self.defs), dict(self.pure))
+            self._apply(self.checks(cond, False))
+            fall, self.env = self.env, yes
             self._apply(self.checks(cond, True))
             body = b.child_by_field_name("body")
             self.stmt(body)
             if not _leaves(body):
                 ends.append(self.env)
-            self.env = fall
-            self._apply(self.checks(cond, False))
+            known.append((self.defs, self.pure))
+            self.env, (self.defs, self.pure) = fall, start      # `$y = $_GET['b']` in this branch says nothing about the next
         final = next((c for c in _kids(node) if c.type == "else_clause"), None)
         if final is not None:
             body = final.child_by_field_name("body")
@@ -926,15 +935,45 @@ class _Walker:
                 self.env = ends.pop()
         for e in ends:
             self.env = self._join(self.env, e)
+        for k in known:
+            self._settle(k)
+
+    def _sides(self, cond, settle: bool = False) -> tuple[frozenset, dict, dict]:
+        """Taint of a condition, and what is known where it is true and where it is false.
+
+        The right side of ``&&`` and ``||`` may not run: ``isset($x) || $x = 1`` leaves ``$x`` alone when it is set.
+        *settle* is for code that goes on either way: what a variable was computed from there is not certain."""
+        cond = _unwrap(cond)
+        if cond is not None and cond.type == "unary_op_expression" and _t(cond).startswith("!"):
+            _value, yes, no = self._sides(cond.child_by_field_name("argument"), settle)
+            return _NONE, no, yes
+        op = _t(cond.child_by_field_name("operator")).lower() if cond is not None and cond.type == "binary_expression" else ""
+        if op not in ("&&", "and", "||", "or"):
+            value = self.expr(cond)
+            return value, self.env, dict(self.env)
+        left, both = cond.child_by_field_name("left"), op in ("&&", "and")
+        _value, yes, no = self._sides(left, settle)
+        self.env = no if both else yes                      # the right side does not run
+        self._apply(self.checks(left, not both))
+        skipped, self.env = self.env, yes if both else no
+        self._apply(self.checks(left, both))
+        known = (dict(self.defs), dict(self.pure)) if settle else None
+        _value, yes, no = self._sides(cond.child_by_field_name("right"), settle)
+        if known is not None:
+            self._settle(known)
+        return (_NONE, yes, self._join(skipped, no)) if both else (_NONE, self._join(skipped, yes), no)
 
     def _loop(self, node) -> None:
         body = node.child_by_field_name("body")
         parts = [c for c in _kids(node) if body is None or c.id != body.id]
+        done: dict | None = None
         if node.type == "foreach_statement" and len(parts) >= 2:
             taint = self.expr(parts[0])
             target = parts[1]
             for v in (_kids(target) if target.type == "pair" else [target]):
                 self.assign(_kids(v)[0] if v.type == "by_ref" and _kids(v) else v, taint)
+        elif node.type == "while_statement":
+            _value, self.env, done = self._sides(node.child_by_field_name("condition"))
         else:
             for c in parts:
                 self.expr(c)
@@ -947,6 +986,8 @@ class _Walker:
                 self._apply(self.checks(node.child_by_field_name("condition"), True))
             self.stmt(body)
             self.env = self._join(before, self.env)
+        if done is not None:
+            self.env = self._join(done, self.env)
         self.loops -= 1
 
     # ----- checks
@@ -1010,10 +1051,15 @@ class _Walker:
                             b.type == "encapsed_string" and all(c.type == "string_content" for c in _kids(b)))):
                         return [(_subject(a), _ALL)]
             return []
-        if cond.type != "function_call_expression" or not truth:
+        if cond.type != "function_call_expression":
             return []
         name = _t(cond.child_by_field_name("function")).lower().lstrip("\\")
         args = [_unwrap(a) for a in _kids(cond.child_by_field_name("arguments"))]
+        if name in ("isset", "empty") and truth == (name == "empty"):    # nothing there, so nothing of the visitor's
+            key = _key(args[0]) if len(args) == 1 else ""
+            return [(key, _ALL)] if _ONE_ENTRY.match(key) or key and not _is_part(key) else []
+        if not truth:
+            return []
         if name == "in_array" and len(args) >= 2 and self._host_of(args[0]) and not self.expr(args[1]):
             return [(self._host_of(args[0]), _SITE), *([(_key(args[0]), _ALL)] if _key(args[0]) else [])]
         if name in ("in_array", "array_key_exists") and len(args) >= 2 and _subject(args[0]) and not self.expr(args[1]):
@@ -1282,8 +1328,19 @@ class _Walker:
             op = _t(node.child_by_field_name("operator")).lower()
             if op == ".":
                 return self._string(node)
-            both = self.expr(node.child_by_field_name("left")) | self.expr(node.child_by_field_name("right"))
-            return both if op == "??" else _NONE
+            if op in ("&&", "and", "||", "or"):
+                _value, yes, no = self._sides(node, settle=True)
+                self.env = self._join(yes, no)
+                return _NONE
+            taint = self.expr(node.child_by_field_name("left"))
+            if op != "??":
+                self.expr(node.child_by_field_name("right"))
+                return _NONE
+            skipped, known = dict(self.env), (dict(self.defs), dict(self.pure))
+            taint |= self.expr(node.child_by_field_name("right"))       # runs only if there is nothing on the left
+            self.env = self._join(skipped, self.env)
+            self._settle(known)
+            return taint
         if t == "conditional_expression":
             return self._ternary(node)
         if t == "cast_expression":
@@ -1512,13 +1569,14 @@ class _Walker:
 
     def _ternary(self, node) -> frozenset:
         cond = node.child_by_field_name("condition")
-        first = self.expr(cond)
-        before = dict(self.env)
+        first, yes_env, self.env = self._sides(cond)
+        before = self._join(yes_env, self.env)
+        self._apply(self.checks(cond, False))
+        fall, self.env = self.env, yes_env
         self._apply(self.checks(cond, True))
         body = node.child_by_field_name("body")
         yes = self.expr(body) if body is not None else first
-        self.env = dict(before)
-        self._apply(self.checks(cond, False))
+        self.env = fall
         no = self.expr(node.child_by_field_name("alternative"))
         self.env = before
         return yes | no

@@ -102,7 +102,8 @@ _SANITIZERS: dict[str, frozenset[str]] = {
                          "md5", "sha1", "crc32", "bin2hex", "is_numeric", "in_array", "isset", "empty", "strcmp", "strtotime",
                          "number_format", "ctype_digit", "password_hash", "uniqid", "random_int")},
     **{n: frozenset({XSS}) for n in ("htmlspecialchars", "htmlentities", "strip_tags", "e", "esc_html", "esc_attr", "esc_url", "wp_kses",
-                                     "wp_kses_post", "esc_textarea", "sanitize_text_field", "json_encode", "wp_json_encode")},
+                                     "wp_kses_post", "esc_textarea", "sanitize_text_field", "json_encode", "wp_json_encode",
+                                     "rex_escape")},                      # REDAXO: every strategy it has is safe in HTML, arrays included
     "http_build_query": frozenset({XSS}) | _SITE,
     "urlencode": _INJECTIONS, "rawurlencode": _INJECTIONS, "base64_encode": frozenset({CMD, XSS}) | _SQL_ANY | _START,
     "escapeshellarg": frozenset({CMD}), "escapeshellcmd": frozenset({CMD}),
@@ -1239,6 +1240,10 @@ class _Walker:
                         return self._told(a, _t(b).lower() != "true")
             return []
         told = self._told(cond, truth)
+        if not told and truth and cond.type == "scoped_call_expression" and _t(cond.child_by_field_name("name")).lower() == "is_site_url" \
+                and _t(cond.child_by_field_name("scope")).lower().rsplit("\\", 1)[-1] == "director":        # SilverStripe: a page of this site
+            given = [_key(a) for a in _kids(cond.child_by_field_name("arguments"))]
+            return [(given[0], _SITE)] if len(given) == 1 and given[0] else []
         if told or cond.type != "function_call_expression":
             return told
         name = _t(cond.child_by_field_name("function")).lower().lstrip("\\")

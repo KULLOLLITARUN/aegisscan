@@ -1105,3 +1105,31 @@ def test_captured_text_is_followed_out_of_a_function(tmp_path):
     code = "function part($v) {{ preg_match('/^(\\w+):(.*)$/', $v, $m); return $m[{}]; }}\necho part($_GET['x']);"
     assert _scan(tmp_path, code.format(1)) == []
     assert _classes(_scan(tmp_path, code.format(2))) == ["xss"]
+
+
+@pytest.mark.parametrize("code,found", [
+    ("echo rex_escape($_GET['x']);", []),
+    ("echo '<a title=\"' . rex_escape($_GET['x'], 'html_attr') . '\">';", []),
+    ("$a = rex_escape($_GET['x']); echo implode(', ', $a);", []),
+    ("mysqli_query($c, 'SELECT ' . rex_escape($_GET['x']));", ["sql_injection"]),     # made for HTML only
+    ("system(rex_escape($_GET['x']));", ["command_injection"]),
+    ("echo rex_escape($_GET['x']) . $_GET['y'];", ["xss"]),
+])
+def test_redaxo_escape(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, code)) == found
+
+
+@pytest.mark.parametrize("code,found", [
+    ("if (Director::is_site_url($u)) { header('Location: ' . $u); }", []),
+    ("if (!Director::is_site_url($u)) { return; } header('Location: ' . $u);", []),
+    ("if ($in && $u && \\SilverStripe\\Control\\Director::is_site_url($u)) { header('Location: ' . $u); }", []),
+    ("if (!Director::is_site_url($u)) { header('Location: ' . $u); }", ["open_redirect"]),
+    ("Director::is_site_url($u); header('Location: ' . $u);", ["open_redirect"]),
+    ("if ($in || Director::is_site_url($u)) { header('Location: ' . $u); }", ["open_redirect"]),
+    ("if (Director::is_site_url($v)) { header('Location: ' . $u); }", ["open_redirect"]),
+    ("if (Director::is_absolute_url($u)) { header('Location: ' . $u); }", ["open_redirect"]),
+    ("if (OtherDirector::is_site_url($u)) { header('Location: ' . $u); }", ["open_redirect"]),
+    ("if (Director::is_site_url($u)) { echo $u; }", ["xss"]),                          # it says nothing about HTML
+])
+def test_silverstripe_site_url_check(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, "$u = $_GET['u'];\n$v = $_GET['v'];\n" + code)) == found

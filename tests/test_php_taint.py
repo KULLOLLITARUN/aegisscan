@@ -252,7 +252,7 @@ def test_comparisons_with_fixed_values_are_checks(tmp_path, code):
     "$e = $_GET['e'];\n$t = 'a' . $_GET['n'];\nif ($c) { $t = 'a' . $e; }\nif ($e == 'jpg') { include $t; }",
 ])
 def test_comparisons_that_do_not_pin_the_value(tmp_path, code):
-    assert _classes(_scan(tmp_path, code)) == ["path_traversal"]
+    assert set(_classes(_scan(tmp_path, code))) == {"path_traversal"}
 
 
 def test_a_url_fixed_on_one_branch_only_is_still_ssrf(tmp_path):
@@ -815,6 +815,160 @@ def test_a_switch_on_a_property_in_a_method_of_its_own(tmp_path):
 ])
 def test_an_entry_written_back(tmp_path, code, found):
     assert _classes(_scan(tmp_path, code)) == found
+
+
+@pytest.mark.parametrize("code,found", [
+    ("isset($_GET['id']) || $_GET['id'] = 1;\necho $_GET['id'];", ["xss"]),
+    ("isset($_GET['id']) or $_GET['id'] = 1;\necho $_GET['id'];", ["xss"]),
+    ("!isset($_GET['id']) && ($_GET['id'] = 1);\necho $_GET['id'];", ["xss"]),
+    ("$c and $_GET['id'] = 1;\necho $_GET['id'];", ["xss"]),
+    ("$c ?? $_GET['id'] = 1;\necho $_GET['id'];", ["xss"]),
+    ("$x = $_GET['x'];\n$c && $x = 1;\necho $x;", ["xss"]),
+    ("$x = 1;\n$c && $x = $_GET['x'];\necho $x;", ["xss"]),
+    ("($_GET['id'] = 1) && $c;\necho $_GET['id'];", []),                                         # the left side always runs
+    ("isset($_GET['id']) && $_GET['id'] = (int) $_GET['id'];\necho $_GET['id'];", []),           # nothing there otherwise
+    ("empty($_GET['id']) || $_GET['id'] = (int) $_GET['id'];\necho $_GET['id'];", []),
+    ("if (isset($_GET['id'])) { $_GET['id'] = (int) $_GET['id']; }\necho $_GET['id'];", []),
+    ("isset($_GET['a']) && $_GET['id'] = (int) $_GET['id'];\necho $_GET['id'];", ["xss"]),
+    ("ctype_digit($_GET['id']) || $_GET['id'] = 1;\necho $_GET['id'];", []),
+    ("ctype_digit($_GET['id']) && $_GET['id'] = 1;\necho $_GET['id'];", ["xss"]),
+])
+def test_the_right_side_of_and_and_or_may_not_run(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, code)) == found
+
+
+@pytest.mark.parametrize("code,found", [
+    ("if ($c && ($x = (int) $x)) { echo $x; }", []),                                              # both sides ran
+    ("if ($c && ($x = (int) $x)) { }\necho $x;", ["xss"]),
+    ("if ($c || ($x = (int) $x)) { echo $x; }", ["xss"]),
+    ("if ($c || ($x = (int) $x)) { } else { echo $x; }", []),
+    ("if (!($c && ($x = (int) $x))) { exit; }\necho $x;", []),
+    ("while ($c && ($x = (int) $x)) { echo $x; }", []),
+    ("while ($c && ($x = (int) $x)) { }\necho $x;", ["xss"]),
+    ("echo $c && ($x = (int) $x) ? $x : '';", []),
+    ("echo $c && ($x = (int) $x) ? '' : $x;", ["xss"]),
+])
+def test_an_assignment_inside_a_condition(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, f"$x = $_GET['x'];\n{code}")) == found
+
+
+@pytest.mark.parametrize("code,found", [
+    ("if (isset($_GET['b'])) { $y = $_GET['b']; exit; }\necho $y;", ["xss"]),                    # $y is still what 'a' held
+    ("if (isset($_GET['b'])) { $y = $_GET['b']; $y = 1; }\necho $y;", ["xss"]),
+    ("if ($c) { $y = $_GET['b']; exit; } elseif (isset($_GET['b'])) { exit; }\necho $y;", ["xss"]),
+    ("if ($c) { $y = $_GET['b']; exit; } else { if (isset($_GET['b'])) { exit; } echo $y; }", ["xss"]),
+    ("if ($c) { $y = 1; } else { $y = 2; }\necho $y;", []),
+    ("if ($c) { $z = 1; }\nif (!ctype_digit($_GET['a'])) { exit; }\necho $y;", []),               # untouched: still known
+    ("if ($c) { $y .= $_GET['b']; }\nif (!ctype_digit($_GET['a'])) { exit; }\necho $y;", ["xss", "xss"]),       # 'a' and 'b'
+])
+def test_a_branch_says_nothing_about_the_path_around_it(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, f"$y = $_GET['a'];\n{code}")) == found
+
+
+@pytest.mark.parametrize("cases,found", [
+    ("case 'x': $y = $_GET['t']; exit; case 'z': echo $y;", ["xss"]),                             # $y is still what 'a' held
+    ("case 'x': $y = $_GET['t']; break; case 'z': $y = 1; break; default: exit; } if (true) { echo $y;", []),      # 'x' or 1
+    ("case 'x': $y = $_GET['t']; exit; case 'z': break; } if (ctype_digit($_GET['t'])) { echo $y;", ["xss"]),
+    ("case 'x': $y = 1; case 'z': echo $y;", ["xss"]),                                            # 'z' is also reached directly
+    ("case 'x': $z = 1; break; } if (ctype_digit($_GET['a'])) { echo $y;", []),                   # untouched: still known
+    ("case 'x': $y = $_GET['t']; echo $y;", []),
+])
+def test_a_case_says_nothing_about_the_other_cases(tmp_path, cases, found):
+    assert _classes(_scan(tmp_path, f"$y = $_GET['a'];\nswitch ($_GET['t']) {{ {cases} }}")) == found
+
+
+@pytest.mark.parametrize("code,found", [
+    ("echo 'https://' . $_SERVER['HTTP_HOST'] . '/a';", []),
+    ("function base() { return 'https://' . $_SERVER[\"HTTP_HOST\"]; }\necho base();", []),
+    ("echo $request->header('Host');", []),
+    ("echo $request->headers->get('host');", []),
+    ("echo Request::header('Host');", []),
+    ("echo $_SERVER['HTTP_HOST'] . $_GET['p'];", ["xss"]),                                        # the rest of the text still counts
+    ("echo $_SERVER['HTTP_USER_AGENT'];", ["xss"]),
+    ("echo $_GET['HTTP_HOST'];", ["xss"]),
+    ("echo $request->header('X-Name');", ["xss"]),
+    ("echo $request->cookie('host');", ["xss"]),
+    ("echo $request->attributes->get('host');", ["xss"]),
+    ("mysqli_query($c, \"SELECT * FROM sites WHERE host = '\" . $_SERVER['HTTP_HOST'] . \"'\");", ["sql_injection"]),
+    ("system('ping ' . $_SERVER['HTTP_HOST']);", ["command_injection"]),
+    ("include 'sites/' . $_SERVER['HTTP_HOST'] . '.php';", ["path_traversal"]),
+])
+def test_the_host_header_is_no_xss(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, code)) == found
+
+
+def test_every_source_line_is_named(tmp_path):
+    code = "if ($c) {\n$x = $_GET['a'];\n} else {\n$x = $_POST['b'];\n}\n$x .= $_COOKIE['c'] . $_GET['d'];\necho $x;"
+    assert [(f.source_line, f.sink_line) for f in _scan(tmp_path, code)] == [(3, 8), (5, 8), (7, 8)]
+    found = run_aegis_taint(tmp_path)
+    assert len(found) == 1                                          # one finding per line, naming them all
+    assert "read at a.php:3 " in found[0].explanation and "also receives request values read at: a.php:5, a.php:7." in found[0].explanation
+
+
+def test_the_source_named_first_is_the_clearest(tmp_path):
+    found = _scan(tmp_path, {
+        "a.php": "function show($v) {\n echo $v . $_GET['near'];\n}\nshow($_GET['far']);",
+        "b.php": "$x = $_GET['x'];\nif ($c) { $x = addslashes($_GET['y']);\n$x = trim($x); }\nmysqli_query($l, 'SELECT ' . $x);",
+    })
+    assert [(f.source_file, f.source_line, len(f.path)) for f in found] == [("a.php", 3, 0), ("a.php", 5, 1), ("b.php", 2, 0), ("b.php", 3, 0)]
+    assert [bool(f.detail) for f in found if f.sink_file == "b.php"] == [False, True]        # escaped, only the quotes are missing
+
+
+@pytest.mark.parametrize("code,found", [
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\necho $d['b'];", []),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\necho $d['a'];", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\necho $d[$k];", ["xss"]),                               # $k may be 'a'
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\necho implode($d);", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\necho $d['c'];", ["xss"]),                             # not known: anything it holds
+    ("$d = ['b' => 1, $k => $_GET['a']];\necho $d['b'];", ["xss"]),
+    ("$d = ['b' => 1, ...$_GET];\necho $d['b'];", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\n$d['c'] = 2;\necho $d['b'];", []),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\n$d['b'] = $_GET['b'];\necho $d['b'];", ["xss"]),
+    ("$d = ['a' => 1, 'b' => 1];\n$d['b']['x'] = $_GET['b'];\necho $d['b']['x'];", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\n$d['b']['x'] = $_GET['b'];\necho $d['b'];", ["xss"]),
+    ("$d = ['a' => 1, 'b' => 1];\n$d[$k] = $_GET['b'];\necho $d['b'];", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\n$e = $d;\necho $e['b'];", []),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\nforeach ($d as $v) { echo $v; }", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\nif ($c) { $d = $_GET; }\necho $d['b'];", ["xss", "xss"]),       # two sources
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\n$d = array_merge($d, ['b' => 2]);\necho $d['b'];", []),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\n$d = array_merge($d, $_POST);\necho $d['b'];", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\nif (!ctype_digit($_GET['a'])) { exit; }\necho $d['a'];", []),
+])
+def test_the_keys_of_an_array_are_kept_apart(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, code)) == found
+
+
+@pytest.mark.parametrize("code,found", [
+    ("function f() { return ['a' => $_GET['a'], 'b' => 1]; }\n$d = f();\necho $d['b'];", []),
+    ("function f() { return ['a' => $_GET['a'], 'b' => 1]; }\n$d = f();\necho $d['a'];", ["xss"]),
+    ("function f() { return ['a' => $_GET['a'], 'b' => 1]; }\necho f()['b'];", []),
+    ("function f() { return ['a' => $_GET['a'], 'b' => 1]; }\necho f()['a'];", ["xss"]),
+    ("function f() { $r = ['b' => 1]; $r['a'] = $_GET['a']; return $r; }\n$d = f();\necho $d['b'];", []),
+    ("function f($c) { if ($c) { return false; } return ['a' => $_GET['a'], 'b' => 1]; }\n$d = f(1);\necho $d['b'];", []),
+    ("function f($c) { if ($c) { return $_POST; } return ['a' => $_GET['a'], 'b' => 1]; }\n$d = f(1);\necho $d['b'];", ["xss"]),
+    ("function f($x) { return ['a' => $x, 'b' => 1]; }\n$d = f($_GET['x']);\necho $d['b'];", []),
+    ("function f($x) { return ['a' => $x, 'b' => 1]; }\n$d = f($_GET['x']);\necho $d['a'];", ["xss"]),
+    ("function f($o) { echo $o['b']; }\nf(['a' => $_GET['a'], 'b' => 1]);", []),
+    ("function f($o) { echo $o['a']; }\nf(['a' => $_GET['a'], 'b' => 1]);", ["xss"]),
+    ("function f($o) { echo $o['c']; }\nf(['a' => $_GET['a'], 'b' => 1]);", ["xss"]),
+    ("function f($o) { echo $o['a']; }\nf($_GET);", ["xss"]),
+    ("function f($o) { foreach ($o as $r) { echo $r['b']; } }\nf(['b' => 1, 'l' => $_GET['l']]);", ["xss"]),    # an entry of an entry
+    ("function f($o) { $o = current($o); echo $o['b']; }\nf(['b' => 1, 'l' => $_GET['l']]);", ["xss"]),          # it is another array now
+    ("function g($o) { echo $o['b']; }\nfunction f($o) { g($o); }\nf(['a' => $_GET['a'], 'b' => 1]);", []),
+    ("function g($o) { echo $o['a']; }\nfunction f($o) { g($o); }\nf(['a' => $_GET['a'], 'b' => 1]);", ["xss"]),
+    ("function f($o) { $o = array_merge(['b' => 1], $o); echo $o['b']; }\nf(['a' => $_GET['a']]);", ["xss"]),
+    ("function f($o) { $o = array_merge(['b' => 1], $o); echo $o['b']; }\nf(['a' => $_GET['a'], 'b' => 2]);", []),
+])
+def test_the_keys_of_an_array_given_to_or_by_a_function(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, code)) == found
+
+
+def test_an_object_filled_from_one_array(tmp_path):
+    code = ("class R {\npublic $q; public $c;\nstatic function make($more = []) {\n$all = array_merge(['q' => $_GET, 'c' => $_COOKIE], $more);\n"
+            "return new self($all);\n}\nfunction __construct($all = []) { $this->q = $all['q'] ?? []; $this->c = $all['c'] ?? []; }\n"
+            "function show() {\necho $this->q['x'];\n}\n}\n$r = R::make(); $r->show();")
+    found = _scan(tmp_path, code)
+    assert [(f.sink_line, f.source_line) for f in found] == [(10, 5)]
 
 
 def test_a_property_of_another_object_with_the_same_name(tmp_path):

@@ -90,6 +90,9 @@ _REQUEST_OBJECTS = {"query", "request", "cookies", "headers", "attributes", "fil
 
 _NOT_IN_A_LINK = re.compile(r"^\$_(?:SERVER|COOKIE|FILES)\b")
 _NOT_IN_A_LINK_METHODS = {"cookie", "header"}
+# A page cannot make someone else's browser send another Host, so printing it is no XSS. In SQL, a command or a path it still counts:
+# there the attacker sends the request.
+_HOST_HEADER = "$_SERVER['HTTP_HOST']"
 
 _INJECTIONS = frozenset({CMD, XSS}) | _PATHS | _SQL_ANY | _START
 _SANITIZERS: dict[str, frozenset[str]] = {
@@ -165,6 +168,7 @@ class _Fn:
     params: list[str]
     types: dict[str, str]
     ret: frozenset = _NONE
+    ret_parts: dict[str, frozenset] = field(default_factory=dict)       # the same by key, for a returned array
     hits: list[tuple[str, str, int, frozenset, tuple[Step, ...]]] = field(default_factory=list)   # cls, file, line, labels, hops
     state: str = "new"
     sets: set[tuple[str, str, frozenset, Step]] = field(default_factory=set)    # class, property, labels of parameters, place
@@ -198,6 +202,8 @@ def _key(node) -> str:
 
 
 _ONE_ENTRY = re.compile(r"^\$\w+(?:\['[^'\[\]$]*'\]|\[\d+\])$")
+_FIRST_ENTRY = re.compile(r"^(\$\w+)\['([^'\[\]$]*)'\]")          # $x['a'] of $x['a']['b']
+_ENTRY_NAME = re.compile(r"[^'\"\[\]$\\]+")
 _PROPERTY = re.compile(r"^(\$\w+)->(\w+)((?:\['[^']*'\]|\[\d+\])?)(?!\w|\()")
 
 
@@ -400,8 +406,7 @@ class _Repo:
         self.methods: dict[tuple[str, str], _Fn | None] = {}
         self.parents: dict[str, str] = {}
         self.all: list[_Fn] = []
-        self.findings: list[TaintFinding] = []
-        self.seen: set[tuple] = set()
+        self.found: dict[tuple, tuple[tuple, TaintFinding]] = {}     # one per sink and source line, with its rank
         self.files: dict[str, Any] = {}                             # path below the root -> syntax tree root
         self.texts: dict[str, str] = {}
         self.tops: dict[str, str] = {}
@@ -659,8 +664,8 @@ class _Repo:
         """Report the sinks that receive a property, now that every write is known."""
         for cls, file, line, label, hops in self.waiting:
             self.check_time()
-            for _doubt, lab, via in sorted(self.origins(label), key=lambda x: (x[0], x[1][1], x[1][2], x[2])):
-                self.report(cls, file, line, lab, hops, via)
+            for doubt, lab, via in self.origins(label):
+                self.report(cls, file, line, lab, hops, via, doubt)
 
     def summary(self, fn: _Fn) -> _Fn:
         if fn.state == "new":
@@ -668,7 +673,8 @@ class _Repo:
             fn.state = "running"
             walker = _Walker(self, fn.file, fn)
             for i, p in enumerate(fn.params):
-                walker.env[p] = frozenset({("P", i, _ALL)})
+                walker.env[p] = frozenset({("P", i, "", _ALL)})          # the third part: one entry of an array parameter
+            walker.intact = set(fn.params)
             walker.types.update(fn.types)
             for p in _kids(fn.node.child_by_field_name("parameters")):
                 if p.type == "property_promotion_parameter":
@@ -680,18 +686,29 @@ class _Repo:
             except RecursionError:
                 log.warning("php taint: %s in %s is nested too deeply", fn.name, fn.file)
             fn.ret = frozenset(walker.ret)
+            for name in {k for _whole, parts in walker.returned for k in parts}:
+                fn.ret_parts[name] = _NONE.union(*(parts.get(name, whole) for whole, parts in walker.returned))
             fn.state = "done"
         return fn
 
-    def report(self, cls: str, file: str, line: int, label: tuple, hops: tuple[Step, ...], via: str = "") -> None:
-        # One shared output function can print many pages' values: one finding per file the value comes from.
-        key = (cls, file, line, label[1] if label[1] != file else "")
-        if key in self.seen:
-            return
-        self.seen.add(key)
-        self.findings.append(TaintFinding(cls=cls, cwe=CWE[cls], sink_file=file, sink_line=line, source_file=label[1],
-                                          source_line=label[2], path=hops,
-                                          via=via, detail="" if cls != SQL or SQL in label[-1] else _BARE_DETAIL))
+    def report(self, cls: str, file: str, line: int, label: tuple, hops: tuple[Step, ...], via: str = "", doubt: int = 0) -> None:
+        """Keep the clearest way from each source line to this sink. The rank never depends on the order they were found in."""
+        detail = "" if cls != SQL or SQL in label[-1] else _BARE_DETAIL
+        rank = (bool(detail), doubt, len(hops), label[1] != file, label[1], label[2], [(s.file, s.line) for s in hops], via)
+        key = (cls, file, line, label[1], label[2])
+        if key not in self.found or rank < self.found[key][0]:
+            self.found[key] = rank, TaintFinding(cls=cls, cwe=CWE[cls], sink_file=file, sink_line=line, source_file=label[1],
+                                                 source_line=label[2], path=hops, via=via, detail=detail)
+
+    def findings(self) -> list[TaintFinding]:
+        """By sink; the clearest source of a sink comes first, because it is the one a report leads with.
+
+        A doubtful source (another method may have replaced it) is left out when its file has a surer one for the same sink."""
+        surest: dict[tuple, int] = {}
+        for key, (rank, _f) in self.found.items():
+            surest[key[:4]] = min(rank[1], surest.get(key[:4], rank[1]))
+        kept = [x for key, x in self.found.items() if x[0][1] == surest[key[:4]]]
+        return [f for _rank, f in sorted(kept, key=lambda x: (x[1].sink_file, x[1].sink_line, x[1].cls, x[0]))]
 
 
 class _Walker:
@@ -714,6 +731,9 @@ class _Walker:
         self.places: dict[str, Step] = {}       # property -> where it was last set here
         self.held: dict[str, dict[str, tuple[frozenset, Step]]] = {}    # object -> what its constructor and setters were given
         self.made: dict[int, dict[str, tuple[frozenset, Step]]] = {}    # the same for `new C(...)`, by syntax node
+        self.parts: dict[int, dict[str, frozenset]] = {}        # entries of the array a call returned, by syntax node
+        self.returned: list[tuple[frozenset, dict[str, frozenset]]] = []
+        self.intact: set[str] = set()           # parameters that still hold what the caller gave
         self.html = not _NOT_HTML.search(scope_text or (_t(fn.node) if fn is not None else ""))
 
     # ----- recording
@@ -737,6 +757,12 @@ class _Walker:
 
     def source(self, node) -> frozenset:
         return frozenset({("S", self.rel, node.start_point[0] + 1, _ALL)})
+
+    def _header(self, node, args: list) -> frozenset:
+        """A header or cookie read from a request object: ``$request->header('Host')``."""
+        asked = _t(node).removesuffix(_t(node.child_by_field_name("arguments"))).lower()
+        host = asked.endswith(("header", "headers->get")) and bool(args) and _t(args[0]).strip("'\"").lower() == "host"
+        return _clean(self.source(node), _SITE | {XSS} if host else _SITE)
 
     # ----- object properties
     def _class(self, var: str) -> str:
@@ -841,20 +867,26 @@ class _Walker:
             before, cases = self.env, _kids(node.child_by_field_name("body"))
             above: dict | None = None
             after: dict | None = None if any(c.type == "default_statement" for c in cases) else before
+            start = (self.defs, self.pure)
+            known: list[tuple[dict, dict]] = []
             for case in cases:
-                self.env = dict(before)
+                self.env, self.defs, self.pure = dict(before), dict(start[0]), dict(start[1])
                 value = case.child_by_field_name("value")
                 if subject and value is not None and value.type in ("string", "encapsed_string") and None not in map(_literal, _pieces(value)):
                     self._apply([(subject, _ALL)])                  # here the value is this very word
                 if above is not None:
                     self.env = self._join(self.env, above)          # no `break` above: also reached from there
+                    self._settle(known[-1])
                 body = [c for c in _kids(case) if c != value]
                 for c in body:
                     self.stmt(c)
+                known.append((self.defs, self.pure))
                 above = None if body and _leaves(body[-1]) else self.env
                 if any(map(_breaks, body)) or above is not None and case is cases[-1]:      # else it returns or throws
                     after = self._join(after, self.env) if after is not None else self.env
-            self.env = dict(before if after is None else after)
+            self.env, (self.defs, self.pure) = dict(before if after is None else after), start
+            for k in known:
+                self._settle(k)
         elif t == "try_statement":
             before = dict(self.env)
             self.stmt(node.child_by_field_name("body"))
@@ -878,7 +910,9 @@ class _Walker:
                 self._echo(c)
         elif t == "return_statement":
             for c in _kids(node):
-                self.ret |= self.expr(c)
+                whole = self.expr(c)
+                self.ret |= whole
+                self.returned.append((whole, self._parts(c) if whole else {}))
             self.save()
         elif t == "expression_statement":
             before_tag = node.prev_sibling is not None and _t(node.prev_sibling).endswith("<?=")
@@ -906,18 +940,21 @@ class _Walker:
 
     def _if(self, node) -> None:
         ends: list[dict] = []
+        known: list[tuple[dict, dict]] = []
         branches = [node, *(c for c in _kids(node) if c.type == "else_if_clause")]
         for b in branches:
             cond = b.child_by_field_name("condition")
-            self.expr(cond)
-            fall = dict(self.env)
+            _value, yes, self.env = self._sides(cond)
+            start = (dict(self.defs), dict(self.pure))
+            self._apply(self.checks(cond, False))
+            fall, self.env = self.env, yes
             self._apply(self.checks(cond, True))
             body = b.child_by_field_name("body")
             self.stmt(body)
             if not _leaves(body):
                 ends.append(self.env)
-            self.env = fall
-            self._apply(self.checks(cond, False))
+            known.append((self.defs, self.pure))
+            self.env, (self.defs, self.pure) = fall, start      # `$y = $_GET['b']` in this branch says nothing about the next
         final = next((c for c in _kids(node) if c.type == "else_clause"), None)
         if final is not None:
             body = final.child_by_field_name("body")
@@ -926,15 +963,45 @@ class _Walker:
                 self.env = ends.pop()
         for e in ends:
             self.env = self._join(self.env, e)
+        for k in known:
+            self._settle(k)
+
+    def _sides(self, cond, settle: bool = False) -> tuple[frozenset, dict, dict]:
+        """Taint of a condition, and what is known where it is true and where it is false.
+
+        The right side of ``&&`` and ``||`` may not run: ``isset($x) || $x = 1`` leaves ``$x`` alone when it is set.
+        *settle* is for code that goes on either way: what a variable was computed from there is not certain."""
+        cond = _unwrap(cond)
+        if cond is not None and cond.type == "unary_op_expression" and _t(cond).startswith("!"):
+            _value, yes, no = self._sides(cond.child_by_field_name("argument"), settle)
+            return _NONE, no, yes
+        op = _t(cond.child_by_field_name("operator")).lower() if cond is not None and cond.type == "binary_expression" else ""
+        if op not in ("&&", "and", "||", "or"):
+            value = self.expr(cond)
+            return value, self.env, dict(self.env)
+        left, both = cond.child_by_field_name("left"), op in ("&&", "and")
+        _value, yes, no = self._sides(left, settle)
+        self.env = no if both else yes                      # the right side does not run
+        self._apply(self.checks(left, not both))
+        skipped, self.env = self.env, yes if both else no
+        self._apply(self.checks(left, both))
+        known = (dict(self.defs), dict(self.pure)) if settle else None
+        _value, yes, no = self._sides(cond.child_by_field_name("right"), settle)
+        if known is not None:
+            self._settle(known)
+        return (_NONE, yes, self._join(skipped, no)) if both else (_NONE, self._join(skipped, yes), no)
 
     def _loop(self, node) -> None:
         body = node.child_by_field_name("body")
         parts = [c for c in _kids(node) if body is None or c.id != body.id]
+        done: dict | None = None
         if node.type == "foreach_statement" and len(parts) >= 2:
             taint = self.expr(parts[0])
             target = parts[1]
             for v in (_kids(target) if target.type == "pair" else [target]):
                 self.assign(_kids(v)[0] if v.type == "by_ref" and _kids(v) else v, taint)
+        elif node.type == "while_statement":
+            _value, self.env, done = self._sides(node.child_by_field_name("condition"))
         else:
             for c in parts:
                 self.expr(c)
@@ -947,6 +1014,8 @@ class _Walker:
                 self._apply(self.checks(node.child_by_field_name("condition"), True))
             self.stmt(body)
             self.env = self._join(before, self.env)
+        if done is not None:
+            self.env = self._join(done, self.env)
         self.loops -= 1
 
     # ----- checks
@@ -966,7 +1035,8 @@ class _Walker:
                 now: frozenset = _NONE
                 for self.rel, part in parts:
                     now |= self.expr(part)
-                self.env[name] = _meet(self.env[name], now)
+                for k in [name, *(k for k in self.env if k.startswith(name + "["))]:
+                    self.env[k] = _meet(self.env[k], now)
                 roots.add(name)
         self.mute, self.rel = before
 
@@ -1010,10 +1080,15 @@ class _Walker:
                             b.type == "encapsed_string" and all(c.type == "string_content" for c in _kids(b)))):
                         return [(_subject(a), _ALL)]
             return []
-        if cond.type != "function_call_expression" or not truth:
+        if cond.type != "function_call_expression":
             return []
         name = _t(cond.child_by_field_name("function")).lower().lstrip("\\")
         args = [_unwrap(a) for a in _kids(cond.child_by_field_name("arguments"))]
+        if name in ("isset", "empty") and truth == (name == "empty"):    # nothing there, so nothing of the visitor's
+            key = _key(args[0]) if len(args) == 1 else ""
+            return [(key, _ALL)] if _ONE_ENTRY.match(key) or key and not _is_part(key) else []
+        if not truth:
+            return []
         if name == "in_array" and len(args) >= 2 and self._host_of(args[0]) and not self.expr(args[1]):
             return [(self._host_of(args[0]), _SITE), *([(_key(args[0]), _ALL)] if _key(args[0]) else [])]
         if name in ("in_array", "array_key_exists") and len(args) >= 2 and _subject(args[0]) and not self.expr(args[1]):
@@ -1170,12 +1245,16 @@ class _Walker:
             for k in [k for k in self.env if k.startswith((key + "[", key + "->"))]:
                 del self.env[k]
             self.env[key] = taint
+            self.intact.discard(key)
             self.held.pop(key, None)
             self.types.pop(key, None)
             self.defs.pop(key, None)
         elif target.type == "subscript_expression" and root != "$this":
-            for k in [k for k in self.env if k.startswith(root + "[")]:
+            one = _FIRST_ENTRY.match(key)                       # `$x['a'] = ...` leaves $x['b'] alone, `$x[$k] = ...` may not
+            for k in [k for k in self.env if k.startswith(root + "[") and (not one or k.startswith(one[0] + "["))]:
                 del self.env[k]
+            if one and one[0] != key and one[0] in self.env:
+                self.env[one[0]] |= taint
             self.env[root] = self.env.get(root, _NONE) | taint
             if _ONE_ENTRY.match(key):                           # $_GET['id'] = (int) $_GET['id']
                 self.env[key] = taint
@@ -1209,17 +1288,26 @@ class _Walker:
         root = re.split(r"\[|->", key)[0]
         if root in _SUPERGLOBALS and not _FILES_SAFE.match(key) or _SERVER.match(key):
             line = node.start_point[0] + 1 if node is not None else self.line_hint
-            return frozenset({("S", self.rel, line, _ALL - _SITE if _NOT_IN_A_LINK.match(root) else _ALL)})
+            classes = _ALL - _SITE if _NOT_IN_A_LINK.match(root) else _ALL
+            return frozenset({("S", self.rel, line, classes - {XSS} if key == _HOST_HEADER else classes)})
         prop = self._field(key)
         for given, _place in self._given(*_property(key)) if self.held and _property(key)[0] else ():
             prop |= given
         if prop and "[" not in key:                         # the whole array: also what was put under its keys here
             prop = prop.union(*(v for k, v in self.env.items() if k.startswith(key + "[")))
+        whole = key
         while _is_part(key):
             key = re.sub(r"(?:\[[^\[]*|->\w*)$", "", key) if re.search(r"(?:\[[^\[]*|->\w*)$", key) else root
             if key in self.env:
-                return self.env[key] | prop if not _is_part(key) else self.env[key]
+                return self._entry_of(whole, self.env[key]) | prop if not _is_part(key) else self.env[key]
         return self.env.get(root, _NONE) | prop
+
+    def _entry_of(self, key: str, taint: frozenset) -> frozenset:
+        """An entry of an array parameter: the caller knows what it put under that key."""
+        one = _FIRST_ENTRY.match(key)
+        if not one or one[1] not in self.intact:
+            return taint
+        return frozenset(("P", lab[1], one[2], lab[-1]) if lab[0] == "P" and not lab[2] else lab for lab in taint)
 
     line_hint = 1
 
@@ -1240,7 +1328,9 @@ class _Walker:
             key = _key(node)
             if key.startswith("$"):
                 return self._read(key, node)
-            return self.expr(parts[0]) if parts else _NONE
+            taint = self.expr(parts[0]) if parts else _NONE
+            name = self._name(parts[1]) if t == "subscript_expression" and len(parts) == 2 else ""
+            return self._parts(parts[0]).get(name, taint) if name and taint else taint     # settings()['a']
         if t in ("assignment_expression", "reference_assignment_expression"):
             left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
             taint = self.expr(right)
@@ -1248,7 +1338,10 @@ class _Walker:
                 taint = self._keeps_host(right, taint)
             value = _unwrap(right)
             entries, rest = self._entries(value) if taint and _property(_key(left))[1] and "[" not in _key(left) else ({}, _NONE)
+            by_key = self._parts(value) if left is not None and left.type == "variable_name" and value is not None \
+                and (taint or value.type == "array_creation_expression") else {}
             self.assign(left, rest if entries else taint)
+            self.env.update({f"{_t(left)}['{name}']": inner for name, inner in by_key.items()})
             for name, inner in entries.items():
                 self._set_property(left, f"{_key(left)}['{name}']", inner)
             if left is not None and left.type == "variable_name" and value is not None:
@@ -1282,8 +1375,19 @@ class _Walker:
             op = _t(node.child_by_field_name("operator")).lower()
             if op == ".":
                 return self._string(node)
-            both = self.expr(node.child_by_field_name("left")) | self.expr(node.child_by_field_name("right"))
-            return both if op == "??" else _NONE
+            if op in ("&&", "and", "||", "or"):
+                _value, yes, no = self._sides(node, settle=True)
+                self.env = self._join(yes, no)
+                return _NONE
+            taint = self.expr(node.child_by_field_name("left"))
+            if op != "??":
+                self.expr(node.child_by_field_name("right"))
+                return _NONE
+            skipped, known = dict(self.env), (dict(self.defs), dict(self.pure))
+            taint |= self.expr(node.child_by_field_name("right"))       # runs only if there is nothing on the left
+            self.env = self._join(skipped, self.env)
+            self._settle(known)
+            return taint
         if t == "conditional_expression":
             return self._ternary(node)
         if t == "cast_expression":
@@ -1328,7 +1432,7 @@ class _Walker:
                     build = self.repo.method(made, "__construct")
                     if build is not None:
                         inside: dict[str, tuple[frozenset, Step]] = {}
-                        self._follow(build, taints, node, inside)
+                        self._follow(build, taints, node, inside, given=_nodes)
                         self.made[node.id] = inside
                         if made == self._class("$this"):    # a class that fills its own objects: `new self($_GET)`
                             for prop, (taint, place) in inside.items():
@@ -1339,6 +1443,57 @@ class _Walker:
         if t == "class_constant_access_expression":
             return _NONE
         return self._union(node)          # strings with variables, arrays, heredocs, match, throw, parentheses ...
+
+    @staticmethod
+    def _name(node) -> str:
+        """A key written as plain text, as it is spelled in the names of ``env``."""
+        text = re.sub(r"\s+", "", _t(node)[1:-1]) if node is not None and node.type in ("string", "encapsed_string") else ""
+        return text if _ENTRY_NAME.fullmatch(text) else ""
+
+    def _parts(self, node) -> dict[str, frozenset]:
+        """What an array holds under each key known here. A key that is missing may hold anything the array holds.
+
+        *node* has been evaluated just before."""
+        node = _unwrap(node)
+        if node is None:
+            return {}
+        if node.type == "variable_name":
+            start = _t(node) + "['"
+            return {k[len(start):-2]: v for k, v in self.env.items() if k.startswith(start) and _ONE_ENTRY.match(k)}
+        if node.id in self.parts:
+            return self.parts[node.id]
+        merged = node.type == "function_call_expression" and _t(node.child_by_field_name("function")).lower().lstrip("\\") in (
+            "array_merge", "array_replace")
+        if not merged and node.type != "array_creation_expression":
+            return {}
+        out: dict[str, frozenset] = {}
+        muted, self.mute = self.mute, True
+        if merged:
+            args = [_unwrap(a) for a in _kids(node.child_by_field_name("arguments"))]
+            wholes = [self.expr(a) for a in args]
+            for name in {k for a in args for k in self._parts(a)}:
+                out[name] = _NONE.union(*(self._entry(a, name, whole) for a, whole in zip(args, wholes, strict=True)))
+        else:
+            unsure: frozenset = _NONE                       # under a key that is not known: may be any of them
+            for item in _kids(node):
+                pair = _kids(item) if item.type == "array_element_initializer" else []
+                name = self._name(pair[0]) if len(pair) == 2 else ""
+                if name:
+                    out[name] = self.expr(pair[1])
+                elif len(pair) != 1 or pair[0].type == "variadic_unpacking":
+                    unsure |= self.expr(item)
+            out = {k: v | unsure for k, v in out.items()}
+        self.mute = muted
+        return out
+
+    def _entry(self, node, name: str, whole: frozenset) -> frozenset:
+        """What one entry of an array holds."""
+        node = _unwrap(node)
+        if not whole:
+            return whole
+        if node is not None and node.type == "variable_name":
+            return self._read(f"{_t(node)}['{name}']", node)
+        return self._parts(node).get(name, whole)
 
     def _entries(self, value) -> tuple[dict[str, frozenset], frozenset]:
         """Taint of an array literal by its keys, and of what has no known key; ``array_merge`` of literals counts as one."""
@@ -1512,20 +1667,21 @@ class _Walker:
 
     def _ternary(self, node) -> frozenset:
         cond = node.child_by_field_name("condition")
-        first = self.expr(cond)
-        before = dict(self.env)
+        first, yes_env, self.env = self._sides(cond)
+        before = self._join(yes_env, self.env)
+        self._apply(self.checks(cond, False))
+        fall, self.env = self.env, yes_env
         self._apply(self.checks(cond, True))
         body = node.child_by_field_name("body")
         yes = self.expr(body) if body is not None else first
-        self.env = dict(before)
-        self._apply(self.checks(cond, False))
+        self.env = fall
         no = self.expr(node.child_by_field_name("alternative"))
         self.env = before
         return yes | no
 
     def _closure(self, node, param_taint: frozenset) -> frozenset:
-        saved, ret = dict(self.env), self.ret
-        self.ret = set()
+        saved, ret, returned = dict(self.env), self.ret, self.returned
+        self.ret, self.returned = set(), []
         for p in _kids(node.child_by_field_name("parameters")):
             self.assign(p.child_by_field_name("name"), param_taint)
         body = node.child_by_field_name("body")
@@ -1534,7 +1690,7 @@ class _Walker:
         else:
             self.ret |= self.expr(body)
         out = frozenset(self.ret)
-        self.env, self.ret = saved, ret
+        self.env, self.ret, self.returned = saved, ret, returned
         return out
 
     def _run_closures(self, args: list) -> None:
@@ -1685,7 +1841,9 @@ class _Walker:
         if 1 < len(variants) <= _MAX_VARIANTS:
             variants = [v for v in variants if v.file == self.rel] or variants                    # the copy bundled with the caller
             variants = list({v.node.text: v for v in reversed(variants)}.values())[::-1]          # identical copies: the first
-            return frozenset().union(*(self._follow(v, taints, node, {}, args) for v in variants))
+            out = frozenset().union(*(self._follow(v, taints, node, {}, args) for v in variants))
+            self.parts.pop(node.id, None)
+            return out
         return every if name in _PASS else _NONE
 
     @staticmethod
@@ -1703,7 +1861,7 @@ class _Walker:
         self._run_closures(args)
         if _REQUEST.match(receiver) and name in _REQUEST_METHODS:
             by_link = name not in _NOT_IN_A_LINK_METHODS and not receiver.endswith(("cookies", "headers", "attributes"))
-            return self.source(node) if by_link else _clean(self.source(node), _SITE)
+            return self.source(node) if by_link else self._header(node, args)
         if name in _LAMINAS_METHODS and receiver.endswith("params()"):
             return self.source(node)
         first = taints[0] if taints else _NONE
@@ -1758,7 +1916,7 @@ class _Walker:
         _args, taints = self._args(node.child_by_field_name("arguments"))
         self._run_closures(_args)
         if scope in ("request", "input") and name in _REQUEST_METHODS:
-            return _clean(self.source(node), _SITE) if name in _NOT_IN_A_LINK_METHODS else self.source(node)
+            return self._header(node, _args) if name in _NOT_IN_A_LINK_METHODS else self.source(node)
         if scope in ("self", "static") and self.fn is not None:
             scope = self.fn.cls
         elif scope == "parent" and self.fn is not None:
@@ -1780,9 +1938,11 @@ class _Walker:
         return _NONE
 
     def _follow(self, fn: _Fn, taints: list[frozenset], node, inside: dict[str, tuple[frozenset, Step]] | None, args: list | None = None,
-                receiver: str = "") -> frozenset:
+                receiver: str = "", given: list | None = None) -> frozenset:
         """A call of a known function. *inside* is what its object was given so far; None when it runs on ``$this`` itself."""
+        self.parts.pop(node.id, None)
         self.repo.summary(fn)
+        given = args if given is None else given
         if fn.state != "done":
             return _NONE                                # recursion
         here = Step(self.rel, node.start_point[0] + 1)
@@ -1793,7 +1953,9 @@ class _Walker:
                 if lab[0] != "P":
                     out.add(lab)
                 elif lab[1] < len(taints):
-                    out |= {(*a[:-1], a[-1] & lab[-1]) for a in taints[lab[1]] if a[-1] & lab[-1]}
+                    i = lab[1]
+                    value = self._entry(given[i], lab[2], taints[i]) if lab[2] and given is not None and i < len(given) else taints[i]
+                    out |= {(*a[:-1], a[-1] & lab[-1]) for a in value if a[-1] & lab[-1]}
             return frozenset(out)
 
         def object_of(lab: tuple) -> str:
@@ -1838,10 +2000,16 @@ class _Walker:
             elif taint:
                 inside[prop] = (inside.get(prop, (_NONE, place))[0] | taint, place)
 
-        out: frozenset = _NONE
         if any(_AS_NUMBER.match(_t(a)) and self.repo.converts(fn, i) & {"*", _word(a)} for i, a in enumerate(args or ())):
             return _NONE                                    # rex_request('id', 'int'): the caller names the type
-        for lab in subst(fn.ret):
+        if fn.ret_parts:
+            self.parts[node.id] = {k: self._result(subst(v), fn, inside, values, passed_on) for k, v in fn.ret_parts.items()}
+        return self._result(subst(fn.ret), fn, inside, values, passed_on)
+
+    def _result(self, labels: frozenset, fn: _Fn, inside: dict | None, values, passed_on) -> frozenset:
+        """What a call gives back, with the properties it read replaced by what they hold here."""
+        out: frozenset = _NONE
+        for lab in labels:
             if lab[0] != "F" or not (lab[3].startswith("#") or lab[3] == fn.name and fn.cls):
                 out |= {lab}
                 continue
@@ -1901,4 +2069,4 @@ def analyse_php_repo(root: Path, *, exclude_dirs: Iterable[str] = (), budget_s: 
         except RecursionError:
             log.warning("php taint: %s is nested too deeply, its top-level code was not fully read", rel)
     repo.finish()
-    return sorted(repo.findings, key=lambda f: (f.sink_file, f.sink_line, f.cls))
+    return repo.findings()

@@ -914,6 +914,63 @@ def test_the_source_named_first_is_the_clearest(tmp_path):
     assert [bool(f.detail) for f in found if f.sink_file == "b.php"] == [False, True]        # escaped, only the quotes are missing
 
 
+@pytest.mark.parametrize("code,found", [
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\necho $d['b'];", []),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\necho $d['a'];", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\necho $d[$k];", ["xss"]),                               # $k may be 'a'
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\necho implode($d);", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\necho $d['c'];", ["xss"]),                             # not known: anything it holds
+    ("$d = ['b' => 1, $k => $_GET['a']];\necho $d['b'];", ["xss"]),
+    ("$d = ['b' => 1, ...$_GET];\necho $d['b'];", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\n$d['c'] = 2;\necho $d['b'];", []),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\n$d['b'] = $_GET['b'];\necho $d['b'];", ["xss"]),
+    ("$d = ['a' => 1, 'b' => 1];\n$d['b']['x'] = $_GET['b'];\necho $d['b']['x'];", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\n$d['b']['x'] = $_GET['b'];\necho $d['b'];", ["xss"]),
+    ("$d = ['a' => 1, 'b' => 1];\n$d[$k] = $_GET['b'];\necho $d['b'];", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\n$e = $d;\necho $e['b'];", []),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\nforeach ($d as $v) { echo $v; }", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\nif ($c) { $d = $_GET; }\necho $d['b'];", ["xss", "xss"]),       # two sources
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\n$d = array_merge($d, ['b' => 2]);\necho $d['b'];", []),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\n$d = array_merge($d, $_POST);\necho $d['b'];", ["xss"]),
+    ("$d = ['a' => $_GET['a'], 'b' => 1];\nif (!ctype_digit($_GET['a'])) { exit; }\necho $d['a'];", []),
+])
+def test_the_keys_of_an_array_are_kept_apart(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, code)) == found
+
+
+@pytest.mark.parametrize("code,found", [
+    ("function f() { return ['a' => $_GET['a'], 'b' => 1]; }\n$d = f();\necho $d['b'];", []),
+    ("function f() { return ['a' => $_GET['a'], 'b' => 1]; }\n$d = f();\necho $d['a'];", ["xss"]),
+    ("function f() { return ['a' => $_GET['a'], 'b' => 1]; }\necho f()['b'];", []),
+    ("function f() { return ['a' => $_GET['a'], 'b' => 1]; }\necho f()['a'];", ["xss"]),
+    ("function f() { $r = ['b' => 1]; $r['a'] = $_GET['a']; return $r; }\n$d = f();\necho $d['b'];", []),
+    ("function f($c) { if ($c) { return false; } return ['a' => $_GET['a'], 'b' => 1]; }\n$d = f(1);\necho $d['b'];", []),
+    ("function f($c) { if ($c) { return $_POST; } return ['a' => $_GET['a'], 'b' => 1]; }\n$d = f(1);\necho $d['b'];", ["xss"]),
+    ("function f($x) { return ['a' => $x, 'b' => 1]; }\n$d = f($_GET['x']);\necho $d['b'];", []),
+    ("function f($x) { return ['a' => $x, 'b' => 1]; }\n$d = f($_GET['x']);\necho $d['a'];", ["xss"]),
+    ("function f($o) { echo $o['b']; }\nf(['a' => $_GET['a'], 'b' => 1]);", []),
+    ("function f($o) { echo $o['a']; }\nf(['a' => $_GET['a'], 'b' => 1]);", ["xss"]),
+    ("function f($o) { echo $o['c']; }\nf(['a' => $_GET['a'], 'b' => 1]);", ["xss"]),
+    ("function f($o) { echo $o['a']; }\nf($_GET);", ["xss"]),
+    ("function f($o) { foreach ($o as $r) { echo $r['b']; } }\nf(['b' => 1, 'l' => $_GET['l']]);", ["xss"]),    # an entry of an entry
+    ("function f($o) { $o = current($o); echo $o['b']; }\nf(['b' => 1, 'l' => $_GET['l']]);", ["xss"]),          # it is another array now
+    ("function g($o) { echo $o['b']; }\nfunction f($o) { g($o); }\nf(['a' => $_GET['a'], 'b' => 1]);", []),
+    ("function g($o) { echo $o['a']; }\nfunction f($o) { g($o); }\nf(['a' => $_GET['a'], 'b' => 1]);", ["xss"]),
+    ("function f($o) { $o = array_merge(['b' => 1], $o); echo $o['b']; }\nf(['a' => $_GET['a']]);", ["xss"]),
+    ("function f($o) { $o = array_merge(['b' => 1], $o); echo $o['b']; }\nf(['a' => $_GET['a'], 'b' => 2]);", []),
+])
+def test_the_keys_of_an_array_given_to_or_by_a_function(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, code)) == found
+
+
+def test_an_object_filled_from_one_array(tmp_path):
+    code = ("class R {\npublic $q; public $c;\nstatic function make($more = []) {\n$all = array_merge(['q' => $_GET, 'c' => $_COOKIE], $more);\n"
+            "return new self($all);\n}\nfunction __construct($all = []) { $this->q = $all['q'] ?? []; $this->c = $all['c'] ?? []; }\n"
+            "function show() {\necho $this->q['x'];\n}\n}\n$r = R::make(); $r->show();")
+    found = _scan(tmp_path, code)
+    assert [(f.sink_line, f.source_line) for f in found] == [(10, 5)]
+
+
 def test_a_property_of_another_object_with_the_same_name(tmp_path):
     code = ("class Job { public $type = 'a'; function setType($t) { $this->type = $t; }\nfunction run() { $w = new Writer(); unlink($w->name()); } }\n"
             "class Writer { public $type = 'json'; function setType($t) { $this->type = $t; } function name() { return '/b/x.' . $this->type; } }\n"

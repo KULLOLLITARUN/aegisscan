@@ -169,6 +169,7 @@ class _Fn:
     types: dict[str, str]
     ret: frozenset = _NONE
     ret_parts: dict[str, frozenset] = field(default_factory=dict)       # the same by key, for a returned array
+    proves: dict[bool, dict[int, frozenset]] = field(default_factory=dict)      # answer -> parameter -> classes it rules out
     hits: list[tuple[str, str, int, frozenset, tuple[Step, ...]]] = field(default_factory=list)   # cls, file, line, labels, hops
     state: str = "new"
     sets: set[tuple[str, str, frozenset, Step]] = field(default_factory=set)    # class, property, labels of parameters, place
@@ -680,9 +681,13 @@ class _Repo:
                 if p.type == "property_promotion_parameter":
                     var = _t(p.child_by_field_name("name"))
                     walker.store(f"$this->{var[1:]}", walker.env[var], Step(fn.file, p.start_point[0] + 1))
+            body = fn.node.child_by_field_name("body")
             try:
-                walker.stmt(fn.node.child_by_field_name("body"))
+                walker.stmt(body)
                 walker.save()
+                if not _leaves(body):
+                    walker.answer(None)
+                fn.proves = walker.proven()
             except RecursionError:
                 log.warning("php taint: %s in %s is nested too deeply", fn.name, fn.file)
             fn.ret = frozenset(walker.ret)
@@ -734,6 +739,7 @@ class _Walker:
         self.parts: dict[int, dict[str, frozenset]] = {}        # entries of the array a call returned, by syntax node
         self.returned: list[tuple[frozenset, dict[str, frozenset]]] = []
         self.intact: set[str] = set()           # parameters that still hold what the caller gave
+        self.answers: dict[bool, list[dict[int, frozenset]]] = {True: [], False: []}    # per `return`: what it rules out
         self.html = not _NOT_HTML.search(scope_text or (_t(fn.node) if fn is not None else ""))
 
     # ----- recording
@@ -913,6 +919,7 @@ class _Walker:
                 whole = self.expr(c)
                 self.ret |= whole
                 self.returned.append((whole, self._parts(c) if whole else {}))
+            self.answer(next(iter(_kids(node)), None))
             self.save()
         elif t == "expression_statement":
             before_tag = node.prev_sibling is not None and _t(node.prev_sibling).endswith("<?=")
@@ -1040,6 +1047,63 @@ class _Walker:
                 roots.add(name)
         self.mute, self.rel = before
 
+    # ----- functions that answer yes or no
+    def answer(self, value) -> None:
+        """Note what is known of the parameters when this function returns *value*, for a yes and for a no."""
+        if self.fn is None or not self.fn.params:
+            return
+        text = "null" if value is None else _t(_unwrap(value)).lower()
+        env = self.env
+        for truth in (True, False):
+            if text in (("false", "null", "0", "''", '""', "[]") if truth else ("true", "1")):
+                continue                                    # it never answers this here
+            self.env = dict(env)
+            self._apply(self.checks(value, truth))
+            ruled_out = {}
+            for i, p in enumerate(self.fn.params):
+                if p in self.intact:                        # `$x = basename($x); return in_array($x, ...)` says nothing of the original
+                    left = _NONE.union(*(lab[-1] for lab in self.env.get(p, _NONE) if lab[:2] == ("P", i)))
+                    ruled_out[i] = _ALL - left
+            self.answers[truth].append(ruled_out)
+        self.env = env
+
+    def proven(self) -> dict[bool, dict[int, frozenset]]:
+        """What an answer always proves: every `return` that can give it must have checked the parameter."""
+        out: dict[bool, dict[int, frozenset]] = {}
+        assert self.fn is not None
+        plain = [p.type in ("simple_parameter", "property_promotion_parameter") and "&" not in _t(p)
+                 for p in _kids(self.fn.node.child_by_field_name("parameters"))]
+        for truth, ways in self.answers.items():
+            sure = {i: _ALL.intersection(*(w.get(i, _NONE) for w in ways)) for i, ok in enumerate(plain) if ok} if ways else {}
+            out[truth] = {i: classes for i, classes in sure.items() if classes}
+        return out
+
+    def _asked(self, cond) -> _Fn | None:
+        """The function of this project that a condition calls."""
+        name = _t(cond.child_by_field_name("name" if cond.type != "function_call_expression" else "function")).lower()
+        if cond.type == "function_call_expression":
+            return self.repo.functions.get(name.rsplit("\\", 1)[-1])
+        if cond.type == "scoped_call_expression":
+            scope = _t(cond.child_by_field_name("scope")).rsplit("\\", 1)[-1].lower()
+            if scope in ("self", "static", "parent"):
+                own = self.fn.cls if self.fn is not None else ""
+                scope = self.repo.parents.get(own, "") if scope == "parent" else own
+            return self.repo.method(scope, name)
+        if cond.type in ("member_call_expression", "nullsafe_member_call_expression"):
+            return self.repo.method(self._class(re.sub(r"\s+", "", _t(cond.child_by_field_name("object")))), name)
+        return None
+
+    def _told(self, cond, truth: bool) -> list[tuple[str, frozenset[str]]]:
+        """What the answer of a check function says about the values it was given."""
+        fn = self._asked(cond)
+        if fn is None or self.repo.summary(fn).state != "done" or not fn.proves.get(truth):
+            return []
+        args = _kids(cond.child_by_field_name("arguments"))
+        if any(a.type != "argument" or a.child_by_field_name("name") is not None or _kids(a)[:1] and _kids(a)[0].type == "variadic_unpacking"
+               for a in args):
+            return []                                       # f(...$all), f(name: $x): which parameter gets what is not clear
+        return [(_key(args[i]), classes) for i, classes in fn.proves[truth].items() if i < len(args) and _key(args[i])]
+
     def checks(self, cond, truth: bool) -> list[tuple[str, frozenset[str]]]:
         """(variable, classes ruled out) that hold when *cond* is *truth*."""
         cond = _unwrap(cond)
@@ -1073,15 +1137,23 @@ class _Walker:
             if (op in ("===", "==") and truth) or (op in ("!==", "!=") and not truth):
                 for a, b in ((left, right), (right, left)):
                     b = _unwrap(b)
+                    if b is not None and b.type == "boolean":           # is_safe($x) === true
+                        return self._told(_unwrap(a), _t(b).lower() == "true")
                     if self._host_of(a) and b is not None and b.type not in ("null", "boolean") and _t(b) not in ("''", '""') \
                             and not self._picks_site(b):            # parse_url($x, PHP_URL_HOST) === 'example.com'
                         return [(self._host_of(a), _SITE), *([(_key(a), _ALL)] if _key(a) and b.type == "string" else [])]
                     if _subject(a) and b is not None and (b.type == "string" or (
                             b.type == "encapsed_string" and all(c.type == "string_content" for c in _kids(b)))):
                         return [(_subject(a), _ALL)]
+            elif op in ("===", "==", "!==", "!="):          # is_safe($x) !== false: a yes, if it only answers true or false
+                for a, b in ((_unwrap(left), _unwrap(right)), (_unwrap(right), _unwrap(left))):
+                    asked = self._asked(a) if a is not None and b is not None and b.type == "boolean" else None
+                    if asked is not None and (len(op) == 2 or _t(asked.node.child_by_field_name("return_type")).lower() == "bool"):
+                        return self._told(a, _t(b).lower() != "true")
             return []
-        if cond.type != "function_call_expression":
-            return []
+        told = self._told(cond, truth)
+        if told or cond.type != "function_call_expression":
+            return told
         name = _t(cond.child_by_field_name("function")).lower().lstrip("\\")
         args = [_unwrap(a) for a in _kids(cond.child_by_field_name("arguments"))]
         if name in ("isset", "empty") and truth == (name == "empty"):    # nothing there, so nothing of the visitor's
@@ -1680,8 +1752,8 @@ class _Walker:
         return yes | no
 
     def _closure(self, node, param_taint: frozenset) -> frozenset:
-        saved, ret, returned = dict(self.env), self.ret, self.returned
-        self.ret, self.returned = set(), []
+        saved, ret, returned, answers = dict(self.env), self.ret, self.returned, self.answers
+        self.ret, self.returned, self.answers = set(), [], {True: [], False: []}
         for p in _kids(node.child_by_field_name("parameters")):
             self.assign(p.child_by_field_name("name"), param_taint)
         body = node.child_by_field_name("body")
@@ -1690,7 +1762,7 @@ class _Walker:
         else:
             self.ret |= self.expr(body)
         out = frozenset(self.ret)
-        self.env, self.ret, self.returned = saved, ret, returned
+        self.env, self.ret, self.returned, self.answers = saved, ret, returned, answers
         return out
 
     def _run_closures(self, args: list) -> None:

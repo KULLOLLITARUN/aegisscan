@@ -971,6 +971,68 @@ def test_an_object_filled_from_one_array(tmp_path):
     assert [(f.sink_line, f.source_line) for f in found] == [(10, 5)]
 
 
+_ASK = "\n$x = $_GET['x'];\nif (!ok($x)) { exit; }\necho $x;"
+
+
+@pytest.mark.parametrize("body,found", [
+    ("return ctype_digit($v);", []),
+    ("return in_array($v, ['a', 'b'], true);", []),
+    ("return (bool) preg_match('/^[a-z]+$/D', $v);", ["xss"]),                       # a cast is not looked through
+    ("return preg_match('/^[a-z]+$/D', $v) === 1;", ["xss"]),
+    ("if (ctype_digit($v)) { return true; } return false;", []),
+    ("if (!ctype_digit($v)) { return false; } return true;", []),
+    ("if (!ctype_digit($v)) { throw new E(); } return true;", []),
+    ("if (ctype_digit($v)) { return true; }", []),                                    # no answer is a no
+    ("return $v && ctype_digit($v);", []),
+    ("if ($v == 'a') { return true; } return ctype_digit($v);", []),
+    ("foreach (['a'] as $a) { if (ctype_digit($v)) { return true; } } return false;", []),
+    # weak or partial checks prove nothing
+    ("return strlen($v) > 3;", ["xss"]),
+    ("return preg_match('/[a-z]/', $v);", ["xss"]),
+    ("return true;", ["xss"]),
+    ("if ($c) { return true; } return ctype_digit($v);", ["xss"]),                    # one way to a yes without a check
+    ("$pre = apply_filter('x', $v); if ($pre !== null) { return $pre; } return ctype_digit($v);", ["xss"]),
+    ("return ctype_digit($v) || $this_is_admin;", ["xss"]),
+    ("return !ctype_digit($v);", ["xss"]),
+    ("$v = basename($v); return in_array($v, ['a']);", ["xss"]),                      # it checked another value
+    ("$v = (int) $v; return true;", ["xss"]),
+    ("$f = function ($v) { return true; }; return ctype_digit($v);", ["xss"]),        # the closure's $v hides the parameter: not trusted
+    ("return ok($v);", ["xss"]),
+])
+def test_a_function_that_answers_yes_or_no(tmp_path, body, found):
+    assert _classes(_scan(tmp_path, f"function ok($v) {{ {body} }}{_ASK}")) == found
+
+
+@pytest.mark.parametrize("code,found", [
+    ("function bad($v) { return !ctype_digit($v); }\n$x = $_GET['x'];\nif (bad($x)) { exit; }\necho $x;", []),
+    ("function ok($v) { return ctype_digit($v); }\n$x = $_GET['x'];\nif (ok($x)) { exit; }\necho $x;", ["xss"]),       # the wrong way round
+    ("function ok($v) { return ctype_digit($v); }\n$x = $_GET['x'];\nif (ok($x)) { echo $x; } else { echo 1; }", []),
+    ("function ok($v) { return ctype_digit($v); }\n$x = $_GET['x'];\nok($x);\necho $x;", ["xss"]),                      # the answer is ignored
+    ("function ok($v) { return ctype_digit($v); }\n$x = $_GET['x'];\n$y = ok($x);\nif (!$y) { exit; }\necho $x;", []),
+    ("function ok($v) { return ctype_digit($v); }\n$x = $_GET['x'];\nif (!ok(trim($x))) { exit; }\necho $x;", ["xss"]),
+    ("function ok($n, $v) { return ctype_digit($v); }\n$x = $_GET['x'];\nif (!ok($x, 1)) { exit; }\necho $x;", ["xss"]),   # another parameter
+    ("function ok($n, $v) { return ctype_digit($v); }\n$x = $_GET['x'];\nif (!ok(...[1, $x])) { exit; }\necho $x;", ["xss"]),
+    ("function ok(&$v) { return ctype_digit($v); }\n$x = $_GET['x'];\nif (!ok($x)) { exit; }\necho $x;", ["xss"]),
+    ("function ok($v) { return ctype_digit($v); }\nif (!ok($_GET['x'])) { exit; }\necho $_GET['x'];", []),
+    ("function ok($v) { return ctype_digit($v); }\n$x = $_GET['x'];\nif (ok($x) === true) { echo $x; }", []),
+    ("function ok($v) { return ctype_digit($v); }\n$x = $_GET['x'];\nif (ok($x) == false) { exit; }\necho $x;", []),
+    ("function ok($v): bool { return ctype_digit($v); }\n$x = $_GET['x'];\nif (ok($x) === false) { exit; }\necho $x;", []),
+    ("function ok($v) { if (ctype_digit($v)) { return true; } }\n$x = $_GET['x'];\nif (ok($x) === false) { exit; }\necho $x;", ["xss"]),   # null
+    ("class C { static function ok($v) { return ctype_digit($v); } }\n$x = $_GET['x'];\nif (!C::ok($x)) { exit; }\necho $x;", []),
+    ("class C { function ok($v) { return ctype_digit($v); } function go() { $x = $_GET['x']; if (!$this->ok($x)) { return; } echo $x; } }", []),
+    ("class C { function go() { $x = $_GET['x']; if (!$this->other->ok($x)) { return; } echo $x; } }", ["xss"]),
+])
+def test_the_answer_of_a_check_function_is_used(tmp_path, code, found):
+    assert _classes(_scan(tmp_path, code)) == found
+
+
+def test_a_check_function_only_rules_out_what_it_checks(tmp_path):
+    code = "function ok($v) {{ return strpos($v, '..') === false; }}\n$x = $_GET['x'];\nif (!ok($x)) {{ exit; }}\n{};"
+    assert _scan(tmp_path, code.format("readfile('/srv/files/' . $x)")) == []
+    assert _classes(_scan(tmp_path, code.format("readfile($x)"))) == ["path_traversal"]
+    assert _classes(_scan(tmp_path, code.format("echo $x"))) == ["xss"]
+
+
 def test_a_property_of_another_object_with_the_same_name(tmp_path):
     code = ("class Job { public $type = 'a'; function setType($t) { $this->type = $t; }\nfunction run() { $w = new Writer(); unlink($w->name()); } }\n"
             "class Writer { public $type = 'json'; function setType($t) { $this->type = $t; } function name() { return '/b/x.' . $this->type; } }\n"

@@ -1,0 +1,62 @@
+{
+ "split": "heldout",
+ "totals": {
+  "sql": {
+   "pairs": 6,
+   "region": 0,
+   "function": 0,
+   "removed": 1
+  },
+  "command_code": {
+   "pairs": 5,
+   "region": 1,
+   "function": 1,
+   "removed": 0
+  },
+  "path": {
+   "pairs": 6,
+   "region": 0,
+   "function": 0,
+   "removed": 0
+  },
+  "ssrf": {
+   "pairs": 2,
+   "region": 0,
+   "function": 0,
+   "removed": 0
+  },
+  "redirect": {
+   "pairs": 1,
+   "region": 0,
+   "function": 0,
+   "removed": 0
+  },
+  "xss": {
+   "pairs": 9,
+   "region": 0,
+   "function": 0,
+   "removed": 0
+  },
+  "all": {
+   "pairs": 29,
+   "region": 1,
+   "function": 1,
+   "removed": 1
+  }
+ },
+ "out_of_time": 0,
+ "ci95": {
+  "region": [
+   0.006113056614032261,
+   0.1717589106470025
+  ],
+  "function": [
+   0.006113056614032261,
+   0.1717589106470025
+  ],
+  "removed": [
+   0.006113056614032261,
+   0.1717589106470025
+  ]
+ }
+}

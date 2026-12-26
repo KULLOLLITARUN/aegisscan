@@ -7,12 +7,13 @@ const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1)
 /**
  * Scrubbable scan timeline. Segments and markers come from the progress and log events the stream
  * actually reported. Live: follows the scan. After a scan: replays at 4x and can be scrubbed.
+ * A scan opened from History has no recorded steps, so it cannot be replayed.
  */
-export default function Timeline({ tl, playback, trackRef, scanning, liveSec, hasResult, error, liveHits }) {
+export default function Timeline({ tl, replayable, playback, trackRef, scanning, liveSec, hasResult, error, liveHits }) {
   const scrubbing = useRef(false)
   const { t, playing, play, pause, seek } = playback
 
-  const canScrub = hasResult && !scanning && tl.total > 0
+  const canScrub = hasResult && !scanning && replayable && tl.total > 0
   const total = scanning ? liveSec : tl.total
 
   const seekFromPointer = (e) => {
@@ -42,13 +43,13 @@ export default function Timeline({ tl, playback, trackRef, scanning, liveSec, ha
   let note = null
   if (error && !scanning) note = 'The scan did not finish, so there is no timeline to replay.'
   else if (!hasResult && !scanning) note = 'Run a scan to record its timeline here.'
-  else if (hasResult && tl.total <= 0) note = 'No timing was recorded for this scan.'
+  else if (hasResult && !canScrub && !scanning) note = 'Step timings are not kept with a saved scan, so there is nothing to replay. Run it again to record them.'
 
   const seg = segmentAt(tl.segments, scanning ? total : t)
   const ticks = total > 0 ? [0, 0.25, 0.5, 0.75, 1].map((q) => q * total) : []
   const clock = scanning
     ? `+${f1(liveSec)} s, scanning`
-    : hasResult && tl.total > 0 ? `+${f1(t)} s of ${f1(tl.total)} s` : '+0.0 s'
+    : canScrub ? `+${f1(t)} s of ${f1(tl.total)} s` : hasResult && tl.total > 0 ? `Took ${f1(tl.total)} s` : '+0.0 s'
   const valueText = seg ? `${f1(t)} seconds, ${seg.name}` : `${f1(t)} seconds`
 
   return (
@@ -61,7 +62,7 @@ export default function Timeline({ tl, playback, trackRef, scanning, liveSec, ha
           onClick={() => (playing ? pause() : play())}
           title={`Replays at ${REPLAY_SPEED} times real speed`}
         >
-          {playing ? 'Pause replay' : t >= tl.total && canScrub ? 'Replay scan' : 'Resume replay'}
+          {!canScrub ? 'Replay scan' : playing ? 'Pause replay' : t >= tl.total ? 'Replay scan' : 'Resume replay'}
         </button>
         <span className="ag-clock ag-mono">{clock}</span>
         {scanning && liveHits && (

@@ -11,7 +11,7 @@ const FORMATS = [
 
 /** Download the current result in a report format. Rendered by the server from the result in the page. */
 export default function ExportMenu() {
-  const { scanResult, scanning, token } = useScan()
+  const { scanResult, scanning, scanError, token } = useScan()
   const { toast } = useToast()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState('')
@@ -29,7 +29,8 @@ export default function ExportMenu() {
     }
   }, [open])
 
-  if (!scanResult || scanning) return null
+  // After a failed scan `scanResult` is still the earlier scan; exporting it would pass for the failed one.
+  if (!scanResult || scanning || scanError) return null
 
   const run = async (fmt) => {
     setBusy(fmt.id)

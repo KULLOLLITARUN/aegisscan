@@ -7,7 +7,9 @@ import { parseNotes, isDownweighted } from '../src/lib/notes.js'
 import { findingKey, triageKey, diffResults } from '../src/lib/findingKey.js'
 import { scoreStatus, formatScore } from '../src/lib/score.js'
 import { parseTs } from '../src/lib/time.js'
-import { normPath, relPath, shortRel, shortenTarget } from '../src/lib/paths.js'
+import { sweepPct } from '../src/lib/timeline.js'
+import { mixHex } from '../src/lib/webgl.js'
+import { foldersOfRepeatedNames, normPath, relPath, shortRel, shortenTarget } from '../src/lib/paths.js'
 import { pickFixFirst, fixDirection } from '../src/lib/fixfirst.js'
 import { buildCity, MAX_BUILDINGS } from '../src/lib/city.js'
 import { sourceLabel } from '../src/constants.js'
@@ -253,6 +255,23 @@ test('verdictSentence does not sound clean when a tool did not finish', () => {
   assert.equal(verdictSentence([f({ severity: 'high' })], true), '1 high issue needs fixing first.')
   assert.deepEqual(incompleteTools({ static_tool_issues: { semgrep: 'timed out' } }), [['semgrep', 'timed out']])
   assert.deepEqual(incompleteTools(null), [])
+})
+
+test('foldersOfRepeatedNames names the folder only for files that share a name', () => {
+  const m = foldersOfRepeatedNames(['a.py', 'admin/a.py', 'x/api/b.py', 'y/api/b.py', 'c.py'])
+  assert.deepEqual([...m], [['a.py', ''], ['admin/a.py', 'admin'], ['x/api/b.py', 'x/api'], ['y/api/b.py', 'y/api']])
+})
+
+test('sweepPct shows everything without timings and at the rounded end of the replay', () => {
+  const tl = { total: 10.54, points: [{ t: 0, pct: 0 }, { t: 10.4, pct: 45 }, { t: 10.54, pct: 100 }] }
+  assert.equal(sweepPct(tl, 0, false), 100)
+  assert.equal(sweepPct(tl, 10.5, true), 100)
+  assert.equal(sweepPct(tl, 5.2, true), 22.5)
+})
+
+test('mixHex mixes two colours by share', () => {
+  assert.equal(mixHex('#ac4500', '#ffffff', 0), '#ac4500')
+  assert.equal(mixHex('#000000', '#ffffff', 0.5), '#808080')
 })
 
 // ---- fix first: queue order, claimed before audit notes, quiet ones left out ----

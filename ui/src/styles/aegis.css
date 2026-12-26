@@ -353,6 +353,7 @@ select.ag-input { padding-right: var(--space-md); }
 .ag-filerow:hover { background: color-mix(in oklab, var(--ink) 4%, transparent); }
 .ag-filerow[aria-current="true"] { background: var(--paper-3); box-shadow: inset 3px 0 0 var(--accent); }
 .ag-filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
+.ag-filename small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-xs); color: var(--muted); }
 .ag-pathline { font-size: var(--text-xs); color: var(--muted); margin: 0 0 var(--space-sm); overflow-wrap: anywhere; }
 .ag-box { border: var(--rule-hair) solid var(--line); background: var(--paper-2); }
 .ag-log.tall { max-height: calc(100dvh - 230px); min-height: 200px; overflow: auto; }

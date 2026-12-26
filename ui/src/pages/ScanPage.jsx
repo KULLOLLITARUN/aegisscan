@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { useScan } from '../context/ScanContext'
 import { buildScene, buildLiveScene } from '../lib/scene'
-import { buildTimeline, pctAt } from '../lib/timeline'
+import { buildTimeline, sweepPct } from '../lib/timeline'
 import { usePlayback } from '../lib/usePlayback'
 import ScanCanvas from '../components/canvas/ScanCanvas'
 import Timeline from '../components/timeline/Timeline'
@@ -42,21 +42,27 @@ export default function ScanPage() {
     return () => clearInterval(id)
   }, [scanning, recording.startedAt])
 
+  // Timings exist only for a scan run in this page session, and only for that scan.
+  const timed = !!scanResult && recording.scanId === scanResult.scan_id
+  const [openedAt] = useState(() => performance.now())
   const tl = useMemo(
     () => (scanning
       ? buildTimeline({ events: recording.events, durationMs: liveSec * 1000 })
-      : buildTimeline(recording, scanResult?.scan_duration_seconds)),
-    [scanning, recording, liveSec, scanResult],
+      : buildTimeline(timed ? recording : null, scanResult?.scan_duration_seconds)),
+    [scanning, recording, timed, liveSec, scanResult],
   )
 
-  const playback = usePlayback(scanning ? 0 : tl.total, scanResult?.scan_id)
+  // The replay plays by itself only for a scan that finished while this page was open.
+  const justFinished = timed && recording.startedAt + recording.durationMs > openedAt
+  const playback = usePlayback(scanning ? 0 : tl.total, scanResult?.scan_id, justFinished)
+  const replayable = timed && tl.hasPhases
   const { subscribe } = playback
 
   // Smooth per-frame updates go straight to CSS variables (transform and opacity only).
   useEffect(() => {
     if (scanning) return undefined
     return subscribe((t) => {
-      const pct = tl.total > 0 ? pctAt(tl.points, t) : 100
+      const pct = sweepPct(tl, t, replayable)
       const plane = planeRef.current
       if (plane) {
         plane.style.setProperty('--plane', String((pct / 100) * scene.floorW))
@@ -64,10 +70,10 @@ export default function ScanPage() {
       }
       if (trackRef.current) trackRef.current.style.setProperty('--p', String(tl.total > 0 ? (t / tl.total) * 100 : 0))
     })
-  }, [subscribe, tl, scene.floorW, scanning])
+  }, [subscribe, tl, scene.floorW, scanning, replayable])
 
   // What the sweep has reached at the (0.1 s resolution) replay time.
-  const planeX = tl.total > 0 ? (pctAt(tl.points, playback.t) / 100) * scene.floorW : scene.floorW
+  const planeX = (sweepPct(tl, playback.t, replayable) / 100) * scene.floorW
   const visible = useMemo(() => new Set(scene.pins.filter((p) => p.x <= planeX).map((p) => p.id)), [scene.pins, planeX])
   // Live: the sweep follows the scanner's real progress percentage across the floor. The scanner reports
   // progress per tool, not per file, so which tile lights when is an illustration of that progress.
@@ -109,6 +115,7 @@ export default function ScanPage() {
         />
         <Timeline
           tl={tl}
+          replayable={replayable}
           playback={playback}
           trackRef={trackRef}
           scanning={scanning}
@@ -129,7 +136,7 @@ export default function ScanPage() {
         onSelect={onSelect}
         onHover={setHoverId}
         onRun={startScan}
-        nowSeconds={scanResult && !scanError ? playback.t : null}
+        nowSeconds={replayable && !scanError ? playback.t : null}
       />
     </>
   )

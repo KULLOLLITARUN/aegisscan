@@ -11,7 +11,7 @@ const sameTarget = (a, b) => normPath(a).toLowerCase() === normPath(b).toLowerCa
  * (opened from History), the previous scan of the same target (for new / fixed) and triage decisions.
  * Hosted mode keeps none of it, so every function here is a no-op there.
  */
-export function useLocalState({ enabled, token, scanResult, setScanResult, scanning, history, log }) {
+export function useLocalState({ enabled, token, scanResult, setScanResult, showKept, scanning, history, log }) {
   const [diff, setDiff] = useState(null) // { prevId, newIds: Set, fixed: [] }
   const [triage, setTriageMap] = useState({}) // { triageKey: 'false_positive' | 'accepted' }
   const restored = useRef(false)
@@ -35,9 +35,9 @@ export function useLocalState({ enabled, token, scanResult, setScanResult, scann
     const res = await fetch(`/api/scan/${encodeURIComponent(scanId)}`, { headers: authHeaders(token) })
     if (!res.ok) throw await toApiError(res)
     const data = await res.json()
-    setScanResult(data)
+    showKept(data)
     return data
-  }, [token, setScanResult])
+  }, [token, showKept])
 
   // New / fixed against the previous kept scan of the same target.
   useEffect(() => {

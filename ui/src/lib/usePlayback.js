@@ -6,19 +6,22 @@ export const REPLAY_SPEED = 4
 /**
  * Replay clock for a finished scan. The exact time lives in a ref and is pushed to subscribers every
  * frame (for smooth CSS-variable updates); React state only follows at 0.1 s resolution.
- * Under prefers-reduced-motion the replay does not auto-play and starts at the end state.
+ * It starts at the end state, with everything shown. Only `autoPlay` (a scan that finished while the page was
+ * open) plays it by itself, and never under prefers-reduced-motion.
  */
-export function usePlayback(total, resetKey) {
+export function usePlayback(total, resetKey, autoPlay = false) {
   const tRef = useRef(0)
   const playRef = useRef(false)
   const totalRef = useRef(total)
+  const autoRef = useRef(autoPlay)
   const listeners = useRef(new Set())
   const [t, setT] = useState(0)
   const [playing, setPlaying] = useState(false)
 
   useEffect(() => {
     totalRef.current = total
-  }, [total])
+    autoRef.current = autoPlay
+  }, [total, autoPlay])
 
   const emit = useCallback(() => {
     listeners.current.forEach((fn) => fn(tRef.current))
@@ -51,9 +54,9 @@ export function usePlayback(total, resetKey) {
     setPlaying(false)
   }, [])
 
-  // A new scan result restarts the replay (or jumps to the end state for reduced motion).
+  // Another scan result: play it once if it has just finished, otherwise show its end state.
   useEffect(() => {
-    const auto = !prefersReducedMotion() && totalRef.current > 0
+    const auto = autoRef.current && !prefersReducedMotion() && totalRef.current > 0
     tRef.current = auto ? 0 : totalRef.current
     playRef.current = auto
     setPlaying(auto)

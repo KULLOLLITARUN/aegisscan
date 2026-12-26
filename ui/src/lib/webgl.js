@@ -8,6 +8,13 @@ export function webglAvailable() {
   }
 }
 
+/** Mix two #rrggbb colours; `share` is how much of the second one is in the result (0 to 1). */
+export function mixHex(a, b, share) {
+  const parts = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
+  const other = parts(b)
+  return `#${parts(a).map((v, i) => Math.round(v + (other[i] - v) * share).toString(16).padStart(2, '0')).join('')}`
+}
+
 /**
  * A CSS colour (the tokens are oklch) as a #rrggbb string three.js understands, via a 1x1 canvas.
  * Returns the fallback when the browser cannot parse the colour.

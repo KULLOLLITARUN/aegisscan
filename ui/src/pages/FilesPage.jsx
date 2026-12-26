@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, useMemo, useState } from 'react'
 import { useScan } from '../context/ScanContext'
 import { SEVERITIES, SEVERITY_LABEL, normSeverity } from '../constants'
-import { relPath, baseName } from '../lib/paths'
+import { relPath, baseName, foldersOfRepeatedNames } from '../lib/paths'
 import { sortFindings } from '../lib/scene'
 import FindingTable from '../components/findings/FindingTable'
 import FindingDialog from '../components/findings/FindingDialog'
@@ -42,6 +42,7 @@ export default function FilesPage() {
     return [...map.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
   }, [scanResult])
 
+  const folders = useMemo(() => foldersOfRepeatedNames(files.map(([p]) => p)), [files])
   const city = useMemo(() => (view === 'map' ? buildCity(files, topSeverity) : null), [view, files])
 
   const gate = usePageGate('Files')
@@ -107,7 +108,10 @@ export default function FilesPage() {
                   >
                     <i className={`ag-sq s-${s}`} />
                     <span className="visually-hidden">Worst severity {SEVERITY_LABEL[s]}, </span>
-                    <span className="ag-mono ag-filename">{baseName(path)}</span>
+                    <span className="ag-mono ag-filename">
+                      {baseName(path)}
+                      {folders.has(path) && <small>{folders.get(path) ? `in ${folders.get(path)}` : 'in the scanned folder'}</small>}
+                    </span>
                     <span className="ag-num">{fs.length}<span className="visually-hidden"> {fs.length === 1 ? 'finding' : 'findings'}</span></span>
                   </button>
                 </li>

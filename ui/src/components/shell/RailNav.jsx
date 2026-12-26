@@ -12,11 +12,12 @@ const ITEMS = [
 ]
 
 export default function RailNav() {
-  const { scanResult, scanning, config } = useScan()
+  const { scanResult, scanning, scanError, config } = useScan()
   const navigate = useNavigate()
   const location = useLocation()
   const showHistory = config?.features?.history !== false
-  const urgent = (scanning ? [] : (scanResult?.findings ?? [])).filter((f) => {
+  // After a failed scan the earlier result is not on screen, so its count is not shown either.
+  const urgent = (scanning || scanError ? [] : (scanResult?.findings ?? [])).filter((f) => {
     const s = normSeverity(f.severity)
     return s === 'critical' || s === 'high'
   }).length

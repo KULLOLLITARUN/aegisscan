@@ -48,6 +48,7 @@ class ScanResult(BaseModel):
     findings_deduplicated: int = 0        # V3+: findings removed by deduplicator
     findings_suppressed: int = 0          # V3+: findings removed by baseline
     findings_corroborated: int = 0        # V3+: findings confirmed by 2+ sources
+    suppression_notes: list[str] = Field(default_factory=list)   # warnings about [[suppress]] entries
 
     # ---- Telemetry & API Performance (V5+) ----
     llm_requests_count: int = 0           # V5+: total API requests made to LLM

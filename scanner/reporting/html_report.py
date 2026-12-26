@@ -278,6 +278,8 @@ def generate_html(result: ScanResult, output_path: Path, *, code_root: Path | No
         f'<div class="warnbox"><b>Incomplete:</b> {_e(tool)} {_e(reason)}. Findings from it are missing.</div>'
         for tool, reason in result.static_tool_issues.items()
     )
+    if result.suppression_notes:
+        issues += f'<div class="warnbox"><b>Suppressions:</b> {"<br>".join(map(_e, result.suppression_notes))}</div>'
 
     first = [(i, f) for i, f in enumerate(findings) if not _is_performance(f)][:_FIX_FIRST]
     first_html = ""

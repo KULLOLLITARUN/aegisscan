@@ -128,11 +128,11 @@ def test_the_rightmost_forwarded_address_is_used_behind_a_trusted_proxy(clean_en
     assert hosted.client_ip(headers, ("10.0.0.1", 1234)) == "203.0.113.77"
 
 
-def test_render_counts_as_a_trusted_proxy(clean_env, monkeypatch) -> None:
+def test_a_hosting_platform_variable_alone_does_not_make_the_proxy_trusted(clean_env, monkeypatch) -> None:
     monkeypatch.setenv("AEGISSCAN_MODE", "hosted")
     monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "aegis.example.com")
-    assert hosted.trusts_proxy()
-    assert hosted.client_ip(_Headers({"X-Forwarded-For": "203.0.113.5"}), ("10.0.0.1", 1)) == "203.0.113.5"
+    assert not hosted.trusts_proxy()
+    assert hosted.client_ip(_Headers({"X-Forwarded-For": "203.0.113.5"}), ("10.0.0.1", 1)) == "10.0.0.1"
 
 
 def test_local_mode_never_reads_the_forwarded_header(clean_env, monkeypatch) -> None:

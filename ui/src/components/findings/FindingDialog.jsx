@@ -9,13 +9,16 @@ const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tab
 export default function FindingDialog({ finding, result, onClose }) {
   const box = useRef(null)
   const closeBtn = useRef(null)
+  // Kept in a ref: a new onClose on every render must not run the focus effect again and move the focus.
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
 
   useEffect(() => {
     const opener = document.activeElement
     closeBtn.current?.focus()
     const onKey = (e) => {
       if (e.key === 'Escape') {
-        onClose()
+        close.current()
         return
       }
       if (e.key !== 'Tab' || !box.current) return
@@ -31,7 +34,7 @@ export default function FindingDialog({ finding, result, onClose }) {
       document.removeEventListener('keydown', onKey)
       if (opener && opener.focus) opener.focus()
     }
-  }, [onClose])
+  }, [])
 
   return createPortal(
     <>

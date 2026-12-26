@@ -2,12 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { SEVERITY_LABEL } from '../../constants'
 import { useScan } from '../../context/ScanContext'
 import { useRaf, prefersReducedMotion } from '../../lib/useRaf'
+import { fitFloor } from '../../lib/fitfloor'
 import { incompleteTools } from '../../lib/verdict'
-import Verdict from './Verdict'
 import ScanErrorBody from '../findings/ScanErrorBody'
 
 const BASE_ROT = -32
+const SWAY = 12
 const SWAY_INTRO_MS = 14000
+// The breakpoints of aegis.css (62rem and 80rem) in pixels.
+const NARROW = 992
+const WIDE = 1280
 const DEFAULT_HINT = 'Drag to turn the floor, scroll to zoom. Each tile is a file and each pin a finding. Taller means more confident.'
 const SEV_LEGEND = ['critical', 'high', 'medium', 'low', 'info']
 
@@ -19,8 +23,8 @@ const pinLabel = (f, sev, rel) =>
  * finding. Drag or arrow keys rotate, wheel or +/- zoom, selecting a finding moves the camera to it.
  */
 export default function ScanCanvas({
-  scene, liveScene, liveHits, result, scanning, error, history, historyStatus,
-  selectedId, onSelect, hoverId, onHover, planeRef, visible, tilesDone, livePlane, phase, steps, liveSec, onRun,
+  scene, liveScene, liveHits, result, scanning, error,
+  selectedId, onSelect, hoverId, onHover, planeRef, visible, tilesDone, livePlane, phase, onRun,
 }) {
   const { hosted } = useScan()
   const stageRef = useRef(null)
@@ -33,6 +37,7 @@ export default function ScanCanvas({
   const swayRef = useRef(sway)
   const amp = useRef(0)
   const lastTransform = useRef('')
+  const size = useRef({ w: scene.floorW, h: scene.floorH, pin: 0 })
   const t0 = useRef(performance.now())
   const reduced = useRef(prefersReducedMotion())
 
@@ -49,15 +54,28 @@ export default function ScanCanvas({
   }, [scanId])
 
   const { tiles, pins, floorW, floorH } = scene
+  // One Tab stop for all pins: arrow keys move between them. The findings list holds the same findings.
+  const [focusPin, setFocusPin] = useState(null)
+  const reachable = pins.filter((p) => visible.has(p.id))
+  const tabPin = [focusPin, selectedId, reachable[0]?.id].find((id) => reachable.some((p) => p.id === id))
+  const onPinKey = (e, id) => {
+    const i = reachable.findIndex((p) => p.id === id)
+    const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: reachable.length - 1 }[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    const next = reachable[(to + reachable.length) % reachable.length]
+    sceneRef.current.querySelector(`[data-pin="${CSS.escape(next.id)}"]`)?.focus({ preventScroll: true })
+  }
   const live = scanning && liveScene ? liveScene : null
   const selectedPin = pins.find((p) => p.id === selectedId)
   const selectedTile = selectedPin?.tileId
 
-  // Camera target follows the selection.
+  // The camera leans towards the selection. Only a little: the floor is already fitted to its space, so a
+  // larger move pushes its far side out of the stage.
   useEffect(() => {
     const v = view.current
     v.camT = selectedPin
-      ? { x: (selectedPin.x - floorW / 2) * 0.6, y: (selectedPin.y - floorH / 2) * 0.6, z: 1.15 }
+      ? { x: (selectedPin.x - floorW / 2) * 0.12, y: (selectedPin.y - floorH / 2) * 0.12, z: 1.03 }
       : { x: 0, y: 0, z: 1 }
     if (reduced.current) v.cam = { ...v.camT }
   }, [selectedPin, floorW, floorH])
@@ -67,6 +85,8 @@ export default function ScanCanvas({
     const el = stageRef.current
     if (!el) return undefined
     const onWheel = (e) => {
+      // On a page that scrolls (narrow windows), the wheel scrolls it; Ctrl or a pinch zooms the floor.
+      if (!e.ctrlKey && document.documentElement.scrollHeight > window.innerHeight + 1) return
       e.preventDefault()
       view.current.zoom = Math.max(0.6, Math.min(1.8, view.current.zoom * (e.deltaY < 0 ? 1.08 : 0.92)))
     }
@@ -80,7 +100,7 @@ export default function ScanCanvas({
     if (!st || !sc) return
     const v = view.current
     // The sway amplitude eases in and out instead of snapping when sway toggles.
-    amp.current += ((swayRef.current ? 12 : 0) - amp.current) * (reduced.current ? 1 : 0.03)
+    amp.current += ((swayRef.current ? SWAY : 0) - amp.current) * (reduced.current ? 1 : 0.03)
     if (amp.current < 0.01) amp.current = 0
     const s = amp.current * Math.sin((now - t0.current) / 6500)
     const ease = reduced.current ? 1 : 0.08
@@ -88,11 +108,16 @@ export default function ScanCanvas({
     v.cam.y += (v.camT.y - v.cam.y) * ease
     v.cam.z += (v.camT.z - v.cam.z) * ease
     const rot = (BASE_ROT + s + v.offset).toFixed(2)
-    const k = Math.max(0.55, Math.min(1.5, Math.min((st.clientWidth - 360) / (floorW + 80), st.clientHeight / (floorH + 250)))) * v.cam.z * v.zoom
+    const { w, h, pin } = size.current
+    const fit = fitFloor({ stageW: st.clientWidth, stageH: st.clientHeight, w, h, pin, narrow: window.innerWidth <= NARROW, wide: window.innerWidth > WIDE })
+    const k = fit.k * v.cam.z * v.zoom
     const transform = `rotateX(58deg) rotateZ(${rot}deg) scale(${k.toFixed(3)}) translate3d(${(-v.cam.x).toFixed(1)}px, ${(-v.cam.y).toFixed(1)}px, 0)`
     // Nothing moved since the last frame: skip the write, so an idle canvas does no style work.
-    if (transform === lastTransform.current) return
-    lastTransform.current = transform
+    const place = `${fit.x.toFixed(0)}px ${fit.y.toFixed(0)}px`
+    if (transform + place === lastTransform.current) return
+    lastTransform.current = transform + place
+    sc.style.left = `${fit.x.toFixed(0)}px`
+    sc.style.top = `${fit.y.toFixed(0)}px`
     sc.style.setProperty('--rot', `${rot}deg`)
     sc.style.transform = transform
   })
@@ -130,6 +155,9 @@ export default function ScanCanvas({
   const loading = scanning
   const hovered = hoverId ? pins.find((p) => p.id === hoverId) : null
   const fl = live ? { w: live.floorW, h: live.floorH } : loading ? { w: 560, h: 270 } : { w: floorW, h: floorH }
+  // What the frame loop fits into the stage: the floor on screen and its tallest pin.
+  const tallest = live || loading ? 0 : Math.max(0, ...pins.map((p) => p.h))
+  useEffect(() => { size.current = { w: fl.w, h: fl.h, pin: tallest } }, [fl.w, fl.h, tallest])
   const files = result?.files_analyzed ?? 0
   const filesWithFindings = tiles.length + scene.hiddenFiles
   const showPins = !loading && !error
@@ -147,7 +175,7 @@ export default function ScanCanvas({
       data-state={stageState}
       tabIndex={0}
       role="group"
-      aria-label="Scan canvas: floor plan of files with findings. Drag or use the arrow keys to turn it, plus and minus to zoom."
+      aria-label="Scan canvas: floor plan of files with findings. Drag or use the arrow keys to turn it, plus and minus to zoom. Tab goes to the pins, and the arrow keys move between them."
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -204,13 +232,15 @@ export default function ScanCanvas({
               <button
                 type="button"
                 className={`ag-cap s-${p.sev}`}
-                tabIndex={on ? 0 : -1}
+                data-pin={p.id}
+                tabIndex={p.id === tabPin ? 0 : -1}
+                onKeyDown={(e) => onPinKey(e, p.id)}
                 aria-label={pinLabel(p.finding, p.sev, rel)}
                 aria-current={p.id === selectedId ? 'true' : undefined}
                 onClick={() => onSelect(p.id)}
                 onMouseEnter={() => onHover(p.id)}
                 onMouseLeave={() => onHover(null)}
-                onFocus={() => onHover(p.id)}
+                onFocus={() => { setFocusPin(p.id); onHover(p.id) }}
                 onBlur={() => onHover(null)}
               >
                 <i />
@@ -219,8 +249,6 @@ export default function ScanCanvas({
           )
         })}
       </div>
-
-      <Verdict result={result} scanning={scanning} error={error} history={history} historyStatus={historyStatus} steps={steps} liveSec={liveSec} />
 
       <div className="ag-viewctl">
         <button type="button" className="ag-btn ag-btn--sm" aria-pressed={sway} onClick={() => { userSway.current = true; setSway((s) => !s) }}>

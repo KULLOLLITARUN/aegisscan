@@ -4,6 +4,7 @@ import { buildScene, buildLiveScene } from '../lib/scene'
 import { buildTimeline, sweepPct } from '../lib/timeline'
 import { usePlayback } from '../lib/usePlayback'
 import ScanCanvas from '../components/canvas/ScanCanvas'
+import Verdict from '../components/canvas/Verdict'
 import Timeline from '../components/timeline/Timeline'
 import Inspector from '../components/inspector/Inspector'
 import { liveSteps } from '../lib/steps'
@@ -90,7 +91,8 @@ export default function ScanPage() {
 
   return (
     <>
-      <main className="ag-canvas">
+      <main className="ag-canvas" id="main">
+        <Verdict result={scanResult} scanning={scanning} error={scanError} history={history} historyStatus={historyStatus} steps={steps} liveSec={liveSec} />
         <ScanCanvas
           scene={scene}
           liveScene={liveScene}
@@ -98,8 +100,6 @@ export default function ScanPage() {
           result={scanResult}
           scanning={scanning}
           error={scanError}
-          history={history}
-          historyStatus={historyStatus}
           selectedId={selectedId}
           onSelect={onSelect}
           hoverId={hoverId}
@@ -109,8 +109,6 @@ export default function ScanPage() {
           tilesDone={tilesDone}
           livePlane={scanning ? progress.pct : null}
           phase={scanning ? progress.phase : ''}
-          steps={steps}
-          liveSec={liveSec}
           onRun={startScan}
         />
         <Timeline

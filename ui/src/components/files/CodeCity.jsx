@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { SEVERITIES, SEVERITY_LABEL } from '../../constants'
@@ -59,6 +59,10 @@ function Controls({ extent }) {
 export default function CodeCity({ city, selectedPath, onPick }) {
   const { theme } = useTheme()
   const [hover, setHover] = useState(null)
+  const [lost, setLost] = useState(false)
+  // A drag that ends on a building turns the map; it must not pick that building, however it moved.
+  const press = useRef({ x: 0, y: 0, moved: false })
+  const pick = (path) => { if (!press.current.moved) onPick(path) }
   const colors = useMemo(() => {
     const css = getComputedStyle(document.documentElement)
     return Object.fromEntries(SEVERITIES.map((s) => [s, cssColorToHex(css.getPropertyValue(`--sev-${s}`).trim())]))
@@ -70,14 +74,32 @@ export default function CodeCity({ city, selectedPath, onPick }) {
   const dist = city.extent * 1.0 + 15
   const tip = hover ? city.cells.find((c) => c.path === hover) : null
 
+  if (lost) {
+    return (
+      <div className="ag-state" role="alert">
+        <p>The browser stopped drawing the map. The list shows the same files.</p>
+        <button type="button" className="ag-btn" onClick={() => setLost(false)}>Draw the map again</button>
+      </div>
+    )
+  }
+
   return (
-    <div className="ag-city">
+    <div
+      className="ag-city"
+      style={{ cursor: hover ? 'pointer' : 'grab' }}
+      onPointerDownCapture={(e) => { press.current = { x: e.clientX, y: e.clientY, moved: false } }}
+      onPointerMoveCapture={(e) => {
+        const p = press.current
+        if (e.buttons && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 5) p.moved = true
+      }}
+    >
       <Canvas
         flat  /* no tone mapping: colours come out exactly as in the legend */
         frameloop="demand"
         dpr={[1, 2]}
         camera={{ position: [dist * 0.75, dist * 0.62, dist * 0.75], fov: 38, near: 0.1, far: 400 }}
         gl={{ antialias: true, alpha: true }}
+        onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', () => setLost(true))}
         role="img"
         aria-label={`Map of ${city.cells.length} files with findings. Each building is a file; its height is the number of findings. The file list has the same information.`}
         onPointerMissed={() => setHover(null)}
@@ -87,7 +109,7 @@ export default function CodeCity({ city, selectedPath, onPick }) {
           <meshBasicMaterial color={floor} />
         </mesh>
         {city.cells.map((cell) => (
-          <Building key={cell.path} cell={cell} color={colors[cell.worst]} floor={floor} ink={ink} selected={cell.path === selectedPath} onHover={setHover} onPick={onPick} />
+          <Building key={cell.path} cell={cell} color={colors[cell.worst]} floor={floor} ink={ink} selected={cell.path === selectedPath} onHover={setHover} onPick={pick} />
         ))}
         <Controls extent={city.extent} />
       </Canvas>

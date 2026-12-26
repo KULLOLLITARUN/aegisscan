@@ -30,5 +30,5 @@ export default function ScoreNumber({ value }) {
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
   }, [value])
-  return <span ref={ref} className="ag-scorenum" aria-hidden="true">{nf.format(value)}</span>
+  return <span ref={ref} className="ag-scorenum" style={{ minWidth: `${nf.format(value).length}ch` }} aria-hidden="true">{nf.format(value)}</span>
 }

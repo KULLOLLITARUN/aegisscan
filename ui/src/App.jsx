@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import CommandBar from './components/shell/CommandBar'
 import RailNav from './components/shell/RailNav'
 import TokenGate from './components/shell/TokenGate'
+import SkipLink from './components/shell/SkipLink'
 import ScanPage from './pages/ScanPage'
 import FindingsPage from './pages/FindingsPage'
 import FilesPage from './pages/FilesPage'
@@ -16,7 +17,7 @@ import './styles/tokens.css'
 import './styles/aegis.css'
 
 function Page({ children }) {
-  return <main className="ag-page">{children}</main>
+  return <main className="ag-page" id="main" tabIndex={-1}>{children}</main>
 }
 
 export default function App() {
@@ -26,6 +27,7 @@ export default function App() {
       <ScanProvider>
         <BrowserRouter>
           <div className="ag-app">
+            <SkipLink />
             <TokenGate />
             <CommandBar />
             <RailNav />

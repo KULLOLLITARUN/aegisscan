@@ -62,7 +62,8 @@ export default function Timeline({ tl, replayable, playback, trackRef, scanning,
           onClick={() => (playing ? pause() : play())}
           title={`Replays at ${REPLAY_SPEED} times real speed`}
         >
-          {!canScrub ? 'Replay scan' : playing ? 'Pause replay' : t >= tl.total ? 'Replay scan' : 'Resume replay'}
+          {/* t is rounded to 0.1 s, so it can stop just short of the total. */}
+          {!canScrub ? 'Replay scan' : playing ? 'Pause replay' : t >= tl.total - 0.06 ? 'Replay scan' : 'Resume replay'}
         </button>
         <span className="ag-clock ag-mono">{clock}</span>
         {scanning && liveHits && (

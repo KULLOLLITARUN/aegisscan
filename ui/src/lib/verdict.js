@@ -25,12 +25,16 @@ export function verdictSentence(findings, incomplete = false) {
 
 /**
  * Where to start: the first critical or high finding in the "fix these first" order (claimed findings before
- * audit notes, test code and AI remarks left out), named by its issue type and file.
- * Null when there is nothing critical or high, or the finding has no issue type to name.
+ * audit notes, test code and AI remarks left out). Null when there is nothing critical or high.
  */
-export function startHint(findings) {
+export function startPick(findings) {
   const list = pickFixFirst(findings, () => false, Infinity)
-  const pick = list.find((f) => ['critical', 'high'].includes(normSeverity(f.severity)))
+  return list.find((f) => ['critical', 'high'].includes(normSeverity(f.severity))) ?? null
+}
+
+/** That finding as a sentence, by its issue type and file. Null when it has no issue type to name. */
+export function startHint(findings) {
+  const pick = startPick(findings)
   if (!pick?.issue_type) return null
   const file = String(pick.file_path || '').replace(/\\/g, '/').split('/').pop()
   return file ? `Start with ${pick.issue_type} in ${file}.` : `Start with ${pick.issue_type}.`

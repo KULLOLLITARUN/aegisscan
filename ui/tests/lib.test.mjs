@@ -7,6 +7,8 @@ import { parseNotes, isDownweighted } from '../src/lib/notes.js'
 import { findingKey, triageKey, diffResults } from '../src/lib/findingKey.js'
 import { scoreStatus, formatScore } from '../src/lib/score.js'
 import { parseTs } from '../src/lib/time.js'
+import { fitFloor } from '../src/lib/fitfloor.js'
+import { trendPositions } from '../src/lib/trend.js'
 import { sweepPct } from '../src/lib/timeline.js'
 import { mixHex } from '../src/lib/webgl.js'
 import { foldersOfRepeatedNames, normPath, relPath, shortRel, shortenTarget } from '../src/lib/paths.js'
@@ -272,6 +274,22 @@ test('sweepPct shows everything without timings and at the rounded end of the re
 test('mixHex mixes two colours by share', () => {
   assert.equal(mixHex('#ac4500', '#ffffff', 0), '#ac4500')
   assert.equal(mixHex('#000000', '#ffffff', 0.5), '#808080')
+})
+
+test('trendPositions spaces scans by date and falls back to even spacing', () => {
+  assert.deepEqual(trendPositions([0, 10, 100]), [0, 0.1, 1])
+  assert.deepEqual(trendPositions([5, 5, 5]), [0, 0.5, 1])
+  assert.deepEqual(trendPositions([0, Number.NaN, 10]), [0, 0.5, 1])
+  assert.deepEqual(trendPositions([7]), [0.5])
+})
+
+test('fitFloor keeps the floor right of the score column and shrinks it for a smaller stage', () => {
+  const base = { stageW: 944, stageH: 723, w: 560, h: 420, pin: 120, narrow: false, wide: true }
+  const big = fitFloor(base)
+  const small = fitFloor({ ...base, stageW: 664, wide: false })
+  assert.ok(small.k < big.k)
+  assert.ok(big.x > 396 && small.x > 320)
+  assert.equal(fitFloor({ ...base, stageW: 760, stageH: 460, narrow: true }).x, 380)
 })
 
 // ---- fix first: queue order, claimed before audit notes, quiet ones left out ----

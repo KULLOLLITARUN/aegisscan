@@ -1,4 +1,4 @@
-import { SEVERITY_LABEL, normSeverity, sourceLabel } from '../../constants'
+import { CATEGORY_LABEL, SEVERITY_LABEL, normCategory, normSeverity, sourceLabel } from '../../constants'
 import CategoryTag from './CategoryTag'
 import NoteBadges from './NoteBadges'
 import FindingFlags from './FindingFlags'
@@ -16,9 +16,9 @@ export default function FindingTable({ findings, target, selectedId, onSelect, s
           <tr>
             <th scope="col">Severity</th>
             <th scope="col">Issue</th>
-            <th scope="col">Category</th>
+            <th scope="col" className="ag-col-more">Category</th>
             <th scope="col">{showFile ? 'Location' : 'Line'}</th>
-            <th scope="col">Source</th>
+            <th scope="col" className="ag-col-more">Source</th>
             <th scope="col" className="ag-right">Confidence</th>
           </tr>
         </thead>
@@ -39,11 +39,13 @@ export default function FindingTable({ findings, target, selectedId, onSelect, s
                     {f.issue_type}
                   </button>
                   <FindingFlags finding={f} />
+                  {/* Shown instead of the two columns when the table is narrow (see .ag-cellmore). */}
+                  <span className="ag-cellmore">{CATEGORY_LABEL[normCategory(f.category)]}, {sourceLabel(f.rule_source)}</span>
                   <NoteBadges explanation={f.explanation} compact />
                 </td>
-                <td><CategoryTag category={f.category} /></td>
-                <td className="ag-mono ag-loc">{showFile ? `${relPath(f.file_path, target)}:${f.line_start}` : f.line_start}</td>
-                <td>{sourceLabel(f.rule_source)}</td>
+                <td className="ag-col-more"><CategoryTag category={f.category} /></td>
+                <td className={`ag-mono ag-loc${showFile ? ' ag-loc--path' : ''}`}>{showFile ? `${relPath(f.file_path, target)}:${f.line_start}` : f.line_start}</td>
+                <td className="ag-col-more">{sourceLabel(f.rule_source)}</td>
                 <td className="ag-right ag-mono">{pct}%</td>
               </tr>
             )

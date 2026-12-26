@@ -10,7 +10,6 @@ Per-project configuration, read from ``.aegisscan.toml`` in the scan target.
     reason = "Reviewed: the value is a category label, not a credential."   # required
     review_by = "2027-06-30"           # optional, YYYY-MM-DD; after it the entry stops hiding the finding
 
-
     [[fix_notes]]                      # project advice added to fix prompts (docs/FIX_PROMPTS_DESIGN.md)
     cwe = "CWE-22"                     # optional scopes: cwe, tool, paths (string or list each);
     paths = ["app/*"]                  # a note with no scope applies to every finding
@@ -25,6 +24,7 @@ import fnmatch
 import logging
 import re
 import tomllib
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -162,28 +162,46 @@ def _suppressions(raw: object, path: Path) -> tuple[Suppression, ...]:
     return tuple(out)
 
 
-def review_suppressions(entries: tuple[Suppression, ...], present: set[str],
-                        today: date) -> tuple[set[str], list[str]]:
-    """Decide which ``[[suppress]]`` entries may hide a finding, and say why for the rest.
+def review_suppressions(entries: tuple[Suppression, ...], *, found: set[str], shown: set[str], today: date,
+                        complete: bool = True, not_used: Sequence[str] = ()) -> tuple[set[str], list[str]]:
+    """Decide which ``[[suppress]]`` entries may hide a finding, and say what needs attention.
 
-    Returns (fingerprints allowed to hide a finding, notes for the user). A warning never blocks a scan; only a past
-    ``review_by`` stops an entry from hiding its finding, and the note says the finding is shown again.
+    *found* are the fingerprints of all findings of the scan, *shown* those a baseline did not already hide.
+    *complete* is False when the scan covered only changed files or a tool did not finish: an entry without a
+    finding then means nothing, so it is not mentioned. *not_used* names optional tools the scan left out.
+
+    Returns (fingerprints allowed to hide a finding, notes for the user). A note never blocks a scan; only a past
+    ``review_by`` stops an entry from hiding its finding.
     """
     active: set[str] = set()
     notes: list[str] = []
+    left_out = f" It could also be a finding of {' or '.join(not_used)}, not used in this scan." if not_used else ""
+    in_force = {e.fingerprint for e in entries if e.review_by is None or e.review_by >= today}
     for e in entries:
+        name = f"Suppression {e.fingerprint}"
         if e.review_by is not None and e.review_by < today:
-            notes.append(f"Suppression {e.fingerprint} expired on {e.review_by.isoformat()}; "
-                         "its finding is shown again until the entry is reviewed.")
+            expired = f"{name} expired on {e.review_by.isoformat()}"
+            if e.fingerprint in in_force:
+                notes.append(f"{expired}, but another entry for the same finding still hides it; remove the expired one.")
+            elif e.fingerprint in shown:
+                notes.append(f"{expired}; its finding is shown again until the entry is reviewed.")
+            elif e.fingerprint in found:
+                notes.append(f"{expired}; its finding is still hidden by the baseline.")
+            elif complete:
+                notes.append(f"{expired} and matches no finding in this scan; remove it if the issue is fixed.{left_out}")
+            else:
+                notes.append(f"{expired}; review or remove it.")
             continue
-        if e.fingerprint not in present:
-            notes.append(f"Suppression {e.fingerprint} matches no finding in this scan; remove it if the issue is fixed.")
+        if e.fingerprint not in found:
+            if complete:
+                notes.append(f"{name} matches no finding in this scan. Remove it if the issue is fixed; if the code "
+                             f"moved to other lines, the finding has a new fingerprint.{left_out}")
             continue
         active.add(e.fingerprint)
         if e.review_by is None:
-            notes.append(f"Suppression {e.fingerprint} has no review_by date; add one so it is looked at again.")
+            notes.append(f"{name} has no review_by date; add one so it is looked at again.")
         elif (e.review_by - today).days > 365:
-            notes.append(f"Suppression {e.fingerprint} has a review_by more than a year away ({e.review_by.isoformat()}).")
+            notes.append(f"{name} has a review_by more than a year away ({e.review_by.isoformat()}).")
     return active, notes
 
 

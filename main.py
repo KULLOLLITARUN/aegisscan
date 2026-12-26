@@ -518,18 +518,24 @@ def run(
     n_corroborated = sum(1 for g in groups if g.is_corroborated)
 
     # ---- 8. Baseline suppression ----
+    # Every finding carries its fingerprint, so it can be tracked or hidden by [[suppress]].
+    for f in correlated:
+        f.fingerprint = fingerprint(f, path)
     baseline = BaselineManager(baseline_path)
     final_findings, n_suppressed = baseline.suppress(correlated, path)
-    # Every surviving finding carries its fingerprint, so it can be tracked or hidden by [[suppress]].
-    for f in final_findings:
-        f.fingerprint = fingerprint(f, path)
     suppression_notes: list[str] = []
     entries = load_config(path).suppressions
     if entries:
+        not_used = [*(["the LLM"] if llm_provider is None else []), *(["OSV-Scanner"] if privacy == "strict" else [])]
         suppress, suppression_notes = review_suppressions(
-            entries, {f.fingerprint for f in final_findings}, date.today())
-        for note in suppression_notes:
-            log.warning(note)
+            entries,
+            found={f.fingerprint for f in correlated if f.fingerprint},
+            shown={f.fingerprint for f in final_findings if f.fingerprint},
+            today=date.today(),
+            # A scan of changed files only, or with a tool missing, cannot tell that a finding is gone.
+            complete=changed is None and not tool_issues,
+            not_used=not_used,
+        )
         kept = [f for f in final_findings if f.fingerprint not in suppress]
         n_suppressed += len(final_findings) - len(kept)
         final_findings = kept

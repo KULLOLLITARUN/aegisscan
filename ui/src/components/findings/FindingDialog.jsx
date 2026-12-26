@@ -1,19 +1,24 @@
 import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import Evidence from '../inspector/Evidence'
 
 const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 
-/** Right-docked modal showing one finding (same Evidence view as the inspector). Esc closes; focus is trapped and restored. */
+/** Right-docked modal showing one finding (same Evidence view as the inspector). Esc closes; focus is trapped and restored.
+    Drawn directly in .ag-app: inside .ag-page, whose view-transition-name makes a stacking context, the command bar covered its Close button. */
 export default function FindingDialog({ finding, result, onClose }) {
   const box = useRef(null)
   const closeBtn = useRef(null)
+  // Kept in a ref: a new onClose on every render must not run the focus effect again and move the focus.
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
 
   useEffect(() => {
     const opener = document.activeElement
     closeBtn.current?.focus()
     const onKey = (e) => {
       if (e.key === 'Escape') {
-        onClose()
+        close.current()
         return
       }
       if (e.key !== 'Tab' || !box.current) return
@@ -29,9 +34,9 @@ export default function FindingDialog({ finding, result, onClose }) {
       document.removeEventListener('keydown', onKey)
       if (opener && opener.focus) opener.focus()
     }
-  }, [onClose])
+  }, [])
 
-  return (
+  return createPortal(
     <>
       <div className="ag-scrim" onClick={onClose} />
       <div ref={box} className="ag-dialog" role="dialog" aria-modal="true" aria-label={`Finding: ${finding.issue_type}`}>
@@ -40,6 +45,7 @@ export default function FindingDialog({ finding, result, onClose }) {
         </div>
         <Evidence finding={finding} result={result} scanning={false} />
       </div>
-    </>
+    </>,
+    document.querySelector('.ag-app') ?? document.body,
   )
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatScore, scoreStatus, statusVar } from '../../lib/score'
 import { scoreLabel } from '../../lib/verdict'
+import { trendPositions } from '../../lib/trend'
 
 const H = 184
 const PAD = { top: 16, right: 56, bottom: 30, left: 40 }
@@ -22,7 +23,7 @@ function useWidth(ref) {
 
 /**
  * Security score over time for one target: a single 2px line, hairline grid, a ringed end marker
- * with its value, and a crosshair that snaps to the nearest scan (pointer or arrow keys).
+ * with its value, scans spaced by date, and a crosshair that snaps to the nearest scan (pointer or arrow keys).
  * The table under it on the History page is the accessible view of the same numbers.
  * `points` are oldest first: { id, ts: Date, score }.
  */
@@ -34,8 +35,8 @@ export default function TrendChart({ points, onPick }) {
   const geo = useMemo(() => {
     const plotW = Math.max(0, width - PAD.left - PAD.right)
     const plotH = H - PAD.top - PAD.bottom
-    const n = points.length
-    const x = (i) => PAD.left + (n <= 1 ? plotW / 2 : (i / (n - 1)) * plotW)
+    const at = trendPositions(points.map((p) => p.ts.getTime()))
+    const x = (i) => PAD.left + at[i] * plotW
     const y = (v) => PAD.top + (1 - v / 100) * plotH
     const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.score).toFixed(1)}`).join('')
     return { x, y, d, plotW }
@@ -76,8 +77,12 @@ export default function TrendChart({ points, onPick }) {
       ref={box}
       className="ag-trend"
       tabIndex={0}
-      role="img"
-      aria-label={`Security score over ${points.length} scans, from ${formatScore(first.score)} to ${formatScore(points[last].score)}. Use the arrow keys to read each scan.`}
+      role="slider"
+      aria-label={`Security score over ${points.length} scans, from ${formatScore(first.score)} to ${formatScore(points[last].score)}. Arrow keys read each scan${onPick ? ', Enter opens it' : ''}`}
+      aria-valuemin={1}
+      aria-valuemax={points.length}
+      aria-valuenow={shown + 1}
+      aria-valuetext={`${formatScore(p.score)}, ${scoreLabel(p.score)}, ${full.format(p.ts)}`}
       onPointerMove={(e) => setActive(nearest(e.clientX))}
       onPointerLeave={() => setActive(null)}
       onClick={(e) => onPick && onPick(points[nearest(e.clientX)])}

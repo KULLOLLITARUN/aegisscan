@@ -49,6 +49,15 @@ export function pctAt(points, t) {
   return 100
 }
 
+/**
+ * How far the sweep has come at time t. Without recorded timings there is nothing to replay, so everything is
+ * shown. The end is reached within the clock's 0.1 s steps; otherwise rounding could hide the last pins.
+ */
+export function sweepPct(tl, t, replayable) {
+  if (!replayable || tl.total <= 0 || t >= tl.total - 0.05) return 100
+  return pctAt(tl.points, t)
+}
+
 export function segmentAt(segments, t) {
   return segments.find((s) => t >= s.start && t < s.end) || segments[segments.length - 1] || null
 }

@@ -154,7 +154,7 @@ export default function CommandBar() {
         </button>
       )}
       <div className="ag-cmd-end">
-        <span className="ag-status" role="status">{status}</span>
+        <span className="ag-status" role="status" title={status}>{status}</span>
         <ExportMenu />
         <ThemeSwitch />
       </div>

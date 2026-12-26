@@ -112,7 +112,8 @@ export function ScanProvider({ children }) {
   const finishWithResult = useCallback((result) => {
     setScanResult(result)
     setScanning(false)
-    setRecording((r) => ({ ...r, durationMs: nowMs(), live: false }))
+    // scanId ties the timings to this result: a scan opened from History must not replay another scan's.
+    setRecording((r) => ({ ...r, durationMs: nowMs(), live: false, scanId: result.scan_id }))
     setProgress({ phase: 'Complete', file: '', pct: 100, found: result.findings?.length ?? 0 })
     setLogs((prev) => [...prev, makeLog('ok', `Scan complete — ${result.findings?.length ?? 0} findings, score ${result.security_score != null ? Math.round(result.security_score) : '—'}/100`)])
     fetchHistory()
@@ -283,9 +284,15 @@ export function ScanProvider({ children }) {
   useEffect(() => () => abortRef.current?.abort(), [])
 
   const log = useCallback((level, message) => setLogs((prev) => [...prev, makeLog(level, message)]), [])
+  // Opening a kept scan replaces whatever was on screen, including the error of a scan that failed before.
+  const showKept = useCallback((result) => {
+    setScanResult(result)
+    setScanError(null)
+    setSelectedId(null)
+  }, [])
   const local = useLocalState({
     enabled: !!config && !hosted && !needsToken && config.features.history !== false,
-    token, scanResult, setScanResult, scanning, history, log,
+    token, scanResult, setScanResult, showKept, scanning, history, log,
   })
 
   const value = useMemo(() => ({

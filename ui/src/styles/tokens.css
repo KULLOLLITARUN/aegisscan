@@ -15,6 +15,7 @@
   --paper: oklch(97.5% 0.006 85); --paper-2: oklch(99% 0.003 85); --paper-3: oklch(94.5% 0.008 85);
   --ink: oklch(22% 0.012 70); --ink-2: oklch(34% 0.012 70); --muted: oklch(47% 0.012 70); --muted-2: oklch(50.5% 0.012 70);
   --line: oklch(86% 0.01 85); --line-2: oklch(92% 0.008 85);
+  --control: oklch(62% 0.012 75);  /* edges of inputs and buttons: at least 3:1 on every surface */
   --accent: oklch(22% 0.012 70); --accent-hover: oklch(32% 0.012 70); --accent-press: oklch(40% 0.012 70); --accent-ink: oklch(97.5% 0.006 85); --focus: oklch(22% 0.012 70);
   /* Severity: colour plus shape (see .ag-sq). Day steps measured >= 4.5:1 on every surface, since they also colour text. */
   --sev-critical: oklch(53% 0.21 25); --sev-high: oklch(52% 0.16 52); --sev-medium: oklch(50% 0.08 85); --sev-low: oklch(52% 0.08 235); --sev-info: oklch(51% 0.01 260);
@@ -33,6 +34,7 @@
   --paper: oklch(17% 0.006 260); --paper-2: oklch(21% 0.007 260); --paper-3: oklch(13.5% 0.005 260);
   --ink: oklch(95% 0.004 260); --ink-2: oklch(84% 0.006 260); --muted: oklch(71% 0.01 260); --muted-2: oklch(64% 0.01 260);
   --line: oklch(32% 0.01 260); --line-2: oklch(25.5% 0.008 260);
+  --control: oklch(52% 0.01 260);
   --accent: oklch(95% 0.004 260); --accent-hover: oklch(100% 0 0); --accent-press: oklch(84% 0.006 260); --accent-ink: oklch(17% 0.006 260); --focus: oklch(95% 0.004 260);
   --sev-critical: oklch(70% 0.19 25); --sev-high: oklch(76% 0.15 58); --sev-medium: oklch(80% 0.09 95); --sev-low: oklch(74% 0.07 235); --sev-info: oklch(68% 0.01 260);
   --code-key: oklch(78% 0.11 250); --code-str: oklch(80% 0.12 150);

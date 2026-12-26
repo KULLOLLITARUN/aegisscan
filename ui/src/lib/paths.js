@@ -34,6 +34,27 @@ export function baseName(p) {
   return parts[parts.length - 1] || p
 }
 
+/**
+ * For files that share a name: the shortest end of the folder path that tells them apart.
+ * Returns a Map from path to folder ('' for a file directly in the scanned folder); a name used once is not in it.
+ */
+export function foldersOfRepeatedNames(paths) {
+  const byName = new Map()
+  for (const p of paths) byName.set(baseName(p), [...(byName.get(baseName(p)) ?? []), p])
+  const out = new Map()
+  for (const same of byName.values()) {
+    if (same.length < 2) continue
+    const folders = same.map((p) => p.split('/').slice(0, -1))
+    folders.forEach((parts, i) => {
+      let n = 1
+      const end = (f) => f.slice(-n).join('/')
+      while (n < parts.length && folders.some((f, j) => j !== i && end(f) === end(parts))) n += 1
+      out.set(same[i], end(parts))
+    })
+  }
+  return out
+}
+
 /** A long relative path shortened to its last two parts for list rows; the full value belongs in a title. */
 export function shortRel(p, max = 40) {
   const s = String(p ?? '')

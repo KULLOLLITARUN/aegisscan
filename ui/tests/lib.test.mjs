@@ -7,11 +7,15 @@ import { parseNotes, isDownweighted } from '../src/lib/notes.js'
 import { findingKey, triageKey, diffResults } from '../src/lib/findingKey.js'
 import { scoreStatus, formatScore } from '../src/lib/score.js'
 import { parseTs } from '../src/lib/time.js'
-import { normPath, relPath, shortRel, shortenTarget } from '../src/lib/paths.js'
+import { fitFloor } from '../src/lib/fitfloor.js'
+import { trendPositions } from '../src/lib/trend.js'
+import { sweepPct } from '../src/lib/timeline.js'
+import { mixHex } from '../src/lib/webgl.js'
+import { foldersOfRepeatedNames, normPath, relPath, shortRel, shortenTarget } from '../src/lib/paths.js'
 import { pickFixFirst, fixDirection } from '../src/lib/fixfirst.js'
 import { buildCity, MAX_BUILDINGS } from '../src/lib/city.js'
 import { sourceLabel } from '../src/constants.js'
-import { scoreLabel, verdictSentence, startHint, previousScan, scoreDelta } from '../src/lib/verdict.js'
+import { scoreLabel, verdictSentence, incompleteTools, startHint, previousScan, scoreDelta } from '../src/lib/verdict.js'
 
 const f = (over = {}) => ({
   id: Math.random().toString(36).slice(2),
@@ -226,7 +230,7 @@ test('buildLiveScene keeps the count of discovered files, which can exceed the a
 })
 
 // ---- live steps: repeated counters collapse to one line ----
-import { liveSteps } from '../src/lib/steps.js'
+import { liveSteps, stepStates } from '../src/lib/steps.js'
 
 test('liveSteps keeps one line for a repeating "n/total" counter, showing the latest count', () => {
   const ev = (phase) => ({ kind: 'progress', phase })
@@ -237,6 +241,55 @@ test('liveSteps keeps one line for a repeating "n/total" counter, showing the la
 test('liveSteps still drops "Static analysis" once a tool step follows it', () => {
   const ev = (phase) => ({ kind: 'progress', phase })
   assert.deepEqual(liveSteps([ev('Static analysis'), ev('Static analysis: Bandit'), ev('Static analysis: Bandit')]), ['Static analysis: Bandit'])
+})
+
+test('stepStates never calls a parallel tool done while the static stage is still going', () => {
+  const tools = ['Static analysis: Semgrep', 'Static analysis: Supply chain']
+  assert.deepEqual(stepStates(['Chunking files', ...tools]), ['done', 'started', 'started'])
+  assert.deepEqual(stepStates(['Chunking files', ...tools, 'Scoring']), ['done', 'done', 'done', 'running'])
+  assert.deepEqual(stepStates(['Crawling workspace']), ['running'])
+  assert.deepEqual(stepStates([]), [])
+})
+
+test('verdictSentence does not sound clean when a tool did not finish', () => {
+  assert.equal(verdictSentence([], true), 'No findings, but the scan is incomplete.')
+  assert.equal(verdictSentence([f({ severity: 'low' })], true), 'No critical or high issues found, but the scan is incomplete.')
+  assert.equal(verdictSentence([f({ severity: 'high' })], true), '1 high issue needs fixing first.')
+  assert.deepEqual(incompleteTools({ static_tool_issues: { semgrep: 'timed out' } }), [['semgrep', 'timed out']])
+  assert.deepEqual(incompleteTools(null), [])
+})
+
+test('foldersOfRepeatedNames names the folder only for files that share a name', () => {
+  const m = foldersOfRepeatedNames(['a.py', 'admin/a.py', 'x/api/b.py', 'y/api/b.py', 'c.py'])
+  assert.deepEqual([...m], [['a.py', ''], ['admin/a.py', 'admin'], ['x/api/b.py', 'x/api'], ['y/api/b.py', 'y/api']])
+})
+
+test('sweepPct shows everything without timings and at the rounded end of the replay', () => {
+  const tl = { total: 10.54, points: [{ t: 0, pct: 0 }, { t: 10.4, pct: 45 }, { t: 10.54, pct: 100 }] }
+  assert.equal(sweepPct(tl, 0, false), 100)
+  assert.equal(sweepPct(tl, 10.5, true), 100)
+  assert.equal(sweepPct(tl, 5.2, true), 22.5)
+})
+
+test('mixHex mixes two colours by share', () => {
+  assert.equal(mixHex('#ac4500', '#ffffff', 0), '#ac4500')
+  assert.equal(mixHex('#000000', '#ffffff', 0.5), '#808080')
+})
+
+test('trendPositions spaces scans by date and falls back to even spacing', () => {
+  assert.deepEqual(trendPositions([0, 10, 100]), [0, 0.1, 1])
+  assert.deepEqual(trendPositions([5, 5, 5]), [0, 0.5, 1])
+  assert.deepEqual(trendPositions([0, Number.NaN, 10]), [0, 0.5, 1])
+  assert.deepEqual(trendPositions([7]), [0.5])
+})
+
+test('fitFloor keeps the floor right of the score column and shrinks it for a smaller stage', () => {
+  const base = { stageW: 944, stageH: 723, w: 560, h: 420, pin: 120, narrow: false, wide: true }
+  const big = fitFloor(base)
+  const small = fitFloor({ ...base, stageW: 664, wide: false })
+  assert.ok(small.k < big.k)
+  assert.ok(big.x > 396 && small.x > 320)
+  assert.equal(fitFloor({ ...base, stageW: 760, stageH: 460, narrow: true }).x, 380)
 })
 
 // ---- fix first: queue order, claimed before audit notes, quiet ones left out ----

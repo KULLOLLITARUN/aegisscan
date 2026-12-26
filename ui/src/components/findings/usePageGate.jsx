@@ -1,5 +1,6 @@
 import { useScan } from '../../context/ScanContext'
 import ScanErrorBody from './ScanErrorBody'
+import IncompleteNote from './IncompleteNote'
 
 /**
  * Shared loading / error / empty states for the list pages. Returns null when the scan has data,
@@ -43,6 +44,7 @@ export function usePageGate(title, needsFindings = true) {
         <p>{scanResult.files_analyzed === 0
           ? 'Check that the folder holds supported source files.'
           : `Nothing was reported in ${scanResult.files_analyzed} analysed ${scanResult.files_analyzed === 1 ? 'file' : 'files'}.`}</p>
+        <IncompleteNote result={scanResult} />
       </div>
     )
   }

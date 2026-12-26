@@ -1,13 +1,15 @@
-import { Component, lazy, Suspense, useMemo, useState } from 'react'
+import { Component, lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { useScan } from '../context/ScanContext'
 import { SEVERITIES, SEVERITY_LABEL, normSeverity } from '../constants'
-import { relPath, baseName } from '../lib/paths'
+import { relPath, baseName, foldersOfRepeatedNames } from '../lib/paths'
 import { sortFindings } from '../lib/scene'
 import FindingTable from '../components/findings/FindingTable'
 import FindingDialog from '../components/findings/FindingDialog'
+import IncompleteNote from '../components/findings/IncompleteNote'
 import { usePageGate } from '../components/findings/usePageGate'
 import { buildCity } from '../lib/city'
 import { webglAvailable } from '../lib/webgl'
+import { prefersReducedMotion } from '../lib/useRaf'
 
 // three.js loads only when the map is opened, so the dashboard's first load stays as small as before.
 const CodeCity = lazy(() => import('../components/files/CodeCity'))
@@ -41,12 +43,44 @@ export default function FilesPage() {
     return [...map.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
   }, [scanResult])
 
+  const folders = useMemo(() => foldersOfRepeatedNames(files.map(([p]) => p)), [files])
   const city = useMemo(() => (view === 'map' ? buildCity(files, topSeverity) : null), [view, files])
+
+  // Where the findings are not beside the map (narrow windows), bring them into view after a click on it.
+  const pickedRef = useRef(null)
+  const pickOnMap = (path) => {
+    setSelectedFile(path)
+    requestAnimationFrame(() => {
+      const el = pickedRef.current
+      if (el && el.getBoundingClientRect().top > window.innerHeight * 0.7) {
+        el.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+      }
+    })
+  }
 
   const gate = usePageGate('Files')
   if (gate) return gate
 
   const selected = files.find(([p]) => p === selectedFile)?.[1] ?? []
+
+  const picked = (
+    <section ref={pickedRef} aria-label="Findings in the selected file">
+      {!selectedFile ? (
+        <p className="ag-muted ag-pickhint">{view === 'map' ? 'Click a building, or pick a file in the list, to see its findings here.' : 'Pick a file on the left to list the findings in it.'}</p>
+      ) : (
+        <>
+          <p className="ag-mono ag-pathline">{selectedFile}</p>
+          <FindingTable
+            findings={sortFindings(selected)}
+            target={scanResult.target_path}
+            selectedId={open?.id}
+            onSelect={setOpen}
+            showFile={false}
+          />
+        </>
+      )}
+    </section>
+  )
 
   return (
     <div className="ag-pagebody">
@@ -58,6 +92,8 @@ export default function FilesPage() {
         </p>
       </header>
 
+      <IncompleteNote result={scanResult} />
+
       <div className="ag-viewbar">
         <div className="ag-seg" role="group" aria-label="Files view">
           <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button>
@@ -67,10 +103,11 @@ export default function FilesPage() {
       </div>
 
       {view === 'map' && city && (
+        <div className="ag-mapsplit">
         <section className="ag-mapwrap" aria-label="Map of files with findings">
           <MapBoundary>
             <Suspense fallback={<p className="ag-muted ag-pickhint" role="status">Loading the map</p>}>
-              <CodeCity city={city} selectedPath={selectedFile} onPick={setSelectedFile} />
+              <CodeCity city={city} selectedPath={selectedFile} onPick={pickOnMap} />
             </Suspense>
           </MapBoundary>
           <ul className="ag-maplegend" aria-label="Map key">
@@ -85,9 +122,11 @@ export default function FilesPage() {
             <li>The list has every file and works with the keyboard.</li>
           </ul>
         </section>
+        {picked}
+        </div>
       )}
 
-      <div className="ag-split">
+      <div className={view === 'map' ? undefined : 'ag-split'}>
         <nav className="ag-filelist" aria-label="Files with findings">
           <div className="ag-filehead" aria-hidden="true"><span>File</span><span>Findings</span></div>
           <ul>
@@ -104,7 +143,10 @@ export default function FilesPage() {
                   >
                     <i className={`ag-sq s-${s}`} />
                     <span className="visually-hidden">Worst severity {SEVERITY_LABEL[s]}, </span>
-                    <span className="ag-mono ag-filename">{baseName(path)}</span>
+                    <span className="ag-mono ag-filename">
+                      {baseName(path)}
+                      {folders.has(path) && <small>{folders.get(path) ? `in ${folders.get(path)}` : 'in the scanned folder'}</small>}
+                    </span>
                     <span className="ag-num">{fs.length}<span className="visually-hidden"> {fs.length === 1 ? 'finding' : 'findings'}</span></span>
                   </button>
                 </li>
@@ -113,22 +155,7 @@ export default function FilesPage() {
           </ul>
         </nav>
 
-        <section aria-label="Findings in the selected file">
-          {!selectedFile ? (
-            <p className="ag-muted ag-pickhint">Pick a file on the left to list the findings in it.</p>
-          ) : (
-            <>
-              <p className="ag-mono ag-pathline">{selectedFile}</p>
-              <FindingTable
-                findings={sortFindings(selected)}
-                target={scanResult.target_path}
-                selectedId={open?.id}
-                onSelect={setOpen}
-                showFile={false}
-              />
-            </>
-          )}
-        </section>
+        {view !== 'map' && picked}
       </div>
 
       {open && <FindingDialog finding={open} result={scanResult} onClose={() => setOpen(null)} />}

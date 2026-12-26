@@ -1,6 +1,11 @@
-import { scoreLabel, verdictSentence, startHint, previousScan, scoreDelta } from '../../lib/verdict'
+import { scoreLabel, verdictSentence, incompleteTools, startHint, startPick, previousScan, scoreDelta } from '../../lib/verdict'
 import { scoreStatus, statusVar } from '../../lib/score'
+import { fixDirection } from '../../lib/fixfirst'
+import { useFixHints } from '../../lib/useFixHints'
+import { CATEGORY_LABEL, normCategory } from '../../constants'
+import { stepStates } from '../../lib/steps'
 import ScoreNumber from '../ScoreNumber'
+import IncompleteNote from '../findings/IncompleteNote'
 import { useScan } from '../../context/ScanContext'
 
 const nf = new Intl.NumberFormat('en', { maximumFractionDigits: 1, minimumFractionDigits: 1 })
@@ -14,6 +19,9 @@ function Live({ steps, liveSec }) {
   // A long scan reports many steps; show the latest ones so the list never runs into the text below it.
   const shown = steps.slice(-MAX_STEPS)
   const hidden = steps.length - shown.length
+  const states = stepStates(steps)
+  const hiddenDone = states.slice(0, hidden).filter((s) => s === 'done').length
+  const hiddenStarted = hidden - hiddenDone
   return (
     <div role="status" aria-label="Scan in progress, score not ready">
       <div className="ag-label">Security score</div>
@@ -22,14 +30,14 @@ function Live({ steps, liveSec }) {
         <p className="ag-live-note">The score appears when the scan finishes. Some steps, like Semgrep, can take a few minutes.</p>
       </div>
       <ol className="ag-steps ag-mono" aria-label="Scan steps so far">
-        {hidden > 0 && <li className="done"><span className="ag-step-mark" aria-hidden="true">+</span><span>{hidden} earlier steps</span><span className="ag-step-state">done</span></li>}
+        {hidden > 0 && <li className={hiddenStarted ? 'started' : 'done'}><span className="ag-step-mark" aria-hidden="true">{hiddenStarted ? '>' : '+'}</span><span>{hidden} earlier steps</span><span className="ag-step-state">{hiddenStarted ? `${hiddenDone} done, ${hiddenStarted} started` : 'done'}</span></li>}
         {shown.map((s, i) => {
-          const active = i === shown.length - 1
+          const state = states[hidden + i]
           return (
-            <li key={`${s}-${i}`} className={active ? 'active' : 'done'}>
-              <span className="ag-step-mark" aria-hidden="true">{active ? '>' : '+'}</span>
+            <li key={`${s}-${i}`} className={state === 'running' ? 'active' : state}>
+              <span className="ag-step-mark" aria-hidden="true">{state === 'done' ? '+' : '>'}</span>
               <span>{s}</span>
-              <span className="ag-step-state">{active ? 'running' : 'done'}</span>
+              <span className="ag-step-state">{state}</span>
             </li>
           )
         })}
@@ -55,7 +63,8 @@ function DeltaLine({ result, history, historyStatus }) {
 
 /** The verdict block drawn on the canvas. Every number comes from the ScanResult or /api/history. */
 export default function Verdict({ result, scanning, error, history, historyStatus, steps = [], liveSec = 0 }) {
-  const { diff } = useScan()
+  const { diff, token } = useScan()
+  const hints = useFixHints(token)
   if (scanning) return <div className="ag-score"><Live steps={steps} liveSec={liveSec} /></div>
 
   // "No change since last scan" already says it, so the new/fixed line is only shown when it adds something.
@@ -67,14 +76,19 @@ export default function Verdict({ result, scanning, error, history, historyStatu
   const sec = has ? result.security_score : null
   const opt = usable && !noFiles ? result.optimization_score : null
   const hint = usable && !noFiles ? startHint(result.findings) : null
+  // Tools name a finding after their own rule ("Hashlib"), so say what to do about it as well.
+  const pick = hint ? startPick(result.findings) : null
+  const direction = pick ? fixDirection(pick, hints) : ''
 
   return (
     <div className="ag-score">
       <p className="ag-verdict">
-        {error ? 'The scan did not finish.' : noFiles ? 'No files were analysed.' : result ? verdictSentence(result.findings) : 'Run a scan to see a verdict.'}
+        {error ? 'The scan did not finish.' : noFiles ? 'No files were analysed.' : result ? verdictSentence(result.findings, incompleteTools(result).length > 0) : 'Run a scan to see a verdict.'}
       </p>
       {noFiles && <p className="ag-start">Nothing was scored. Check that the folder holds supported source files.</p>}
+      {usable && <IncompleteNote result={result} short />}
       {hint && <p className="ag-start">{breakable(hint)}</p>}
+      {pick && <p className="ag-startfix">{direction ? `Fix: ${direction}.` : `Type of issue: ${CATEGORY_LABEL[normCategory(pick.category)]}.`}</p>}
       <div className="ag-scorerow">
         <span className="ag-label">Security score</span>
         <div className="ag-hero ag-hero-sm" aria-label={has ? `Security score ${nf.format(sec)} out of 100, ${scoreLabel(sec)}` : 'No score yet'}>
@@ -101,8 +115,8 @@ export default function Verdict({ result, scanning, error, history, historyStatu
         <span className="ag-label">Performance score</span>
         <span />
         <span>
-          <span className="ag-num">{opt != null ? nf.format(opt) : '--'}</span>{' '}
-          <span className="ag-muted" style={{ fontSize: 'var(--text-sm)' }}>{scoreLabel(opt)}</span>
+          <span className="ag-num">{opt != null ? nf.format(opt) : '--'}</span>
+          <span className="ag-muted" style={{ fontSize: 'var(--text-sm)', marginLeft: 'var(--space-xs)' }}>{scoreLabel(opt)}</span>
         </span>
       </div>
       {usable && !noFiles && <p className="ag-optnote">Counts performance findings only, such as slow patterns. 100 means none were found.</p>}

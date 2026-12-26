@@ -7,6 +7,7 @@ import ScanErrorBody from '../findings/ScanErrorBody'
 import NoteBadges from '../findings/NoteBadges'
 import FindingFlags from '../findings/FindingFlags'
 import FixFirst from '../findings/FixFirst'
+import IncompleteNote from '../findings/IncompleteNote'
 import { useScan } from '../../context/ScanContext'
 import { isDownweighted } from '../../lib/notes'
 
@@ -81,6 +82,7 @@ export default function FindingsQueue({ result, scanning, error, selectedId, onS
         <p>{result.files_analyzed === 0
           ? 'Check that the folder holds supported source files.'
           : `Nothing was reported in ${result.files_analyzed} analysed ${result.files_analyzed === 1 ? 'file' : 'files'}. A deep scan sends every chunk to the LLM pass.`}</p>
+        <IncompleteNote result={result} />
       </div>
     )
   }
@@ -88,6 +90,7 @@ export default function FindingsQueue({ result, scanning, error, selectedId, onS
   const shown = rows.slice(0, ROW_CAP)
   return (
     <>
+      <IncompleteNote result={result} />
       <FixFirst result={result} selectedId={selectedId} onSelect={onSelect} />
       <div className="ag-qtools">
         <div className="ag-row">

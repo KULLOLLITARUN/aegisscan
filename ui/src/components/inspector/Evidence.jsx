@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SEVERITY_LABEL, TRIAGE_LABEL, TRIAGE_VERDICT_LABEL, patchLabel, normSeverity, sourceLabel } from '../../constants'
 import CategoryTag from '../findings/CategoryTag'
 import NoteBadges from '../findings/NoteBadges'
@@ -14,24 +14,36 @@ import FixPromptButton, { BlockedPrompt } from '../findings/FixPromptButton'
 function TriageActions({ finding }) {
   const { canKeep, triageOf, setTriage } = useScan()
   const { toast } = useToast()
+  const box = useRef(null)
+  const decided = useRef(false)
+  const current = canKeep ? triageOf(finding) : null
+  // The button that was pressed is replaced by another one: keep the keyboard focus here.
+  useEffect(() => {
+    if (decided.current) box.current?.querySelector('button')?.focus()
+    decided.current = false
+  }, [current])
   if (!canKeep) return null
-  const current = triageOf(finding)
   const decide = async (status) => {
     try {
+      decided.current = true
       await setTriage(finding, status)
       toast(status ? `Marked as ${TRIAGE_LABEL[status].toLowerCase()}` : 'Reopened')
     } catch (err) {
+      decided.current = false
       toast(err?.message || 'Could not save that decision', 'err')
     }
   }
-  if (current) {
-    return <button type="button" className="ag-btn" onClick={() => decide(null)}>Reopen ({TRIAGE_LABEL[current]})</button>
-  }
   return (
-    <>
-      <button type="button" className="ag-btn" onClick={() => decide('false_positive')}>Mark false positive</button>
-      <button type="button" className="ag-btn ag-btn--ghost" onClick={() => decide('accepted')}>Accept risk</button>
-    </>
+    <span ref={box} className="ag-triage">
+      {current
+        ? <button type="button" className="ag-btn" onClick={() => decide(null)}>Reopen ({TRIAGE_LABEL[current]})</button>
+        : (
+          <>
+            <button type="button" className="ag-btn" onClick={() => decide('false_positive')}>Mark false positive</button>
+            <button type="button" className="ag-btn ag-btn--ghost" onClick={() => decide('accepted')}>Accept risk</button>
+          </>
+        )}
+    </span>
   )
 }
 

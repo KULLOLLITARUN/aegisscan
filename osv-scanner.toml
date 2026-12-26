@@ -47,3 +47,8 @@ reason = "Pinned by semgrep (~=1.37.0); AegisScan does not enable Semgrep's tele
 id = "GHSA-53pm-wgxf-c6qf"        # wcmatch 8.5.2, fixed in 11.2
 effectiveUntil = 2027-02-28
 reason = "Pinned by semgrep (~=8.3); medium severity, used only for Semgrep's own path matching"
+
+[[IgnoredVulns]]
+id = "GHSA-5fhc-4v76-7q52"        # wcmatch 8.5.2, fixed in 13.0.0
+effectiveUntil = 2027-02-28
+reason = "Pinned by semgrep (~=8.3); patterns come only from Semgrep's rule packs, and none has the shape that blows up"

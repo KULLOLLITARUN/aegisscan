@@ -54,20 +54,7 @@ Checked by hand, two of the 30 flaws are reported at the right place, but the fi
 * `cecil-q8hr`: the fix compares the real path with the site's folder, a check the tracker did not know.
 * `yourls-f8ff`: the `require_once` in `includes/functions.php` is reported with the right source, but the fix puts its `..` check in a helper function.
 
-### Why the others are missed
-
-| Reason | Pairs |
-|---|---|
-| The flaw is a gap in an HTML, SVG or URL filter, so there is no request value reaching a dangerous call | core-utility, dom-sanitizer, svg-sanitizer, graby |
-| It is in the logic, settings or internals of a framework or library, with no request in the code | livewire, pulse, laradocs, carbon, yii2, sharp, webhooks, chrome, cs_seo, panel, facturascripts, microweber, cockpit |
-| The value is stored first and used in a later request | vufind, thinkcmf |
-| The source is one the tracker does not treat as controlled by the visitor | cimage (`SERVER_SOFTWARE`) |
-| The file is in a folder that is skipped on purpose (`demo/`) | paginationserviceprovider |
-| The request reaches the dangerous call or the page, and the tracker lost it on the way | librenms, adminneo, redaxo, silverstripe-seed |
-| The value goes into a query object of the framework, which normally quotes or binds what it is given | silverstripe-kapost-bridge, pimcore |
-| Out of time | moodle |
-
-Most of these advisories are about libraries. The tracker looks for request values reaching dangerous calls inside one application, which is what the "lost it on the way" row and the two flaws above are about.
+Why the others were missed is in [Why pairs are still missed](#why-pairs-are-still-missed), which was checked again with the newer tracker.
 
 ### Findings per application
 
@@ -124,6 +111,45 @@ Applications where the number of findings changed:
 
 Most of the drop in microweber comes from the `Host` header, which the application uses to build its own links: 513 findings went away when it stopped counting as an XSS source.
 
+## After two more changes (2026-12-26, tracker at `2a1abf8`)
+
+The tracker now judges what each group of a `preg_match` can capture, and knows two framework helpers: redaxo's `rex_escape()`, which makes a value safe in HTML only, and Silverstripe's `Director::is_site_url()`, a check for redirects. **These pairs were used to develop the rules, so the score does not show how the tracker does on other code.** The held-out pairs were not scored again.
+
+| | At `c2b5b71` | At `2a1abf8` |
+|---|---|---|
+| `region` | 1 | 1 |
+| `function` | 2 | 2 |
+| `removed` | 1 | **2 of 30** (95% interval 2 to 21%) |
+
+The new one is silverstripe-seed: its fix adds the `Director::is_site_url()` check, which the tracker now knows. cecil is still counted, no pair scores worse, and Moodle still runs out of time.
+
+Findings changed in three applications: redaxo from 15 to 7, yourls from 18 to 17, and silverstripe-seed from 1 to 0 after its fix. The findings that went away in redaxo and yourls were false alarms.
+
+## Why pairs are still missed
+
+Checked again on 2026-12-26 by reading all the fixes. This replaces the list made on 2026-12-23, which gave wrong or incomplete reasons for nine pairs.
+
+| Reason | Pairs |
+|---|---|
+| A filter or blocklist missed a case; the value is filtered, but not well enough | core-utility, dom-sanitizer, svg-sanitizer, graby, microweber, cockpit |
+| Internals of a library or framework: the value comes from the calling code, the settings or the framework's own logic | livewire, pulse, laradocs, carbon, yii2, chrome |
+| The value is stored first and used later | vufind, thinkcmf (also in `vendor/`, which is skipped), webhooks, cs_seo |
+| The request goes into a framework call that the tracker does not treat as dangerous | panel, sharp, silverstripe-kapost-bridge |
+| The value is lost inside the application's own code | redaxo (page dispatcher), pimcore (its own query objects), facturascripts (its own model classes) |
+| Reported before the fix, but no measure counts it as removed | librenms, adminneo, yourls |
+| The file is in a folder that is skipped on purpose (`demo/`) | paginationserviceprovider |
+| The source is one the tracker does not treat as controlled by the visitor | cimage (`SERVER_SOFTWARE`) |
+| Out of time | moodle |
+
+Tried on copies of the code, with nothing executed:
+
+* paginationserviceprovider is found, and gone after the fix, when its file is not in `demo/`.
+* redaxo is found when the page dispatcher is replaced by a plain `require`.
+* thinkcmf is not found when its folder under `vendor/` is scanned directly, and moodle is not found when only its wiki module is scanned. Skipping the folder and running out of time are not the only reasons there.
+* facturascripts is not found by recognising its `getArray()` request method alone.
+
+The other reasons come from reading the code. Most of these flaws are in libraries and frameworks, which this tracker is not made for.
+
 ## Result on the held-out pairs (2026-12-25, tracker at `879ee51`)
 
 | | Pairs | `region` | `function` | `removed` |
@@ -138,6 +164,6 @@ Most of the drop in microweber comes from the `Host` header, which the applicati
 
 The totals are in `results_heldout.json`. No pair ran out of time. No rule was changed because of this result.
 
-**The tracker finds few published PHP flaws: 1 of 29 here, 1 of 30 on the development pairs.** The two scores are alike, so there is no sign that the development score is inflated by tuning, but with one hit on each side the numbers are too small to say more. These pairs were not scored with the older tracker, so they do not show whether the changes helped.
+**The tracker finds few published PHP flaws: 1 of 29 here, 1 of 30 on the development pairs with the tracker of that day.** The two scores are alike, so there is no sign that the development score is inflated by tuning, but with one hit on each side the numbers are too small to say more. These pairs were not scored with the older tracker, so they do not show whether the changes helped.
 
 On the development pairs, most misses are flaws inside libraries and frameworks, where no request value appears in the code. The held-out pairs were chosen by the same rules, but why they were missed was not looked at.

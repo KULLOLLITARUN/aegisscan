@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import Evidence from '../inspector/Evidence'
 
 const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 
-/** Right-docked modal showing one finding (same Evidence view as the inspector). Esc closes; focus is trapped and restored. */
+/** Right-docked modal showing one finding (same Evidence view as the inspector). Esc closes; focus is trapped and restored.
+    Drawn directly in .ag-app: inside .ag-page, whose view-transition-name makes a stacking context, the command bar covered its Close button. */
 export default function FindingDialog({ finding, result, onClose }) {
   const box = useRef(null)
   const closeBtn = useRef(null)
@@ -31,7 +33,7 @@ export default function FindingDialog({ finding, result, onClose }) {
     }
   }, [onClose])
 
-  return (
+  return createPortal(
     <>
       <div className="ag-scrim" onClick={onClose} />
       <div ref={box} className="ag-dialog" role="dialog" aria-modal="true" aria-label={`Finding: ${finding.issue_type}`}>
@@ -40,6 +42,7 @@ export default function FindingDialog({ finding, result, onClose }) {
         </div>
         <Evidence finding={finding} result={result} scanning={false} />
       </div>
-    </>
+    </>,
+    document.querySelector('.ag-app') ?? document.body,
   )
 }

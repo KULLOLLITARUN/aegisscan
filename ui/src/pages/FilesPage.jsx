@@ -5,6 +5,7 @@ import { relPath, baseName } from '../lib/paths'
 import { sortFindings } from '../lib/scene'
 import FindingTable from '../components/findings/FindingTable'
 import FindingDialog from '../components/findings/FindingDialog'
+import IncompleteNote from '../components/findings/IncompleteNote'
 import { usePageGate } from '../components/findings/usePageGate'
 import { buildCity } from '../lib/city'
 import { webglAvailable } from '../lib/webgl'
@@ -57,6 +58,8 @@ export default function FilesPage() {
           {scanResult.files_analyzed > files.length ? `, ${scanResult.files_analyzed - files.length} analysed files have none` : ''}
         </p>
       </header>
+
+      <IncompleteNote result={scanResult} />
 
       <div className="ag-viewbar">
         <div className="ag-seg" role="group" aria-label="Files view">

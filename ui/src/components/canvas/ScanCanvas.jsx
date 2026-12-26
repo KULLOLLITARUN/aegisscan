@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { SEVERITY_LABEL } from '../../constants'
 import { useScan } from '../../context/ScanContext'
 import { useRaf, prefersReducedMotion } from '../../lib/useRaf'
+import { incompleteTools } from '../../lib/verdict'
 import Verdict from './Verdict'
 import ScanErrorBody from '../findings/ScanErrorBody'
 
@@ -137,10 +138,6 @@ export default function ScanCanvas({
   if (scene.hiddenPins > 0) notes.push(`Showing the ${pins.length} most severe of ${scene.totalFindings} findings. +${scene.hiddenPins} more are in the queue.`)
   if (scene.cleanFiles > 0) notes.push(`+${scene.cleanFiles} analysed ${scene.cleanFiles === 1 ? 'file has' : 'files have'} no findings and ${scene.cleanFiles === 1 ? 'is' : 'are'} not drawn.`)
 
-  // A tool that did not run (or ran partly) leaves findings out, so an empty result is not proof of a clean scan.
-  const toolIssues = Object.entries(result?.static_tool_issues ?? {})
-  for (const [tool, reason] of toolIssues) notes.push(`Incomplete scan: ${tool} ${reason}. Its findings are missing.`)
-
   const stageState = error ? 'error' : loading ? 'loading' : noScan ? 'empty' : 'full'
 
   return (
@@ -246,7 +243,7 @@ export default function ScanCanvas({
             count of findings is already in the replay bar at the bottom left. */}
         {live && <div>{`Scanning ${live.total.toLocaleString()}${live.discovered > live.total ? ` of ${live.discovered.toLocaleString()}` : ''} ${live.discovered === 1 ? 'file' : 'files'}${live.discovered > live.total ? ' (the rest are binary, generated or too large)' : ''}. Which tile lights when is illustrative.`}</div>}
         {!live && notes.map((n) => <div key={n}>{n}</div>)}
-        {result && !loading && !error && scene.totalFindings === 0 && toolIssues.length === 0 && (
+        {result && !loading && !error && scene.totalFindings === 0 && incompleteTools(result).length === 0 && (
           <div>The floor is clear: {files} {files === 1 ? 'file' : 'files'} analysed, no findings.</div>
         )}
       </div>

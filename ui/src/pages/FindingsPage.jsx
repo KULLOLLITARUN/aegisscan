@@ -5,6 +5,7 @@ import { relPath } from '../lib/paths'
 import { sortFindings } from '../lib/scene'
 import FindingTable from '../components/findings/FindingTable'
 import FindingDialog from '../components/findings/FindingDialog'
+import IncompleteNote from '../components/findings/IncompleteNote'
 import { usePageGate } from '../components/findings/usePageGate'
 import { isDownweighted } from '../lib/notes'
 
@@ -60,6 +61,8 @@ export default function FindingsPage() {
           {filtered.length} of {all.length} findings, {count('critical')} critical, {count('high')} high
         </p>
       </header>
+
+      <IncompleteNote result={scanResult} />
 
       <div className="ag-toolbar">
         <label className="visually-hidden" htmlFor="ag-f-search">Search findings</label>

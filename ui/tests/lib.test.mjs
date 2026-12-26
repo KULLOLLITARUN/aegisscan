@@ -11,7 +11,7 @@ import { normPath, relPath, shortRel, shortenTarget } from '../src/lib/paths.js'
 import { pickFixFirst, fixDirection } from '../src/lib/fixfirst.js'
 import { buildCity, MAX_BUILDINGS } from '../src/lib/city.js'
 import { sourceLabel } from '../src/constants.js'
-import { scoreLabel, verdictSentence, startHint, previousScan, scoreDelta } from '../src/lib/verdict.js'
+import { scoreLabel, verdictSentence, incompleteTools, startHint, previousScan, scoreDelta } from '../src/lib/verdict.js'
 
 const f = (over = {}) => ({
   id: Math.random().toString(36).slice(2),
@@ -226,7 +226,7 @@ test('buildLiveScene keeps the count of discovered files, which can exceed the a
 })
 
 // ---- live steps: repeated counters collapse to one line ----
-import { liveSteps } from '../src/lib/steps.js'
+import { liveSteps, stepStates } from '../src/lib/steps.js'
 
 test('liveSteps keeps one line for a repeating "n/total" counter, showing the latest count', () => {
   const ev = (phase) => ({ kind: 'progress', phase })
@@ -237,6 +237,22 @@ test('liveSteps keeps one line for a repeating "n/total" counter, showing the la
 test('liveSteps still drops "Static analysis" once a tool step follows it', () => {
   const ev = (phase) => ({ kind: 'progress', phase })
   assert.deepEqual(liveSteps([ev('Static analysis'), ev('Static analysis: Bandit'), ev('Static analysis: Bandit')]), ['Static analysis: Bandit'])
+})
+
+test('stepStates never calls a parallel tool done while the static stage is still going', () => {
+  const tools = ['Static analysis: Semgrep', 'Static analysis: Supply chain']
+  assert.deepEqual(stepStates(['Chunking files', ...tools]), ['done', 'started', 'started'])
+  assert.deepEqual(stepStates(['Chunking files', ...tools, 'Scoring']), ['done', 'done', 'done', 'running'])
+  assert.deepEqual(stepStates(['Crawling workspace']), ['running'])
+  assert.deepEqual(stepStates([]), [])
+})
+
+test('verdictSentence does not sound clean when a tool did not finish', () => {
+  assert.equal(verdictSentence([], true), 'No findings, but the scan is incomplete.')
+  assert.equal(verdictSentence([f({ severity: 'low' })], true), 'No critical or high issues found, but the scan is incomplete.')
+  assert.equal(verdictSentence([f({ severity: 'high' })], true), '1 high issue needs fixing first.')
+  assert.deepEqual(incompleteTools({ static_tool_issues: { semgrep: 'timed out' } }), [['semgrep', 'timed out']])
+  assert.deepEqual(incompleteTools(null), [])
 })
 
 // ---- fix first: queue order, claimed before audit notes, quiet ones left out ----

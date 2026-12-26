@@ -127,6 +127,11 @@ select.ag-input { padding-right: var(--space-md); }
 .ag-ruler-labels { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--muted); margin-top: var(--space-3xs); }
 .ag-ref { overflow-wrap: anywhere; }
 .ag-start { margin: var(--space-sm) 0 0; font-size: var(--text-md); color: var(--ink-2); max-width: 36ch; overflow-wrap: anywhere; }
+/* Shown at every width: an incomplete scan must never look like a clean one. */
+.ag-incomplete { margin: var(--space-sm) 0 0; padding: var(--space-xs) var(--space-sm); border: var(--rule-hair) solid var(--status-warning); background: var(--paper-2); color: var(--ink); font-size: var(--text-sm); max-width: 60ch; overflow-wrap: anywhere; }
+.ag-incomplete p, .ag-incomplete ul { margin: var(--space-3xs) 0 0; padding: 0; list-style: none; color: var(--ink-2); }
+.ag-inspector .ag-incomplete { margin: var(--space-sm) var(--space-md) 0; }
+.ag-inspector .ag-state .ag-incomplete { margin-inline: 0; }
 .ag-verdict { font-size: var(--text-2xl); letter-spacing: -0.03em; line-height: 1.15; font-weight: 600; max-width: 14ch; }
 .ag-scorerow { margin-top: var(--space-lg); display: grid; gap: var(--space-3xs); }
 .ag-hero.ag-hero-sm { font-size: 3rem; letter-spacing: -0.04em; line-height: 1; margin-top: 0; align-items: baseline; flex-wrap: wrap; }
@@ -163,6 +168,7 @@ select.ag-input { padding-right: var(--space-md); }
 .ag-steps { list-style: none; margin: var(--space-md) 0 0; padding: 0; display: grid; gap: var(--space-2xs); font-size: var(--text-sm); max-width: 38ch; }
 .ag-steps li { position: relative; display: grid; grid-template-columns: 1.5ch minmax(0, 1fr) auto; gap: var(--space-xs); color: var(--muted); animation: ag-step-in var(--dur-long) var(--ease-out) both; }
 .ag-steps li.active { color: var(--ink); animation: ag-step-in var(--dur-long) var(--ease-out) both, ag-breathe 1.6s var(--ease-out) infinite alternate; }
+.ag-steps li.started { color: var(--ink-2); }
 .ag-step-state { font-size: var(--text-xs); }
 
 /* Scan steps. A step slides in when the scanner reports it. The running step carries a sweeping line:
@@ -425,8 +431,9 @@ select.ag-input { padding-right: var(--space-md); }
 
 /* ---------- more contrast when the system asks for it ---------- */
 @media (prefers-contrast: more) {
-  :root { --muted: var(--ink-2); --muted-2: var(--ink-2); --line: var(--ink-2); --line-2: var(--muted); }
+  :root, :root[data-theme] { --muted: var(--ink-2); --muted-2: var(--ink-2); --line: var(--ink-2); --line-2: var(--muted); }
   .ag-btn, .ag-input, .ag-chip, .ag-tablewrap, .ag-box { border-color: var(--ink); }
+  .ag-stage { background: var(--paper); }  /* the grid would turn as bright as the text drawn over it */
 }
 
 /* Windows high-contrast (forced colours): the system replaces every colour, so severity and status

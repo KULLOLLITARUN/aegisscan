@@ -40,6 +40,7 @@ updates:
       - dependency-name: "importlib_metadata"
       - dependency-name: "peewee"
       - dependency-name: "protobuf"
+      - dependency-name: "semgrep"
       - dependency-name: "tomli"
       - dependency-name: "wcmatch"
       - dependency-name: "wrapt"

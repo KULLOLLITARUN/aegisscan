@@ -33,6 +33,17 @@ CREATE TABLE IF NOT EXISTS scan_findings (
     line_end INTEGER NOT NULL,
     rule_source TEXT NOT NULL,
     has_fix_patch BOOLEAN NOT NULL DEFAULT 0,
+    fingerprint TEXT,
+    FOREIGN KEY (scan_id) REFERENCES scans(scan_id) ON DELETE CASCADE
+);
+
+-- What a scan covered, so a comparison does not take "not looked at" for "fixed". A scan recorded before
+-- this table existed has no row here.
+CREATE TABLE IF NOT EXISTS scan_coverage (
+    scan_id TEXT PRIMARY KEY,
+    changed_only BOOLEAN NOT NULL,   -- only changed files were scanned
+    tools_run TEXT NOT NULL,         -- JSON list: tools that ran to completion ("llm" when the LLM was used)
+    tool_issues TEXT NOT NULL,       -- JSON object: tool -> why it did not run or ran incompletely
     FOREIGN KEY (scan_id) REFERENCES scans(scan_id) ON DELETE CASCADE
 );
 

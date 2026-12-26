@@ -152,7 +152,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--compare",
         action="store_true",
-        help="Show what is new, fixed and unchanged between the last two recorded scans of this path",
+        help="Show what is new, fixed and unchanged between the last two full scans of this path",
     )
     p.add_argument(
         "--server",
@@ -581,7 +581,7 @@ def run(
     if record_history:
         try:
             from scanner.storage.history import ScanHistoryDB
-            ScanHistoryDB().record_scan(result)
+            ScanHistoryDB().record_scan(result, changed_only=changed is not None)
         except Exception as exc:
             log.warning("Failed to record scan to history DB: %s", exc)
 
@@ -589,21 +589,30 @@ def run(
 
 
 def _print_compare(target_path: Path) -> None:
-    """New, fixed and unchanged findings between the last two recorded scans of *target_path* (by fingerprint)."""
+    """New, fixed and unchanged findings between the last two full scans of *target_path*."""
     from scanner.storage.history import ScanHistoryDB
     cmp = ScanHistoryDB().compare_latest(target_path)
     if cmp is None:
-        print(f"\nNeed at least two recorded scans of {target_path} to compare. Scan it twice first.")
+        print(f"\nNeed at least two full scans of {target_path} to compare. Scan it twice first "
+              "(--changed-only scans do not count).")
         return
     print(f"\nComparing scan {cmp.old_scan_id[:8]} (older) with {cmp.new_scan_id[:8]} (newer)")
     if not cmp.comparable:
         print(f"  {cmp.note}")
         return
-    print(f"  New {len(cmp.new)}   Fixed {len(cmp.fixed)}   Unchanged {len(cmp.unchanged)}")
-    print("  (A finding hidden since the older scan by [[suppress]] or a baseline also counts as fixed.)")
-    for title, rows in (("New", cmp.new), ("Fixed", cmp.fixed)):
+    moved = f" ({cmp.moved} at other lines)" if cmp.moved else ""
+    print(f"  New {len(cmp.new)}   Fixed {len(cmp.fixed)}   Unchanged {len(cmp.unchanged)}{moved}")
+    if cmp.maybe_new:
+        print(f"  Maybe new {len(cmp.maybe_new)}: their tool did not finish in the older scan")
+    if cmp.not_confirmed:
+        print(f"  Not confirmed {len(cmp.not_confirmed)}: missing from the newer scan, but that does not show they are fixed")
+    print("  (A finding hidden since the older scan by [[suppress]], a baseline or an exclude also counts as fixed.)")
+    for title, rows, reasons in (("New", cmp.new, {}), ("Maybe new", cmp.maybe_new, cmp.maybe_new_reasons),
+                                 ("Fixed", cmp.fixed, {}), ("Not confirmed", cmp.not_confirmed, cmp.reasons)):
         if rows:
             print(f"\n  {title}")
+            for tool, reason in sorted(reasons.items()):
+                print(f"    {tool}: {reason}")
             for r in rows:
                 print(f"    [{str(r['severity']).upper():<8}] {r['issue_type']}  {r['file_path']}:{r['line_start']}  ({r['fingerprint']})")
 

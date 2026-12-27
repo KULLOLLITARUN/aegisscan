@@ -24,6 +24,45 @@ A scan runs as a 9-stage pipeline (crawl, classify, chunk, static analysis, LLM 
 
 ---
 
+## 🔀 Scan Modes & Flow
+
+Every scan runs the static tools. The LLM is an optional extra step, and you choose how much code it reviews.
+
+| Mode | Command | What it does |
+|---|---|---|
+| **Normal scan** (no LLM) | `aegisscan . --static-only` | Static tools only. No code is sent to an LLM and no API key is needed. This is the dashboard's default. |
+| **LLM-assisted scan** | `aegisscan .` | Static tools, then Groq reviews only the chunks that have a static finding or a risky pattern. This is the CLI's default when `GROQ_API_KEY` is set. |
+| **Deep scan** (LLM) | `aegisscan . --deep` | Static tools, then Groq reviews every eligible chunk (not empty, at most 8,000 characters). Slower, and uses more of your API quota. |
+
+Without a `GROQ_API_KEY`, the last two run as a normal scan. In the dashboard, tick **Static only** or **Deep**; leave both off for the LLM-assisted scan.
+
+```mermaid
+flowchart TD
+    A["Your code"] --> B["Crawl, classify and chunk files"]
+    B --> C["Static analysis: Bandit, Semgrep, Gitleaks and built-in checks"]
+    C --> D{"Which scan?"}
+    D -->|"Normal"| H["Merge duplicates, correlate, suppress known findings, score"]
+    D -->|"LLM-assisted"| E["Pick chunks with a static finding or risky pattern"]
+    D -->|"Deep"| F["Pick every eligible chunk"]
+    E --> G["Redact secrets, ask Groq, check its evidence"]
+    F --> G
+    G --> H
+    H --> I["Report: dashboard, terminal, HTML, SARIF or JSON"]
+    I --> J["Fix prompt for each finding"]
+    J --> K["You paste it into your own coding agent, which makes the fix"]
+    K -->|"Re-scan"| A
+```
+
+**From finding to fix.** AegisScan does not change your code. In every mode, including a normal scan, it can give you a ready-made prompt for each finding:
+
+1. Get the prompt from **Copy fix prompt** in the dashboard, from the HTML report (`--html report.html`), or as one file for all findings (`--fix-prompts fix-prompts.md`).
+2. Paste it into your own coding agent (Claude Code, Copilot, Cursor). The prompt tells the agent to change nothing if the finding is a false alarm.
+3. Review the change and scan again. A finding that disappears is a good sign, not proof that the problem is fixed.
+
+Building a prompt never calls a model. `--generate-patches` is a separate option that asks Groq for a patch.
+
+---
+
 ## 🚀 Quick Start
 
 ### Installation
@@ -78,7 +117,7 @@ aegisscan --server --port 8000
 # View SQLite Scan History & Score Deltas
 aegisscan --history
 
-# Static analysis only (offline mode, no API dependencies)
+# Normal scan: static analysis only, no LLM and no API key (Semgrep and OSV-Scanner may still use the network)
 aegisscan . --static-only
 
 # Incremental scan (only git modified/staged/untracked files; the static tools read just those files)

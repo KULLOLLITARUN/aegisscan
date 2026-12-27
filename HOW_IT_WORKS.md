@@ -29,8 +29,8 @@ Every discovered path becomes a `FileInfo` (a Pydantic model): detected language
 ### 3. Chunk — `scanner/chunking/dispatcher.py`
 
 For every remaining file, `chunk_file()` picks a strategy:
-- **Tree-sitter** ([`tree_sitter_chunker.py`](scanner/chunking/tree_sitter_chunker.py)) for Python/JavaScript/TypeScript — parses the AST and slices out functions, classes, and methods as individually addressable `CodeChunk`s (with line ranges and imports attached).
-- **Generic line-based chunker** ([`generic_chunker.py`](scanner/chunking/generic_chunker.py)) for everything else, or as a fallback if Tree-sitter fails on a file — this is the "graceful degradation" rule in practice: a parse error never kills the scan.
+- **Tree-sitter** ([`tree_sitter_chunker.py`](scanner/chunking/tree_sitter_chunker.py)) for Python, JavaScript, TypeScript, Go, Java, PHP and C# — parses the AST and slices out functions, classes, and methods as individually addressable `CodeChunk`s (with line ranges and imports attached).
+- **Generic line-based chunker** ([`generic_chunker.py`](scanner/chunking/generic_chunker.py)) for everything else (SQL has its own statement-aware splitter, [`sql_chunker.py`](scanner/chunking/sql_chunker.py)), or as a fallback if Tree-sitter fails on a file — this is the "graceful degradation" rule in practice: a parse error never kills the scan.
 
 ### 4. Static analysis — `scanner/static_analysis/runner.py`
 
@@ -38,11 +38,11 @@ For every remaining file, `chunk_file()` picks a strategy:
 
 ### 5. LLM reasoning — `scanner/llm/`
 
-This stage is skipped entirely with `--static-only`. Otherwise:
+The LLM audit is skipped with `--static-only` (`--generate-patches` and `--triage` still call Groq if a key is set). Otherwise:
 
-- **Trigger engine** ([`trigger.py`](scanner/llm/trigger.py)) decides *which* chunks are worth an LLM call: a chunk qualifies if a static tool already flagged something nearby, if it matches a risky pattern (e.g. `eval`, `pickle.loads`, raw SQL string building), or if `--deep` forces every chunk through.
+- **Trigger engine** ([`trigger.py`](scanner/llm/trigger.py)) decides *which* chunks are worth an LLM call: a chunk qualifies if a static tool already flagged something nearby, if it matches a risky pattern (e.g. `eval`, `pickle.loads`, raw SQL string building), or if `--deep` forces every eligible chunk through (empty chunks and chunks over 8,000 characters are never sent).
 - **Redactor** ([`redactor.py`](scanner/llm/redactor.py)) scrubs the chunk before it ever leaves the machine, per `--privacy standard|redact|strict`: `standard` strips secrets/API keys/passwords, `redact` also strips emails and IPs, `strict` additionally masks string literals. This runs unconditionally — no code reaches an external provider unredacted.
-- **Provider manager** ([`providers/manager.py`](scanner/providers/manager.py)) sends the redacted chunk + prompt to **Groq (cloud)**, falling back to static-only results if it is unavailable, with token-bucket rate limiting and exponential backoff (`rate_limiter.py`). The LLM auditor (`auditor.py`) never talks to a provider SDK directly — everything goes through this manager, so swapping/adding providers doesn't touch the auditor.
+- **Provider manager** ([`providers/manager.py`](scanner/providers/manager.py)) sends the redacted chunk + prompt to **Groq (cloud)**, falling back to static-only results if it is unavailable, with token-bucket rate limiting (`rate_limiter.py`) and failover to the next configured Groq model when one is rate-limited or retired (`groq_provider.py`). The LLM auditor (`auditor.py`) never talks to a provider SDK directly — everything goes through this manager, so swapping/adding providers doesn't touch the auditor.
 - Findings below `SUPPRESSION_THRESHOLD` confidence are dropped before they're even reported.
 - If `--generate-patches` is set, [`patcher.py`](scanner/llm/patcher.py) produces a unified `git diff` fix for each Medium-or-above finding. Each patch records its source (`patch_source`: `llm` or a generic `template`) and whether `git apply --check` accepts it against a copy of the real file (`patch_applies`).
 - If `--triage` is set, [`triage.py`](scanner/llm/triage.py) labels each static finding "likely real / likely false positive / unsure" with a reason. The label is advisory: it never hides a finding or changes the score.

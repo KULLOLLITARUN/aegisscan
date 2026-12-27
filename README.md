@@ -8,12 +8,12 @@
 
 ## 🌟 Key Architecture & Pipeline Features
 
-AegisScan operates through a 10-stage hybrid analysis pipeline:
+A scan runs as a 9-stage pipeline (crawl, classify, chunk, static analysis, LLM pass, deduplicate, correlate, suppress known findings, score). The main features around it:
 
 1. **Ingestion & Classification**: Fast workspace crawling with `.gitignore` compliance, file classifier for binary/generated/oversized files, and per-language Tree-sitter AST chunking.
 2. **Deterministic Static Analysis**: Concurrent multi-tool execution using `Bandit`, `Semgrep` (registry packs plus bundled rules), `Gitleaks` (with a built-in fallback), `OSV-Scanner` for dependency CVEs (when installed; skipped under `--privacy strict`) and the `aegis-opt` performance checker.
 3. **AI Triggering & Secret Redaction**: Selective triggering rules (risky patterns, static findings, or `--deep` pass) with regex-based multi-mode secret scrubbing (`--privacy standard|redact|strict`).
-4. **Resilient LLM Provider**: `Groq` cloud LLM with model-level failover, token-bucket rate limiting and exponential backoff, then a graceful static-only fallback.
+4. **Resilient LLM Provider**: `Groq` cloud LLM with model-level failover and token-bucket rate limiting, then a graceful static-only fallback.
 5. **AI Fix Patch Generator**: Unified `git diff` fix patches for Medium and above (`--generate-patches`). Each patch says whether the LLM wrote it or it is a generic template, and whether `git apply --check` accepts it against your file. Review every patch before applying it.
    **Fix prompts** (`--fix-prompts FILE`): one copy-ready prompt per finding for your own coding agent (Claude Code, Copilot, Cursor). Built offline, no model is called. Each prompt carries the flagged code, the tool, CWE, the traced input path when there is one, the libraries the file imports with the versions your manifests declare, your `fix_notes`, a "false alarm: change nothing" way out, and a re-scan step. See [docs/FIX_PROMPTS_DESIGN.md](docs/FIX_PROMPTS_DESIGN.md).
 6. **Intelligence Layer**: Location & category deduplication, multi-tool correlation confidence boosting, and baseline suppression (`--save-baseline FILE` / `--baseline FILE`).
@@ -213,15 +213,15 @@ aegisscan --benchmark --benchmark-json metrics.json     # also write machine-rea
 
 It reports precision, recall, false-positive rate (share of clean files flagged), per-source precision, per-category recall, **confidence calibration** (reliability bins, ECE, Brier score) and, for LLM runs, JSON validity rate and latency per request. Recall is counted over the labels that an *active* tool is expected to catch, and separately over all labels.
 
-Regression-suite results with Bandit + built-in secret scanner + optimizer (Semgrep off, which is what the test suite gates on). Do not read these as detection quality:
+Regression-suite results with Bandit and the built-in checks (Semgrep and gosec off; the test suite gates on the same Semgrep-off setup, but runs gosec if it is installed). Do not read these as detection quality:
 
 | Metric | Value |
 |---|---|
-| Precision | 86.5% (77 TP / 12 FP) |
+| Precision | 91.7% (100 TP / 9 FP) |
 | Recall, labels in scope | 100% (71 labels) |
-| Recall, all labels | 46% (the other 84 need Semgrep or an LLM) |
-| Clean files flagged | 3 of 25 |
-| Calibration | ECE 0.141, Brier 0.102 |
+| Recall, all labels | 58.6% (95 of 162; the labels out of scope are ones expected from Semgrep or an LLM) |
+| Clean files flagged | 4 of 27 |
+| Calibration | ECE 0.185, Brier 0.095 |
 
 With Semgrep on (static-only, 162 labels / 55 files) the benchmark gives precision 90.3%, recall 100% over the labels an active tool should catch and 95.7% over all labels, 6 of 27 clean files flagged, ECE 0.122 and Brier 0.092 (the bundled rules carry their own confidence; see `aegis_confidence` in `scanner/static_analysis/rules/`). That run is not gated by tests and depends on the Semgrep registry packs. The ECE gain is partly fitted to this corpus.
 
@@ -235,7 +235,7 @@ v2 measures detection on real code without being flattered by tuning: independen
 - **No human labelling (decided 2026-12-05).** The project has no independent labeller, and AI-written labels are not used as ground truth. So precision, recall and false-positive rate on real code are not reported. False alarms are measured only on sets that ship their own answer key (OWASP BenchmarkPython, below). The local review page (`python -m scanner.annotation`) and the label schema stay in the code, unused, in case a labeller becomes available; the pool built for it (360 locations, 2 reviewed) is not scored.
 - **Status:** the dev set (real vulnerability/fix pairs) and a held-out set of 75 fix pairs chosen by fixed rules (`docs/BENCHMARK_SOURCES.md` section 5) are fetched and scored. The latest dev results and the reason for each miss are in `benchmarks/v2/DEV_MISSES.md`.
 - **First baseline** (`benchmarks/v2/BASELINE.md`, static mode, no rule changes): a label-free *fix-region* check, which asks whether a tool flagged the lines a security fix changed (within 3 lines). In static mode AegisScan flagged the fixed lines in **4 of 28** real fixed bugs (14%, 95% interval 6-32%); Semgrep alone in 3 of 28, Bandit in 1 of the 5 Python pairs. This is not recall over all bugs and says nothing about false positives. Precision and recall on real code are unmeasured.
-- **After the Flask rules and audit notes** (`benchmarks/v2/BASELINE_RUN5.md`): unchanged, still the same **4 of 28**. None of the new rules, which raised the OWASP score, caught a real bug. Without audit notes it is **2 of 28** (7%, 2-23%): two of the four real bugs are caught only by presence-only audit rules. 75 more real pairs, chosen by fixed rules and never tuned on, are now a held-out set (`docs/BENCHMARK_SOURCES.md` section 5). Scored once (`benchmarks/v2/BASELINE_HELDOUT.md`): **8 of 75** (11%, 6-20%), in line with the dev pairs, and **3 of 75** (4%, 1-11%) without audit notes. Go: 0 of 15. 7 of the 8 hits name the advisory's weakness (checked by hand from rule and CWE); one is an unrelated rule near the changed lines.
+- **After the Flask rules and audit notes** (`benchmarks/v2/BASELINE_RUN5.md`): unchanged, still the same **4 of 28**. None of the new rules, which raised the OWASP score, caught a real bug. Without audit notes it is **2 of 28** (7%, 2-23%): two of the four real bugs are caught only by presence-only audit rules. 75 more real pairs, chosen by fixed rules and never tuned on, are now a held-out set (`docs/BENCHMARK_SOURCES.md` section 5). First scoring (`benchmarks/v2/BASELINE_HELDOUT.md`): **8 of 75** (11%, 6-20%), in line with the dev pairs, and **3 of 75** (4%, 1-11%) without audit notes. Go: 0 of 15. 7 of the 8 hits name the advisory's weakness (checked by hand from rule and CWE); one is an unrelated rule near the changed lines. Second and latest scoring (2026-12-06, after gosec and a JS taint rule were added, `benchmarks/v2/BASELINE_HELDOUT2.md`), static mode, no LLM: **10 of 75** (13%, 7-23%), and **4 of 75** (5%, 2-13%) without audit notes. The intervals overlap almost completely, so this is not a measurable improvement.
 - **Latest dev result** (run 11, 2026-12-08, `benchmarks/v2/BASELINE_RUN11.md`; the bullets above are earlier runs and are kept as history): line window **6 of 27** scored dev pairs (one pair is incomplete because Semgrep gave up), **4 of 27** without audit notes. The 28 pairs are 27 scored plus that one. Run 11 was recorded with the cross-file tracker off; the tracker is now on by default and found one more dev pair (calibre-web, `benchmarks/v2/CROSSFILE_PHASE3.md`). The reason each of the other pairs is missed is in `benchmarks/v2/DEV_MISSES.md`. The 75 held-out pairs were not rescored for this. The LLM auditor was tried on the dev pairs (`benchmarks/v2/LLM_PAIRS.md`): the first auditor gave 7 of 27 (one more than static, too little to count); the evidence-backed auditor (run 3) gives **8 of 27** line window and 6 of 27 in the second column, two more pairs than run 11, but only one more (skipper) once the cross-file tracker's calibre-web hit is counted, so it is promising, not proven. It is not part of the static numbers.
 - **Second scoring column** (2026-12-09), shown next to the +/-3 line window and never replacing it: a finding anywhere in the function around the fix whose CWE is in the advisory's CWE family (`cwes` in `benchmarks/v2/MANIFEST.toml`). Run 11 rescored: line window **6 of 27**, second column **4 of 27**. It gains a correct report a few lines from the fix and drops an unrelated one near it, but also drops two hits whose tool CWE differs from the advisory's. Details in `benchmarks/v2/DEV_MISSES.md`.
 - **Run 12** (2026-12-10, `benchmarks/v2/BASELINE_RUN12.md`), the first dev run with the cross-file tracker on and the Bandit CWE changes in, static only: line window **7 of 27** (6 in run 11), **5 of 27** without audit notes (4), second column **6 of 27** (4). The extra hit is calibre-web, found by `aegis-taint`. One more pair out of 27 is inside the error bars, so this is one confirmed hit, not a change in the overall rate. Bandit is unchanged at 1 of 5. The tracker made calibre-web slow (151 s against about 10 s for most sources). Held-out pairs were not rescored.
@@ -248,7 +248,7 @@ v2 measures detection on real code without being flattered by tuning: independen
 
 ## 🧪 Automated Testing
 
-The Python suite has about 1,400 tests covering the crawler, chunking, the static analysis runners, LLM failover and triage, scoring, the CI gate, SQLite persistence, the web server (local and hosted), the annotation module and benchmark v2 tooling. A few opt-in live-provider tests skip without credentials. CI also runs ruff, mypy, a 75% coverage floor and the UI logic tests.
+The Python suite has 2,544 tests (as collected by pytest, counting each parametrised case) covering the crawler, chunking, the static analysis runners, LLM failover and triage, scoring, the CI gate, SQLite persistence, the web server (local and hosted), the annotation module and benchmark v2 tooling. A few opt-in live-provider tests skip without credentials. CI also runs ruff, mypy, a 75% coverage floor and the UI logic tests.
 
 ```bash
 python -m pytest tests -q
